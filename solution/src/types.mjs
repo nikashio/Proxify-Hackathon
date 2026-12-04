@@ -119,6 +119,26 @@
  * @property {HookSpecificOutput} [hookSpecificOutput]
  * @property {'block'} [decision]
  * @property {string} [reason]
+ * @property {string} [systemMessage]  one `memory: ...` notice line shown to the user, never to the model
+ */
+
+/**
+ * @typedef {'saved' | 'superseded' | 'refused' | 'recalled' | 'retired' | 'stale' | 'revived' | 'warned'
+ *   | 'blocked' | 'secret-blocked' | 'held' | 'nudged' | 'lesson-asked' | 'steered' | 'deferred'
+ *   | 'missed' | 'error'} HistoryType
+ */
+
+/**
+ * One line of `<local root>/.claude/memory.local/history.jsonl`. Never holds a secret,
+ * a full prompt or tool output: ids, counts, relative paths, reason classes, short redacted clips.
+ * @typedef {object} HistoryEntry
+ * @property {string} t          ISO timestamp
+ * @property {string} session    first 8 characters of the session id, or "cli"
+ * @property {'hook' | 'cli'} via
+ * @property {string} event      hook event name or nsit subcommand
+ * @property {HistoryType} type
+ * @property {string[]} [ids]    memory ids
+ * @property {string} [detail]   redacted, clipped
  */
 
 /**

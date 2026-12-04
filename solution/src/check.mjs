@@ -214,18 +214,21 @@ export function runCheck(projectDir, withRenames = true) {
  * file right away. Returns true when the memory is still active.
  * @param {Memory} m
  * @param {string} projectDir
+ * @param {(m: Memory, to: 'retired' | 'stale', reason: string) => void} [onChange] told about a status it wrote
  * @returns {boolean}
  */
-export function stillActive(m, projectDir) {
+export function stillActive(m, projectDir, onChange) {
   if (m.status !== 'active') return false;
   const met = m.until ? untilMet(m.until, projectDir) : null;
   if (met) {
     Object.assign(m, updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = met; }));
+    onChange?.(m, 'retired', met);
     return false;
   }
   const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir) : null;
   if (broken) {
     Object.assign(m, updateMemory(m, (x) => { x.status = 'stale'; }));
+    onChange?.(m, 'stale', broken.reason);
     return false;
   }
   return true;

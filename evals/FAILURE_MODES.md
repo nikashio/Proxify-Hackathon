@@ -122,3 +122,15 @@ Gaps found by a pre-submission audit of the plugin against its own contract and 
 | FM-A13 | `dep:` anchors read only `package.json`, so every Python, Go, Rust, Ruby or PHP version anchor went stale at once | pre-submission audit | j2-dep-anchors-python-go, j2-dep-anchors-variants, b-python-repo-end-to-end |
 | FM-A14 | Package manager conflicts knew only Node tools: a switch to `uv` or `gradle` left the old `pip` or `mvn` line unflagged | pre-submission audit | j5-swapped-order-and-tool-families, j5-order-family-budget-variants |
 | FM-A15 | A command that worked once a runner was put in front (`uv pip install`, `poetry run pytest`, `bundle exec rspec`) was not seen as a lesson | pre-submission audit | j4-runner-prefix-lesson, j4-runner-prefix-variants |
+
+## Visibility (FM-V)
+
+The owner used the plugin every day and could not tell whether it did anything, or what it let slip. Source "owner request": these come from using the plugin, not from the mined history.
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-V01 | A memory was saved, recalled, retired, marked stale, warned on or blocked, and nothing showed it to the user | owner request | b-notices-save-and-recall, b-notices-retire-and-stale, j6-guard-notices |
+| FM-V02 | Claude ran `nsit` itself inside a Bash call, so a save, a supersede or a refusal happened out of sight | owner request | b-cli-actions-surface-after-bash |
+| FM-V03 | No record of where the plugin probably should have acted: a rule said and not saved, a lesson asked and not saved, a command that failed although its memory had been shown | owner request | j1-stop-hold-notice-and-missed, j4-history-misses |
+| FM-V04 | A visibility channel becomes a place where secrets pile up: a notice or history line repeating a pasted key, a prompt or a failed command | owner request | s-secret-block-notice, s-history-keeps-no-secrets |
+| FM-V05 | Visibility turns into noise: a line on every tool call, a history file in a project where nothing happened, no way to turn the lines off | owner request | b-quiet-when-nothing-happens, b-nsit-quiet |

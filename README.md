@@ -42,7 +42,8 @@ There is nothing to configure. The plugin adds a `memory` skill, a `nsit` comman
 |---|---|---|
 | `<project>/.claude/memory/<id>.md` | One Markdown file per shared memory: flat frontmatter (`kind`, `status`, `who`, `when`, `why`, `scope`, optional `until`, `anchors`, `guard`, `strikes`, `supersedes`) and the rule in one or two sentences. | Yes, it is meant to travel with the repo. |
 | `<project>/.claude/memory.local/<id>.md` | Same format, for machine-only facts such as local paths (`nsit remember --private`). In a git worktree this folder lives in the main checkout so every worktree shares it. | No. |
-| `.git/info/exclude` | One line, `/.claude/memory.local/`, added once when the first local memory is written. | No. |
+| `.git/info/exclude` | One line, `/.claude/memory.local/`, added once when the first local memory or history line is written. | No. |
+| `<project>/.claude/memory.local/history.jsonl` | What the plugin did, one JSON line per event: saved, recalled, retired, stale, warned, blocked, held, probable misses. Ids, counts, relative paths and short redacted clips only. Kept under 512 KB. In a git worktree it lives in the main checkout, like the local memories. See "Seeing what it does". | No. |
 | `CLAUDE_PLUGIN_DATA/<session id>/state.json` | Per-session scratch: which memories were already shown, recent failed commands (redacted), pending checks. Prompts are not stored. Removed at SessionEnd. Falls back to the OS temp folder. | Never inside the project. |
 
 The plugin changes a memory file when its status changes (retired, stale), when a guard counts a strike, and when a memory is superseded. It never edits your `CLAUDE.md` or rules files itself. When a new decision contradicts a line there, it tells Claude which `file:line` to replace, and Claude makes the edit in the same turn.
@@ -63,6 +64,40 @@ strikes: 0
 Keep API handlers thin: no business logic in route handlers, put it in services.
 Why: A fat handler hid a double-charge bug in checkout.
 ```
+
+## Seeing what it does
+
+Whenever the plugin saves, recalls, retires, blocks or holds something, Claude Code shows one dim line under the tool call or prompt. When nothing happened, nothing is shown.
+
+```
+⎿  SessionStart:startup says: memory: recalled 3 project rules, 1 need review
+⎿  PreToolUse:Edit says: memory: recalled [checkout-integer-cents] for src/checkout/total.js
+⎿  PostToolUse:Bash says: memory: saved [use-yarn-not-npm] "Use yarn, never npm.", replaced [use-npm-ci]
+⎿  PreToolUse:Bash says: memory: retired [freeze-pushes] (until met: tag v2.0 exists)
+⎿  PreToolUse:Bash says: memory: blocked by [use-yarn-not-npm], strike 3
+⎿  PreToolUse:Write says: memory: blocked a secret (token pattern) from being written to CLAUDE.md
+⎿  Stop says: memory: held the turn to check whether a rule or lesson should be saved
+```
+
+These lines go to you only. Claude never sees them, so they cost no context. Set `NSIT_QUIET=1` to turn them off.
+
+Everything is also written to `.claude/memory.local/history.jsonl`, which you can browse later:
+
+```bash
+nsit history                     # the last 30 events, then a count by type
+nsit history --missed            # only probable misses
+nsit history --type blocked --since 2026-12-01
+nsit history --id use-yarn-not-npm --json
+```
+
+```
+12-04 15:20  blocked   [use-yarn-not-npm] strike 3  (PreToolUse, a1b2c3d4)
+12-04 15:31  missed    possible rule not saved: "From now on we always deploy from the release branch."  (Stop, a1b2c3d4)
+```
+
+A miss is logged when the plugin probably should have acted and did not: a prompt that sounded like a rule, or a lesson check, ended the turn with no `nsit remember`; or a command failed even though a memory for that command had already been shown. For a weak signal the prompt text is not kept, only the fact. It cannot see a rule said in words that do not sound like one, or a memory that should have come up but had no matching scope. A crash of a hook is logged as an `error`.
+
+The history never holds a secret, a full prompt or tool output: every detail is redacted and clipped, and a blocked secret is recorded only by its kind and the file it was meant for.
 
 ## Secrets
 
@@ -89,6 +124,7 @@ nsit list [--all]      nsit show ID       nsit find TEXT
 nsit retire ID --reason TEXT              nsit strike ID
 nsit check             retire met end conditions, flag broken anchors
 nsit lint              duplicates, contradictions, files over 200 lines
+nsit history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [--json]
 ```
 
 `docs/CONTRACT.md` is the full specification: file format, matching rules, what every hook reads and returns.
@@ -101,12 +137,12 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 109 cases in two tiers: 68 fast deterministic checks and 41 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 119 cases in two tiers: 71 fast deterministic checks and 48 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passes 48 of the 109 cases and lets 21 fake secrets reach disk. The current one passes 109 of 109 with none. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passes 48 of the first 109 cases and lets 21 fake secrets reach disk. The current one passes all 119 with none. The 10 newest cases check the notices and the history; adding them left the tokens injected on the other 109 cases unchanged at 18,268. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 

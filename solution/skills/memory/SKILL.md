@@ -45,3 +45,4 @@ It fires only on a strong signal (a standing rule or agreement, or a fail-then-s
 
 - `nsit list [--all]`, `nsit show ID`, `nsit retire ID --reason "..."`, `nsit check` (retire met `until`s, flag broken anchors), `nsit lint` (duplicates, contradictions, files over 200 lines).
 - A memory listed as stale at session start is not true until verified: fix it with `--supersedes` or retire it.
+- `nsit history [--missed]` shows what the plugin did and probably missed, if the user asks.

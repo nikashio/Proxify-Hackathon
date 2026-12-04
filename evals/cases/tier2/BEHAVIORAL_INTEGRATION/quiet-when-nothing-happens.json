@@ -1,0 +1,112 @@
+{
+  "id": "b-quiet-when-nothing-happens",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-V05",
+  "title": "A session in which the plugin does nothing shows no memory: line and leaves no history file and no exclude line",
+  "why": "A notice on every tool call would be noise; with nothing to say the plugin must stay silent.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/a.js": "export const a = 1;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "prompt": "What does exportRows return when the table is empty?",
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "read": "src/a.js",
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "src/a.js",
+        "old": "1",
+        "new": "2"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "bash": "yarn test",
+      "result": {
+        "ok": "1 passed"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "bash": "yarn lint",
+      "result": {
+        "fail": "1 problem"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "It returns an empty array."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        },
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "exit"
+      }
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory.local",
+        "absent": true
+      }
+    },
+    {
+      "file": {
+        "path": ".git/info/exclude",
+        "notMatches": "memory\\.local"
+      }
+    },
+    {
+      "noHistory": {}
+    }
+  ]
+}
