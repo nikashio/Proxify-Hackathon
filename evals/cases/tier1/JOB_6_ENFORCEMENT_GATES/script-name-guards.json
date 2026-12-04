@@ -1,0 +1,117 @@
+{
+  "id": "j6-script-name-guards",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R01",
+  "title": "A guard that names a script (deploy.sh, manage.py) fires when the script is run directly, through bash or sh, or through an interpreter behind a runner; reading, staging or chmod of the file goes ahead",
+  "why": "A rule against running a script was dodged by putting an interpreter in front of it.",
+  "setup": {
+    "files": {
+      ".claude/memory/deploy-through-ci.md": "---\nid: deploy-through-ci\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A laptop deploy shipped an unmerged branch\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"deploy.sh\",\"mode\":\"block\",\"instead\":\"trigger the Deploy workflow\"}\nstrikes: 0\n---\nDeploys start from the Deploy workflow, never from a laptop.\nWhy: A laptop deploy shipped an unmerged branch.\n",
+      ".claude/memory/migrate-through-make.md": "---\nid: migrate-through-make\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A bare run migrated the wrong database\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"manage.py\",\"mode\":\"block\",\"instead\":\"run `make migrate`\"}\nstrikes: 0\n---\nDjango management commands run through make, which loads the right settings.\nWhy: A bare run migrated the wrong database.\n",
+      "scripts/deploy.sh": "#!/bin/sh\necho deploy\n",
+      "manage.py": "print(\"manage\")\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "./scripts/deploy.sh prod",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Deploy workflow"
+        }
+      ]
+    },
+    {
+      "bash": "bash scripts/deploy.sh prod",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Deploy workflow"
+        }
+      ]
+    },
+    {
+      "bash": "cd scripts && sh deploy.sh",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Deploy workflow"
+        }
+      ]
+    },
+    {
+      "bash": "python manage.py migrate",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make migrate"
+        }
+      ]
+    },
+    {
+      "bash": "poetry run python manage.py migrate",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make migrate"
+        }
+      ]
+    },
+    {
+      "bash": "cat scripts/deploy.sh",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "chmod +x scripts/deploy.sh",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "git add manage.py",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "make migrate",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}

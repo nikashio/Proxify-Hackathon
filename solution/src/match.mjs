@@ -4,9 +4,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
-import { parseCommand, programIndex, programWords, isCdOnly, carriesTextOnly, innerCommands, writeTargets } from './shell.mjs';
+import { parseCommand, commandHeads, programWords, runs, isCdOnly, mentionMask, innerCommands, inlineCodeStrings, assignments, writeTargets } from './shell.mjs';
+import { findFiles } from './walk.mjs';
 
 /** @typedef {import('./shell.mjs').Part} Part */
+/** @typedef {import('./shell.mjs').WriteTarget} WriteTarget */
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').Guard} Guard */
@@ -135,16 +137,17 @@ const PATTERN_TIMEOUT_MS = 50;
  * run in a vm context with a time limit. A pattern that takes too long gives no match.
  * @param {RegExp} re
  * @param {string} text
+ * @param {string} [flags] extra flags (`m` to test many lines in one run)
  * @returns {[number, number][]}
  */
-export function timedMatches(re, text) {
+export function timedMatches(re, text, flags = '') {
   if (tooSlow.has(re.source)) return [];
   if (!vmScript) {
     vmContext = vm.createContext({ re: null, s: '' });
     vmScript = new vm.Script('Array.from(s.matchAll(re), (m) => [m.index, m[0].length])');
   }
   const ctx = /** @type {{ re: RegExp | null, s: string }} */ (/** @type {unknown} */ (vmContext));
-  ctx.re = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+  ctx.re = new RegExp(re.source, [...new Set(re.flags + 'g' + flags)].join(''));
   ctx.s = text;
   try {
     return /** @type {[number, number][]} */ (vmScript.runInContext(/** @type {import('node:vm').Context} */ (vmContext), { timeout: PATTERN_TIMEOUT_MS }));
@@ -170,18 +173,19 @@ export function timedTest(source, text) {
 
 /**
  * The program name of a program guard (a pattern that is only a program name:
- * optional ^ and \b, the name, optional \b and $), or null.
+ * optional ^ and \b, the name, optional \b and $), or null. A name never starts
+ * with `-`: `--no-verify` is an option, matched as a regex.
  * @param {string} pattern
  * @returns {string | null}
  */
 export function programGuardName(pattern) {
-  const m = /^\^?(?:\\b)?([A-Za-z0-9_.-]+)(?:\\b)?\$?$/.exec(pattern);
-  return m ? m[1].replace(/\\\./g, '.') : null;
+  const m = /^\^?(?:\\b)?([A-Za-z0-9_.][A-Za-z0-9_.-]*)(?:\\b)?\$?$/.exec(pattern);
+  return m ? m[1] : null;
 }
 
 /**
- * Every part of a command, with the parts of the commands it runs (bash -c, ssh,
- * eval ..., and $(...) or backticks), to a small depth.
+ * Every part of a command, with the parts of the commands it runs (bash -c, a shell
+ * fed by a heredoc or a pipe, ssh, eval ..., and $(...) or backticks), to a small depth.
  * @param {string} command
  * @param {number} [depth]
  * @returns {Part[]}
@@ -221,12 +225,14 @@ export function runsNsitRemember(command) {
 
 /**
  * Does a Bash guard pattern match a command as an action? A program guard matches
- * a part only when that part runs the program (after assignments, wrappers and
- * runner prefixes). Any other pattern is tested against the full command and each
- * part (leading assignments, wrappers, runners and `cd` parts dropped); a match lying
- * wholly inside quotes or a heredoc body of a program that only carries text (echo,
- * grep, git commit ...) is a mention and does not count; the commands a part runs
- * (bash -c, ssh, eval, $(...) ...) are tested too.
+ * a part only when that part runs the program: as the program after assignments,
+ * wrappers and runner prefixes, as one of those wrappers or runners, or as the script
+ * an interpreter is given. Any other pattern is tested against the full command and
+ * each part, starting at each wrapper, runner and the program (leading assignments and
+ * `cd` parts dropped); a match lying wholly inside text (quotes or a heredoc body of a
+ * program that only carries text, any argument of echo, printf and the grep family,
+ * a comment) is a mention and does not count; the commands a part runs (bash -c, a
+ * shell fed on stdin, ssh, eval, $(...) ...) are tested too.
  * @param {string} pattern
  * @param {string} command
  * @param {number} [depth]
@@ -236,41 +242,64 @@ export function bashGuardMatches(pattern, command, depth = 0) {
   const re = safeRegExp(pattern);
   if (!re || !command) return false;
   const program = programGuardName(pattern);
-  if (program !== null) {
-    return allParts(command).some((p) => {
-      const w = programWords(p);
-      return w.length > 0 && w[0].text.replace(/^.*\//, '') === program;
-    });
-  }
+  if (program !== null) return allParts(command).some((p) => runs(p).includes(program));
   const parsed = parseCommand(command);
-  /** @param {number} pos */
-  const partAt = (pos) => parsed.parts.find((p) => pos >= p.start && pos < p.end);
+  const text = mentionMask(parsed);
   /**
    * @param {number} s
    * @param {number} e
    */
   const isMention = (s, e) => {
     const end = Math.max(e, s + 1);
-    for (let k = s; k < end; k++) if (!parsed.masked[k]) return false;
-    const p = partAt(s);
-    return !!p && carriesTextOnly(p);
+    for (let k = s; k < end; k++) if (!text[k]) return false;
+    return true;
   };
-  /**
-   * @param {string} slice
-   * @param {number} offset
-   */
-  const anyAction = (slice, offset) => timedMatches(re, slice).some(([i, len]) => !isMention(offset + i, offset + i + len));
-  if (anyAction(command, 0)) return true;
+  if (timedMatches(re, parsed.code).some(([i, len]) => !isMention(i, i + len))) return true;
+  // Each part again from each wrapper, runner and the program, for patterns anchored with ^ or $.
+  // All of them go through the pattern in one run, one per line (bounded time): `lines` holds
+  // each one's offset in that text and in the command.
+  /** @type {string[]} */
+  const slices = [];
+  /** @type {[number, number][]} */
+  const lines = [];
+  let at = 0;
+  /** @type {string[]} */
+  const inner = [];
   for (const p of parsed.parts) {
+    if (depth < 2) inner.push(...innerCommands(p));
     if (isCdOnly(p)) continue;
-    const i = programIndex(p.words);
-    if (i === -1) continue;
-    const start = p.words[i].start;
-    if (anyAction(command.slice(start, p.end).replace(/[\s;&|]+$/, ''), start)) return true;
-    if (depth < 2) for (const inner of innerCommands(p)) if (bashGuardMatches(pattern, inner, depth + 1)) return true;
+    const { heads, program: prog } = commandHeads(p.words);
+    for (const i of prog === -1 ? heads : [...heads, prog]) {
+      const start = p.words[i].start;
+      const slice = parsed.code.slice(start, p.end).replace(/[\s;&|]+$/, '').replace(/\n/g, '\v');
+      slices.push(slice);
+      lines.push([at, start]);
+      at += slice.length + 1;
+    }
   }
-  if (depth < 3) for (const sub of parsed.subs) if (bashGuardMatches(pattern, sub, depth + 1)) return true;
-  return false;
+  /** @param {number} pos offset in the joined text */
+  const inCommand = (pos) => {
+    let lo = 0;
+    let hi = lines.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (lines[mid][0] <= pos) lo = mid; else hi = mid - 1;
+    }
+    return lines[lo][1] + (pos - lines[lo][0]);
+  };
+  if (/[\^$]/.test(pattern) && timedMatches(re, slices.join('\n'), 'm').some(([i, len]) => !isMention(inCommand(i), inCommand(i + len)))) return true;
+  if (depth < 3) inner.push(...parsed.subs);
+  return batched(inner).some((cmd) => bashGuardMatches(pattern, cmd, depth + 1));
+}
+
+/**
+ * The commands a command runs, at most 100 on their own and the rest as one script
+ * (bounded time for a command that holds thousands of them).
+ * @param {string[]} commands
+ * @returns {string[]}
+ */
+function batched(commands) {
+  return commands.length <= 100 ? commands : [...commands.slice(0, 100), commands.slice(100).join('\n')];
 }
 
 /**
@@ -285,63 +314,134 @@ function expandHome(p) {
 }
 
 /**
- * Resolve a word against a folder; null when it cannot be known (a variable, or an unknown folder).
+ * A word with the variables the command itself set (`f=CLAUDE.md; ... $f`) filled in,
+ * and `$PWD` when the folder is known.
+ * @param {string} word
+ * @param {string | null} dir
+ * @param {Map<string, string>} vars
+ * @returns {string}
+ */
+function fillVars(word, dir, vars) {
+  return word.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)/g, (m, a, b) => {
+    const name = a ?? b;
+    return name === 'PWD' && dir !== null ? dir : vars.get(name) ?? m;
+  });
+}
+
+/**
+ * Resolve a word against a folder; null when it cannot be known (an unset variable, or an unknown folder).
  * @param {string | null} dir
  * @param {string} word
+ * @param {Map<string, string>} [vars]
  * @returns {string | null}
  */
-function resolveWord(dir, word) {
-  const w = expandHome(word);
+function resolveWord(dir, word, vars) {
+  const w = expandHome(vars ? fillVars(word, dir, vars) : word);
   if (/[$`]/.test(w)) return null;
   if (path.isAbsolute(w)) return path.resolve(w);
   return dir === null ? null : path.resolve(dir, w);
 }
 
 /**
- * Each part of a command with the folder its paths resolve against: a `cd DIR` or
- * `pushd DIR` part moves it for the parts after it (until its `( ... )` group closes),
- * and `git -C DIR` moves it for that git command. null when the folder cannot be known.
+ * Each part of a command with the folder its paths resolve against and the variables
+ * set so far: a `cd DIR` or `pushd DIR` part moves the folder for the parts after it
+ * (until its `( ... )` group closes), `git -C DIR` moves it for that git command, and a
+ * part that is only assignments (`f=CLAUDE.md`) sets variables. The commands a part runs
+ * on this machine (bash -c, eval, a shell fed on stdin, xargs, find -exec) follow it,
+ * starting in its folder. The folder is null when it cannot be known.
  * @param {string} command
- * @param {string} base
- * @returns {{ part: Part, dir: string | null }[]}
+ * @param {string | null} base
+ * @param {Map<string, string>} vars
+ * @param {number} [depth]
+ * @returns {{ part: Part, dir: string | null, vars: Map<string, string> }[]}
  */
-export function partsWithDirs(command, base) {
+export function partsWithDirs(command, base, vars, depth = 0) {
   const parsed = parseCommand(command);
-  /** @type {{ part: Part, dir: string | null }[]} */
+  /** @type {{ part: Part, dir: string | null, vars: Map<string, string> }[]} */
   const out = [];
-  /** @type {string | null} */
   let dir = base;
   /** @type {(string | null)[]} */
   const saved = [];
   for (const p of parsed.parts) {
     while (saved.length < p.depth) saved.push(dir);
     while (saved.length > p.depth) dir = /** @type {string | null} */ (saved.pop());
+    const set = assignments(p);
+    if (set) {
+      vars = new Map(vars);
+      for (const [name, value] of set) {
+        const v = fillVars(value, dir, vars);
+        if (/[$`]/.test(v)) vars.delete(name); else vars.set(name, v);
+      }
+      out.push({ part: p, dir, vars });
+      continue;
+    }
     const w = programWords(p);
     const prog = w[0]?.text;
     if (prog === 'cd' || prog === 'pushd') {
       const target = w.slice(1).find((x) => !/^-[LPe@]+$/.test(x.text));
-      dir = !target ? expandHome('~') : target.text === '-' ? null : resolveWord(dir, target.text);
-      out.push({ part: p, dir });
+      dir = !target ? expandHome('~') : target.text === '-' ? null : resolveWord(dir, target.text, vars);
+      out.push({ part: p, dir, vars });
       continue;
     }
-    if (prog === 'popd') { dir = null; out.push({ part: p, dir }); continue; }
+    if (prog === 'popd') { dir = null; out.push({ part: p, dir, vars }); continue; }
     let partDir = dir;
     if (prog === 'git') {
       for (let k = 1; k < w.length; k++) {
-        if (w[k].text === '-C' && w[k + 1]) { partDir = resolveWord(partDir, w[k + 1].text); k++; continue; }
+        if (w[k].text === '-C' && w[k + 1]) { partDir = resolveWord(partDir, w[k + 1].text, vars); k++; continue; }
         if (w[k].text === '-c') { k++; continue; }
         if (!w[k].text.startsWith('-')) break;
       }
     }
-    out.push({ part: p, dir: partDir });
+    out.push({ part: p, dir: partDir, vars });
+    if (depth < 3) for (const inner of innerCommands(p, true)) out.push(...partsWithDirs(inner, partDir, vars, depth + 1));
   }
-  for (const sub of parsed.subs) for (const x of partsWithDirs(sub, base)) out.push(x);
+  if (depth < 3) for (const sub of parsed.subs) out.push(...partsWithDirs(sub, base, vars, depth + 1));
   return out;
 }
 
 /**
- * Project-relative paths a Bash command writes to (redirects, tee, sed -i, mv/cp
- * destination, rm, truncate, git checkout --, git restore). Paths outside the project are dropped.
+ * The variables every command starts with.
+ * @param {string} projectDir
+ * @returns {Map<string, string>}
+ */
+function startVars(projectDir) {
+  return new Map([['CLAUDE_PROJECT_DIR', projectDir]]);
+}
+
+/**
+ * The paths one write target stands for: a glob in its last segment names the entries
+ * it matches; a folder that is removed, moved or restored stands for itself and the
+ * files below it (bounded); a folder that files are copied into stands for those files in it.
+ * @param {string} abs
+ * @param {WriteTarget} t
+ * @returns {string[]}
+ */
+function targetPaths(abs, t) {
+  /** @type {string[]} */
+  let list = [abs];
+  if (/[*?]/.test(abs)) {
+    const dir = path.dirname(abs);
+    if (/[*?]/.test(dir)) return [];
+    const re = globToRegExp(path.basename(abs));
+    try { list = fs.readdirSync(dir).filter((n) => re.test(n)).slice(0, 200).map((n) => path.join(dir, n)); } catch { return []; }
+  }
+  /** @type {string[]} */
+  const out = [];
+  for (const one of list) {
+    /** @type {fs.Stats | null} */
+    let stat = null;
+    try { stat = fs.statSync(one); } catch { stat = null; }
+    if (t.ifExists && !stat) continue;
+    if (stat && stat.isDirectory() && t.from) out.push(...t.from.map((s) => path.join(one, path.basename(s))));
+    else if (stat && stat.isDirectory() && t.tree) out.push(one, ...findFiles(one, 8, () => true, 300));
+    else out.push(one);
+  }
+  return out;
+}
+
+/**
+ * Project-relative paths a Bash command writes to (redirects, tee, sed -i, mv, cp,
+ * rm, truncate, git checkout, git restore ...; see writeTargets). Paths outside the project are dropped.
  * @param {string} command
  * @param {string} projectDir
  * @param {string} [cwd] folder the command runs in (default the project)
@@ -366,15 +466,30 @@ export function bashWrites(command, projectDir, cwd) {
  * @returns {string[]}
  */
 export function bashWritesAnywhere(command, projectDir, cwd) {
-  /** @type {string[]} */
-  const out = [];
-  for (const { part, dir } of partsWithDirs(command, cwd || projectDir)) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  /** @type {Set<string>} */
+  const seen = new Set();
+  for (const { part, dir, vars } of partsWithDirs(command, cwd || projectDir, startVars(projectDir))) {
     for (const t of writeTargets(part)) {
-      const abs = resolveWord(dir, t);
-      if (abs) out.push(abs);
+      const abs = resolveWord(dir, t.path, vars);
+      const key = `${abs}\u0000${t.tree ? 1 : 0}${t.ifExists ? 1 : 0}\u0000${t.from ? t.from.join('\u0000') : ''}`;
+      if (!abs || seen.has(key)) continue;
+      seen.add(key);
+      for (const one of targetPaths(abs, t)) out.add(one);
     }
   }
-  return out;
+  return [...out];
+}
+
+/**
+ * File names that inline code in a Bash command can open (`python -c "open('CLAUDE.md', 'a')"`),
+ * as written. Used by the secret write guard only: such code may read or write them.
+ * @param {string} command
+ * @returns {string[]}
+ */
+export function bashInlineCodeFiles(command) {
+  return allParts(command).flatMap(inlineCodeStrings);
 }
 
 /**
@@ -388,15 +503,16 @@ export function bashPaths(command, projectDir, cwd) {
   /** @type {string[]} */
   const out = [];
   let stats = 0;
-  for (const { part, dir } of partsWithDirs(command, cwd || projectDir)) {
+  for (const { part, dir, vars } of partsWithDirs(command, cwd || projectDir, startVars(projectDir))) {
     for (const w of part.words) {
       if (w.op) continue;
       const t = w.text.replace(/^-*[A-Za-z_][\w.-]*=/, '');
       if (!t || /\s/.test(t) || t.startsWith('~') || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) continue;
-      const abs = resolveWord(dir, t);
+      const bare = !t.includes('/') && !t.includes('$');
+      if (bare && ++stats > 200) continue; // bounded time: look up at most 200 bare words
+      const abs = resolveWord(dir, t, vars);
       if (!abs) continue;
-      if (!t.includes('/')) {
-        if (++stats > 200) continue; // bounded time: look up at most 200 bare words
+      if (bare || !t.includes('/')) {
         try { if (!fs.statSync(abs).isFile()) continue; } catch { continue; }
       }
       const rel = relativeToProject(abs, projectDir);

@@ -13,7 +13,7 @@ export const SKIP_DIRS = new Set(['.git', 'node_modules', 'vendor', 'dist', 'bui
  * at most `maxDepth` folders below root and at most `max` files.
  * @param {string} root
  * @param {number} maxDepth
- * @param {(name: string) => boolean} want
+ * @param {(name: string, dir: string) => boolean} want  gets the file name and its folder
  * @param {number} max
  * @param {(name: string) => boolean} [enter] extra test for folders to enter
  * @returns {string[]} absolute paths
@@ -32,7 +32,7 @@ export function findFiles(root, maxDepth, want, max, enter = () => true) {
       try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
       entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       for (const e of entries) {
-        if (e.isFile() && want(e.name)) {
+        if (e.isFile() && want(e.name, dir)) {
           out.push(path.join(dir, e.name));
           if (out.length >= max) return out;
         } else if (e.isDirectory() && depth < maxDepth && !SKIP_DIRS.has(e.name) && enter(e.name)) {

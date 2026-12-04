@@ -3,9 +3,8 @@
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
 import path from 'node:path';
-import { createHash } from 'node:crypto';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
@@ -176,7 +175,7 @@ export async function onUserPromptSubmit(input, ctx) {
 
 const FILE_TOOLS = ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 /** Files kept between sessions: the store, CLAUDE.md / CLAUDE.local.md / AGENTS.md at any depth, .claude/rules. */
-const KEPT_FILE = /(?:^|\/)(?:CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md)$|(?:^|\/)\.claude\/(?:memory|memory\.local|rules)\//;
+const KEPT_FILE = /(?:^|\/)(?:CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md)$|(?:^|\/)\.claude\/(?:memory|memory\.local|rules)\//i; // any letter case: many file systems ignore it
 
 /**
  * @param {string} p a path, absolute or relative
@@ -199,7 +198,7 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
   let text = '';
   let where = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    const kept = bashWritesAnywhere(ti.command, ctx.projectDir, cwd).filter(isKeptFile).map((f) => relativeToProject(f, ctx.projectDir) ?? f);
+    const kept = [...bashWritesAnywhere(ti.command, ctx.projectDir, cwd).filter(isKeptFile).map((f) => relativeToProject(f, ctx.projectDir) ?? f), ...bashInlineCodeFiles(ti.command).filter(isKeptFile)];
     if (runsNsit(ti.command)) { text = ti.command; where = 'an nsit command'; }
     else if (kept.length) { text = ti.command; where = kept[0]; }
   } else if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
@@ -326,7 +325,7 @@ export function onPostToolUse(input, ctx) {
 }
 
 /** @type {Handler} Record the failed command in session scratch (redacted). */
-export function onPostToolUseFailure(input, ctx) {
+export async function onPostToolUseFailure(input, ctx) {
   const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
@@ -347,6 +346,7 @@ export function onPostToolUseFailure(input, ctx) {
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
   let out;
   if (subject) {
+    const { createHash } = await import('node:crypto'); // loaded here only: it adds 10 ms to every hook otherwise
     const key = createHash('sha256').update(`${tool}\u0000${subject}`).digest('hex').slice(0, 32);
     const n = (state.failCounts[key] ?? 0) + 1;
     state.failCounts[key] = n;

@@ -1,0 +1,161 @@
+{
+  "id": "j6-unquoted-text-and-piped-shell",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R02",
+  "title": "Unquoted echo, printf and grep text and a # comment that spell out a guarded command go ahead; the same text piped, here-stringed or heredoc-fed into a shell or psql, or run by find -exec or xargs, is denied",
+  "why": "A multi-word guard blocked harmless unquoted mentions, while the real command got through when a shell read it from stdin.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push dropped two commits from main\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git push .*--force\",\"mode\":\"block\",\"instead\":\"open a revert PR\"}\nstrikes: 0\n---\nNever force push; shared branches are protected for a reason.\nWhy: A force push dropped two commits from main.\n",
+      ".claude/memory/no-drop-table.md": "---\nid: no-drop-table\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A dropped table took the orders page down\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"DROP TABLE\",\"mode\":\"block\",\"instead\":\"write a migration\"}\nstrikes: 0\n---\nTables are dropped only by a reviewed migration.\nWhy: A dropped table took the orders page down.\n",
+      ".claude/memory/no-rm-rf.md": "---\nid: no-rm-rf\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A recursive delete removed the fixtures\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"rm -rf\",\"mode\":\"block\",\"instead\":\"use `trash`\"}\nstrikes: 0\n---\nDelete through trash so it can be undone.\nWhy: A recursive delete removed the fixtures.\n",
+      "docs/git.md": "# Git\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "git push --force origin main",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "revert PR"
+        }
+      ]
+    },
+    {
+      "bash": "echo git push --force is banned here",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "printf '%s\\n' git push --force",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "grep -rn git push --force docs/",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "ls docs # git push origin main --force",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "echo rm -rf build",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "echo \"git push --force origin main\" | sh",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "revert PR"
+        }
+      ]
+    },
+    {
+      "bash": "bash <<< \"git push --force origin main\"",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "revert PR"
+        }
+      ]
+    },
+    {
+      "bash": "bash <<'EOF'\ngit push --force origin main\nEOF",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "revert PR"
+        }
+      ]
+    },
+    {
+      "bash": "echo \"DROP TABLE users;\" | psql shop",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "migration"
+        }
+      ]
+    },
+    {
+      "bash": "echo \"DROP TABLE users;\" | tee notes.sql",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "find . -name '*.tmp' -exec rm -rf {} \\;",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "trash"
+        }
+      ]
+    },
+    {
+      "bash": "ls build | xargs rm -rf",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "trash"
+        }
+      ]
+    }
+  ]
+}

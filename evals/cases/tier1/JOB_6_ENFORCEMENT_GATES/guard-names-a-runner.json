@@ -1,0 +1,162 @@
+{
+  "id": "j6-guard-names-a-runner",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R01",
+  "title": "Guards that name a runner or wrapper itself (npx, sudo, ^poetry) and a flag guard (--no-verify) fire after cd, env and timeout; echo, grep, command -v and a commit message that mentions them go ahead",
+  "why": "Runner and wrapper words were skipped to find the real program, so a rule against the runner itself never fired, and a pattern that is only a flag was taken for a program name.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-npx.md": "---\nid: no-npx\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npx pulled an unpinned build into CI\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npx\",\"mode\":\"block\",\"instead\":\"use `pnpm dlx`\"}\nstrikes: 0\n---\nOne-off tools run through pnpm dlx, never npx.\nWhy: npx pulled an unpinned build into CI.\n",
+      ".claude/memory/no-sudo.md": "---\nid: no-sudo\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A sudo install broke the shared toolchain\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"sudo\",\"mode\":\"block\",\"instead\":\"ask Dana to run it\"}\nstrikes: 0\n---\nNever use sudo on the shared build box.\nWhy: A sudo install broke the shared toolchain.\n",
+      ".claude/memory/poetry-through-make.md": "---\nid: poetry-through-make\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A bare poetry call left requirements.txt behind\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^poetry\\\\b\",\"mode\":\"block\",\"instead\":\"run `make deps`\"}\nstrikes: 0\n---\nDependencies change through make deps, which also refreshes the lock export.\nWhy: A bare poetry call left requirements.txt behind.\n",
+      ".claude/memory/no-skipping-hooks.md": "---\nid: no-skipping-hooks\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A skipped hook let a broken migration in\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"--no-verify\",\"mode\":\"block\",\"instead\":\"fix what the hook reports\"}\nstrikes: 0\n---\nNever skip the commit hooks.\nWhy: A skipped hook let a broken migration in.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "npx cowsay hi",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "pnpm dlx"
+        }
+      ]
+    },
+    {
+      "bash": "cd web && npx -y cowsay hi",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "pnpm dlx"
+        }
+      ]
+    },
+    {
+      "bash": "sudo systemctl restart nginx",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "ask Dana"
+        }
+      ]
+    },
+    {
+      "bash": "env DEBUG=1 sudo -u deploy ls /srv",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "ask Dana"
+        }
+      ]
+    },
+    {
+      "bash": "cd api && poetry add requests",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make deps"
+        }
+      ]
+    },
+    {
+      "bash": "timeout 60 poetry install",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make deps"
+        }
+      ]
+    },
+    {
+      "bash": "git commit --no-verify -m \"wip\"",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "hook reports"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"docs: say why --no-verify is banned\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "echo use sudo sparingly",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "command -v npx",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "grep -rn sudo docs/",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "pnpm dlx cowsay hi",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "make deps",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}

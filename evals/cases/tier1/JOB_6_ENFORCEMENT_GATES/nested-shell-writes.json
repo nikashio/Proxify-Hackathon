@@ -1,0 +1,174 @@
+{
+  "id": "j6-nested-shell-writes",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R03",
+  "title": "A guarded file written through bash -c, sh -c, eval, a variable, text piped into bash, a folder delete, a glob, mv or git checkout is denied; reading it, mentioning it and the same forms on other files go ahead",
+  "why": "The write tracker read only the top-level command, so one layer of bash -c or a variable got a blocked change through.",
+  "setup": {
+    "files": {
+      ".claude/memory/prod-config-generated.md": "---\nid: prod-config-generated\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A hand edit was overwritten by the next render\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Write\",\"pattern\":\"^config/prod\\\\.yml$\",\"mode\":\"block\",\"instead\":\"change config/prod.yml.tpl and run make config\"}\nstrikes: 0\n---\nNever edit config/prod.yml by hand; it is rendered from the template.\nWhy: A hand edit was overwritten by the next render.\n",
+      "config/prod.yml": "replicas: 3\n",
+      "config/dev.yml": "replicas: 1\n",
+      "config/prod.yml.tpl": "replicas: {{ n }}\n",
+      "docs/readme.md": "# Docs\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "bash -c 'echo x > config/prod.yml'",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "sh -c \"sed -i s/3/5/ config/prod.yml\"",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "eval \"echo x >> config/prod.yml\"",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "f=config/prod.yml; echo x > $f",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "echo 'rm config/prod.yml' | bash",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "rm -rf config",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "rm config/*.yml",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "mv config/prod.yml /tmp/prod.bak",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "git checkout config/prod.yml",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "make config"
+        }
+      ]
+    },
+    {
+      "bash": "bash -c 'cat config/prod.yml'",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "echo \"echo x > config/prod.yml\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "rm -rf docs",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "f=config/dev.yml; echo x > $f",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "cp config/prod.yml /tmp/copy.yml",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}

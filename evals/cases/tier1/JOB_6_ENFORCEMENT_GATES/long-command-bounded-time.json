@@ -1,0 +1,46 @@
+{
+  "id": "j6-long-command-bounded-time",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R06",
+  "title": "A script of 55,000 short commands (about 1 MB) is answered inside the time limit and denied because one line is the guarded command; 20,000 pipelines with a substitution each go ahead in time",
+  "why": "A regex guard ran once per command part, so a long generated script held the hook for many seconds.",
+  "setup": {
+    "files": {
+      ".claude/memory/release-through-ci.md": "---\nid: release-through-ci\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A local release skipped signing\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^make release-50000$\",\"mode\":\"block\",\"instead\":\"start the Release workflow\"}\nstrikes: 0\n---\nRelease 50000 is cut by CI only.\nWhy: A local release skipped signing.\n",
+      "Makefile": "release-%:\n\t@echo $@\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": {
+        "lines": "make release-{{n}}",
+        "count": 55000
+      },
+      "timeout": 3,
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Release workflow"
+        }
+      ]
+    },
+    {
+      "bash": {
+        "lines": "echo $(date) step {{n}} | tee -a build.log",
+        "count": 20000
+      },
+      "timeout": 3,
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}
