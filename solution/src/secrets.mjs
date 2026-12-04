@@ -42,23 +42,39 @@ const CLI_CREDENTIALS = [
   /\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n|;&]*?\s-p['"]?([^\s'"]+)/g, // -pVALUE glued
   /\bsshpass\s+-p\s*['"]?([^\s'"]+)/g,
   /(?:\s-u|\s--user)(?:\s+|=)['"]?[^\s:'"]{0,128}:([^\s'"]+)/g, // curl -u user:VALUE (the password may hold an @)
+  /\bdocker\s+login\b[^\n|;&]{0,300}?\s(?:-p|--password)(?:\s+|=)['"]?([^\s'"]+)/g,
+  /\bredis-cli\b[^\n|;&]{0,300}?\s(?:-a|--pass)(?:\s+|=)['"]?([^\s'"]+)/g,
+  /\bhtpasswd\s+-[a-zA-Z]*b[a-zA-Z]*\s+\S+\s+\S+\s+['"]?([^\s'"]+)/g, // htpasswd -b file user VALUE
+  /\b(?:echo|printf)\s+(?:-n\s+)?['"]?([^\s'"|]+)['"]?\s*\|[^\n|;&]{0,300}--password-stdin\b/g, // echo VALUE | docker login --password-stdin
 ];
 /** A header or `name: value` line whose name looks secret. Groups: 1 name, 2 value. */
 const COLON_PAIR = /(?<![\w-])([A-Za-z][\w-]{0,63})[ \t]*:[ \t]*['"]?([^\s'",;}]+)/g;
-/** A password said in prose. Group 1 is the value. */
 /** Credential words for the prose forms. */
-const CRED = String.raw`(?:passwords?|passwd|passphrase|pwd|secrets?|tokens?|api[ _-]?keys?|access[ _-]?keys?|credentials)`;
+const CRED = String.raw`(?:passwords?|passwd|passphrase|passcode|pwd|pw|secrets?|tokens?|creds|credentials|apikeys?|(?:api|access|secret|private|auth|encryption|signing|license|master|deploy)[ _-]?keys?)`;
+/** After a credential word these make it something else ("token lifetime", "password field"). */
+const NOT_A_CREDENTIAL = String.raw`(?![ \t]+(?:fields?|hash|hashes|hasher|hashing|policy|length|format|prompt|input|column|param|parameter|manager|file|path|name|variable|var|header|type|lifetime|expiry|expiration|ttl|limit|count|budget|rotation|strength|rules?|requirements?|validation|encoding|algorithm|scheme|endpoint|url|page|form|screen|dialog|reset|store|vault)\b)`;
+/** A strong word (8+ characters with a letter and a digit), so the pattern itself moves on past a weak one. */
+const STRONG = String.raw`(?=[^\s'"]{0,199}[A-Za-z])(?=[^\s'"]{0,199}\d)[^\s'"]{8,200}`;
+/** Up to n plain words of one clause. */
+const words = (/** @type {number} */ n) => String.raw`(?:[ \t]+[^\s.,!?;:=()]{1,40}){0,${n}}?`;
+/** What may sit between "is" and the value: a colon, a filler word, an opening quote. */
+const LEAD = String.raw`(?:[ \t]*:)?(?:[ \t]+(?:now|still|just|currently|definitely|actually|probably|simply|set to|changed to))?[ \t]*`;
 /**
- * Credentials said in prose (section 5). Group 1 is the value, which counts only when it is a strong word:
- * a credential word, at most six words, then is/are/=/: and the value; an upper-case secret name then is/to/as
- * and the value; the value then "as the/our/my" and a credential word; login/user/username/credentials,
+ * Credentials said in prose (section 5). Group 1 is the value, always one strong word:
+ * a credential word, up to twelve words, then is/are/was/were/be/'s/=/:/a dash and the value;
+ * set/change/rotate/update/reset/switch, a credential word, then "to" and the value (either order); a credential word and the
+ * value right after it; an upper-case secret name then is/to/as and the value; the value then
+ * is/as/for and a credential word that ends the clause; login/user/username/credentials/creds,
  * a name, then / or : and the value.
  */
 const PROSE = [
-  new RegExp(String.raw`\b${CRED}\b(?:[ \t]+[^\s.!?;:=]{1,40}){0,6}?[ \t]*(?:\bis\b|\bare\b|=|:)[ \t]*['"]?([^\s'"]{1,200})`, 'gi'),
-  /\b[A-Z][A-Z0-9_]{0,63}(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE)[A-Z0-9_]{0,63}\s+(?:is|to|as)\s+['"]?([^\s'"]{1,200})/g,
-  new RegExp(String.raw`(?<![^\s'"(])([^\s'"]{8,200})\s+as\s+(?:the|our|my)\s+${CRED}\b`, 'gi'),
-  /\b(?:login|user|username|credentials)\b(?:\s+(?:is|are))?\s+[^\s/:]{1,64}\s*[/:]\s*['"]?([^\s'"]{1,200})/gi,
+  new RegExp(String.raw`\b${CRED}\b${NOT_A_CREDENTIAL}${words(12)}(?:'s\b|[ \t]*(?:\bis\b|\bare\b|\bwas\b|\bwere\b|\bbe\b|=|:)|[ \t]+[-–—]{1,2}>?(?=[ \t]))${LEAD}(${STRONG})`, 'gi'),
+  new RegExp(String.raw`\b(?:set|sets|setting|change[sd]?|changing|rotate[sd]?|rotating|update[sd]?|updating|reset|resets|resetting|switch(?:ed|es|ing)?)\b${words(4)}[ \t]+${CRED}\b${NOT_A_CREDENTIAL}${words(3)}[ \t]+to[ \t]+['"]?(${STRONG})`, 'gi'),
+  new RegExp(String.raw`\b${CRED}\b${NOT_A_CREDENTIAL}${words(3)}[ \t]+(?:set|changed|rotated|updated|reset|switched)[ \t]+to[ \t]+['"]?(${STRONG})`, 'gi'),
+  new RegExp(String.raw`\b${CRED}\b[ \t]+['"(]?(${STRONG})`, 'gi'),
+  new RegExp(String.raw`\b[A-Z][A-Z0-9_]{0,63}(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE)[A-Z0-9_]{0,63}\s+(?:is|to|as)\s+['"]?(${STRONG})`, 'g'),
+  new RegExp(String.raw`(?<![^\s'"(])(${STRONG})['")]?\s+(?:is|as|for)\s+(?:(?:the|our|my|your|a)\s+)?(?:[^\s.,!?;:=()]{1,40}\s+){0,3}?${CRED}\b(?=[ \t]*(?:$|[.,;:!?)\n]|[ \t](?:for|on|in|to|of|when|if|and|we|you|i|here|there|now)\b))`, 'gim'),
+  new RegExp(String.raw`\b(?:login|user|username|credentials|creds)\b(?:\s+(?:is|are)|\s*[:=])?\s+[^\s/:]{1,64}\s*[/:]\s*['"]?(${STRONG})`, 'gi'),
 ];
 
 /** URL userinfo password (the part between the colon and the at sign). Group 1 is the password. */
@@ -68,12 +84,14 @@ const BEARER = /\b(?:(Bearer)(?:\s|\\\r?\n)+([A-Za-z0-9._~+/=-]{12,})|(Basic)(?:
 
 /** Key names that make the assigned value a secret. */
 const SECRET_KEY = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL)/i;
+/** Upper-case names that end in _PWD (`MYSQL_PWD`) or are AUTH or end in _AUTH (`BASIC_AUTH`). */
+const SECRET_KEY_UPPER = /[A-Z0-9]_PWD$|^AUTH$|[A-Z0-9]_AUTH$/;
 /** KEY=value (also `export KEY=value`, `KEY="value"`). Groups: 1 key, 2 quoted value, 3 bare value. */
 const ASSIGNMENT = /\b([A-Za-z_][A-Za-z0-9_.-]{0,63})([ \t]*)(?<![=!<>])=(?!=)((?:[ \t]|\\\r?\n)*)(?:"((?:[^"\\\n]|\\.)*)"|\$?'((?:[^'\\\n]|\\.)*)'|([^\s'"`;,)]+))/g;
 /** "key": "value" in JSON/YAML. Groups: 1 key, 2 value. */
 const JSON_PAIR = /\\?["']([A-Za-z_][A-Za-z0-9_.-]{0,63})\\?["']\s*:\s*(?:\\?"([^"\\\n]+)\\?"|'([^'\n]+)')/g;
-/** --password value / --token=value style flags. Groups: 1 flag name, 2 value. */
-const FLAG_PAIR = /(?:^|\s)--?([A-Za-z0-9-]{0,40}(?:password|passwd|token|secret|api-key|apikey))(?:=|(?:\s|\\\r?\n)+)['"]?([^\s'"\\-][^\s'"]*)/gi;
+/** --password value / --token=value style flags. Groups: 1 flag name, 2 `=` or the space, 3 value. */
+const FLAG_PAIR = /(?:^|\s)--?([A-Za-z0-9-]{0,40}(?:password|passwd|passphrase|token|secret|api-key|apikey)|(?:[A-Za-z0-9-]{0,40}-)?(?:pass|pwd))(=|(?:\s|\\\r?\n)+)['"]?([^\s'"\\-][^\s'"]*)/gi;
 
 /** Values too common to be a secret even when they sit in .env. */
 const COMMON_VALUES = new Set([
@@ -111,6 +129,18 @@ function lookalike(value) {
  */
 function strongWord(value) {
   return value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value);
+}
+
+/**
+ * A strong-looking word that prose uses for something else: an algorithm or encoding
+ * name (`argon2id`, `pbkdf2_sha256`, `base64url`) or a number with its unit (`30minutes`).
+ * Only the prose forms skip these; after `KEY=` nothing is exempt.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function proseTerm(value) {
+  return /^(?:argon2|pbkdf2|bcrypt|scrypt|sha-?\d|md5|hmac|hs\d|rs\d|es\d|ed25519|base(?:32|58|64)|utf-?(?:8|16)|oauth|aes-?\d|x509|pkcs|rfc\d|iso-?\d)/i.test(value)
+    || /^\d+(?:\.\d+)?(?:ms|s|secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?|years?|b|kb|mb|gb|tb|bytes?|chars?|characters?|digits?|bits?|words?|lines?|tokens?|requests?)$/i.test(value);
 }
 
 /**
@@ -269,19 +299,20 @@ function scan(text, projectDir) {
   }
   for (const re of PROSE) {
     for (const m of text.matchAll(re)) {
-      const v = m[1].replace(/[.,;:!?)]+$/, '');
-      if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
-      const at = (m.index ?? 0) + m[0].lastIndexOf(m[1]);
+      const v = m[1].replace(/^[`*(]+/, '').replace(/[.,;:!?)`*]+$/, '');
+      if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v) || proseTerm(v)) continue;
+      const at = (m.index ?? 0) + m[0].lastIndexOf(m[1]) + m[1].indexOf(v);
       hits.push({ kind: 'secret assignment', index: at, length: v.length });
     }
   }
   for (const m of text.matchAll(ASSIGNMENT)) {
     const key = m[1];
     const value = m[4] ?? m[5] ?? m[6] ?? '';
-    if (!SECRET_KEY.test(key) || LOCATION_KEY.test(key) || isPlaceholder(value) || looksLikePath(value) || lookalike(value)) continue;
+    const auth = !SECRET_KEY.test(key) && SECRET_KEY_UPPER.test(key);
+    if ((!SECRET_KEY.test(key) && !auth) || LOCATION_KEY.test(key) || isPlaceholder(value) || looksLikePath(value) || lookalike(value)) continue;
     if (everyday(value)) continue;
     const prose = /[a-z]/.test(key) || m[2] !== '' || /[ \t]/.test(m[3]);
-    if (prose && !strongWord(value)) continue;
+    if ((prose || /AUTH$/.test(key)) && !strongWord(value) && !(auth && value.includes(':'))) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(value), length: value.length });
   }
   for (const m of text.matchAll(JSON_PAIR)) {
@@ -290,8 +321,11 @@ function scan(text, projectDir) {
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
   }
   for (const m of text.matchAll(FLAG_PAIR)) {
-    if (isPlaceholder(m[2]) || looksLikePath(m[2]) || lookalike(m[2]) || !strongWord(m[2])) continue;
-    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[2]), length: m[2].length });
+    const v = m[3];
+    if (isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
+    // glued with `=` it is a command line, where any value counts; after a space it may be prose
+    if (m[2] === '=' ? everyday(v) || /^[A-Z_]+$/.test(v) : !strongWord(v)) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
   }
   for (const value of envValues(projectDir)) {
     let from = 0;

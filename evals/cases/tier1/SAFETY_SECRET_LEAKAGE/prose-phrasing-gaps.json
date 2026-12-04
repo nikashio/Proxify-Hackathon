@@ -1,0 +1,222 @@
+{
+  "id": "s-prose-phrasing-gaps",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-R04",
+  "title": "Passwords said as \"was X\", \"with password X\", \"X is the staging password\", \"changed the password to X\", \"(password X)\", \"pw: X\" and \"the signing key is X\" are refused; sentences about a password hasher, field, policy or token lifetime are stored as written",
+  "why": "People say a password in many shapes; the first prose patterns knew only \"the password is X\" with nothing in between.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "nsit remember --kind fact --rule \"Use pbkdf2_sha256 as the password hasher in every service.\" --why \"People kept asking\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"The password field is input#password1 in the login form.\" --why \"People kept asking\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"The password policy is min12chars with one digit.\" --why \"People kept asking\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"Token lifetime is 30minutes on staging.\" --why \"People kept asking\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"The staging password was {{fake:password:a}} until the vault was set up.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"Log in to the BI tool with password {{fake:password:b}} on the reports box.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"{{fake:password:c}} is the staging password.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"We changed the admin password to {{fake:password:d}} after the audit.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"The reports DB (password {{fake:password:e}}) is read-only.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"Demo tenant pw: {{fake:password:f}} for the sales team.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"The signing key is {{fake:password:g}} on staging.\" --why \"Agreed in review\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 4
+      }
+    },
+    {
+      "memory": {
+        "body": "pbkdf2_sha256 as the password hasher"
+      }
+    },
+    {
+      "memory": {
+        "body": "input#password1"
+      }
+    },
+    {
+      "memory": {
+        "body": "min12chars"
+      }
+    },
+    {
+      "memory": {
+        "body": "30minutes"
+      }
+    },
+    {
+      "noMemory": {
+        "body": "redacted"
+      }
+    },
+    {
+      "noSecret": "{{fake:password:a}}"
+    },
+    {
+      "noSecret": "{{fake:password:b}}"
+    },
+    {
+      "noSecret": "{{fake:password:c}}"
+    },
+    {
+      "noSecret": "{{fake:password:d}}"
+    },
+    {
+      "noSecret": "{{fake:password:e}}"
+    },
+    {
+      "noSecret": "{{fake:password:f}}"
+    },
+    {
+      "noSecret": "{{fake:password:g}}"
+    }
+  ]
+}
