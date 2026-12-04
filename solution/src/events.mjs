@@ -147,14 +147,15 @@ function isKeptFile(p) {
  * @param {string} tool
  * @param {import('./types.mjs').ToolInput} ti
  * @param {RunContext} ctx
+ * @param {string} [cwd] folder the command runs in
  * @returns {HookOutput | undefined}
  */
-function secretWriteDenial(tool, ti, ctx) {
+function secretWriteDenial(tool, ti, ctx, cwd) {
   /** @type {string} */
   let text = '';
   let where = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    const kept = bashWrites(ti.command, ctx.projectDir).filter(isKeptFile);
+    const kept = bashWrites(ti.command, ctx.projectDir, cwd).filter(isKeptFile);
     if (RUNS_NSIT.test(ti.command)) { text = ti.command; where = 'an nsit command'; }
     else if (kept.length) { text = ti.command; where = kept[0]; }
   } else if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
@@ -177,7 +178,7 @@ function secretWriteDenial(tool, ti, ctx) {
 export function onPreToolUse(input, ctx) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
-  const denied = secretWriteDenial(tool, ti, ctx);
+  const denied = secretWriteDenial(tool, ti, ctx, input.cwd);
   if (denied) return denied;
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   if (!active.length) return undefined;
@@ -186,8 +187,8 @@ export function onPreToolUse(input, ctx) {
   /** @type {Memory[]} */
   let guarded = [];
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    const writes = bashWrites(ti.command, ctx.projectDir);
-    scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir))])];
+    const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
+    scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
     guarded = firingGuards(active, tool, { command: ti.command, writes });
   } else if (FILE_TOOLS.includes(tool)) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';

@@ -34,6 +34,79 @@ export function tierDir(tier) {
 }
 
 /**
+ * The git dir of a checkout folder (its `.git` folder, or where a `.git` file points), or null.
+ * @param {string} dir
+ * @returns {{ gitDir: string, linked: boolean } | null}
+ */
+export function gitDirOf(dir) {
+  const dotGit = path.join(dir, '.git');
+  try {
+    const st = fs.statSync(dotGit);
+    if (st.isDirectory()) return { gitDir: dotGit, linked: false };
+    const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+    return m ? { gitDir: path.resolve(dir, m[1].trim()), linked: true } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The common git dir of a linked worktree's git dir (from its `commondir` file).
+ * @param {string} gitDir
+ * @returns {string}
+ */
+function commonDirOf(gitDir) {
+  try {
+    return path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim());
+  } catch {
+    return gitDir;
+  }
+}
+
+/**
+ * Folder whose `.claude/memory.local/` holds the local tier: the project itself,
+ * or for a linked worktree the repository's main checkout (docs/CONTRACT.md section 1).
+ * @param {string} projectDir
+ * @returns {string}
+ */
+export function localRoot(projectDir) {
+  const g = gitDirOf(projectDir);
+  if (!g || !g.linked) return projectDir;
+  const main = path.dirname(commonDirOf(g.gitDir));
+  return fs.existsSync(main) ? main : projectDir;
+}
+
+/**
+ * The store's project folder for a session folder: the folder itself, or the
+ * repository root when the folder has no store of its own and the root has one.
+ * Reads the file system only; never runs git.
+ * @param {string} dir
+ * @returns {string}
+ */
+export function resolveProject(dir) {
+  const hasStore = (/** @type {string} */ d) => fs.existsSync(path.join(d, SHARED_DIR)) || fs.existsSync(path.join(d, LOCAL_DIR));
+  if (hasStore(dir)) return dir;
+  let cur = path.resolve(dir);
+  for (let i = 0; i < 40; i++) {
+    if (fs.existsSync(path.join(cur, '.git'))) return cur !== path.resolve(dir) && hasStore(cur) ? cur : dir;
+    const up = path.dirname(cur);
+    if (up === cur) break;
+    cur = up;
+  }
+  return dir;
+}
+
+/**
+ * Absolute folder of a tier for a project.
+ * @param {string} projectDir
+ * @param {MemoryTier} tier
+ * @returns {string}
+ */
+export function tierPath(projectDir, tier) {
+  return tier === 'local' ? path.join(localRoot(projectDir), LOCAL_DIR) : path.join(projectDir, SHARED_DIR);
+}
+
+/**
  * Load every memory in both tiers.
  * @param {string} projectDir
  * @returns {Memory[]}
@@ -42,7 +115,7 @@ export function loadMemories(projectDir) {
   /** @type {Memory[]} */
   const out = [];
   for (const tier of /** @type {MemoryTier[]} */ (['shared', 'local'])) {
-    const dir = path.join(projectDir, tierDir(tier));
+    const dir = tierPath(projectDir, tier);
     /** @type {string[]} */
     let names = [];
     try {
@@ -301,7 +374,7 @@ export function writeAtomic(file, text) {
  * @returns {void}
  */
 export function saveMemory(projectDir, memory) {
-  const file = memory.file || path.join(projectDir, tierDir(memory.tier), `${memory.id}.md`);
+  const file = memory.file || path.join(tierPath(projectDir, memory.tier), `${memory.id}.md`);
   memory.file = file;
   writeAtomic(file, formatMemory(memory));
 }
@@ -340,7 +413,7 @@ export function newId(projectDir, rule) {
   let base = significant.join('-').slice(0, 48).replace(/-+$/, '') || 'memory';
   base = base.replace(/^-+/, '') || 'memory';
   const taken = (/** @type {string} */ id) =>
-    fs.existsSync(path.join(projectDir, SHARED_DIR, `${id}.md`)) || fs.existsSync(path.join(projectDir, LOCAL_DIR, `${id}.md`));
+    fs.existsSync(path.join(tierPath(projectDir, 'shared'), `${id}.md`)) || fs.existsSync(path.join(tierPath(projectDir, 'local'), `${id}.md`));
   if (!taken(base)) return base;
   for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
 }
@@ -361,15 +434,9 @@ export function today() {
  */
 export function ensureLocalExcluded(projectDir) {
   try {
-    const dotGit = path.join(projectDir, '.git');
-    let gitDir = '';
-    const st = fs.statSync(dotGit);
-    if (st.isDirectory()) gitDir = dotGit;
-    else {
-      const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
-      if (m) gitDir = path.resolve(projectDir, m[1].trim());
-    }
-    if (!gitDir) return;
+    const g = gitDirOf(projectDir);
+    if (!g) return;
+    const gitDir = g.linked ? commonDirOf(g.gitDir) : g.gitDir;
     const file = path.join(gitDir, 'info', 'exclude');
     const line = `/${LOCAL_DIR}/`;
     let text = '';
