@@ -145,7 +145,19 @@ const WEAK = [
   /\bthat(?:'s| is) (?:wrong|not right|not how)\b/i,
   /\b(?:stop|quit) (?:using|doing|adding|calling)\b/i,
   /\b(?:because|since|so that)\b/i,
+  /\bshould (?:not|always|never|stay|only)\b|\bshouldn't\b/i, // a principle said in passing
+  /\b(?:keep(?:ing)? in mind|do not forget|don't forget)\b/i,
+  /\bonly (?:the|use)\b/i, // an allow-list
+  /\b(?:do not|don't)\s+\w+[^.!?]*?\buntil (?:i|we)\b/i, // an approval gate
 ];
+
+/** A statement closed by a confirmation tag: a rule said in passing, weak even though it ends in "?". */
+const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\s*(?:didn'?t|did not) we (?:agree|decide|say)\b/i;
+
+/** One-off requests, retractions and loop bounds: never a rule. */
+const ONE_OFF = /^\s*(?:(?:ok(?:ay)?|so|and|alright)[, ]+)?(?:can we|can you|could you|give me|show me|write me|explain|teach me|let'?s(?! (?:go with|stick with|switch to|standardi[sz]e on|always|never)))\b/i;
+const RETRACTION = /\b(?:never ?mind|wrong chat|another chat|start (?:again|over))\b/i;
+const LOOP_BOUND = /\b(?:iterate|run|keep going|loop|continue|repeat)\s+until\b/i;
 
 /** Sentences about the current task or the shape of the answer. */
 const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|just|keep it short|be brief)\b/i;
@@ -170,15 +182,21 @@ function isQuestion(sentence) {
 export function durableSignal(prompt) {
   const p = (prompt || '').trim();
   if (!p) return null;
-  const sentences = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
-  const statements = sentences.filter((x) => !isQuestion(x));
+  if (RETRACTION.test(p) && !STRONG.some((re) => re.test(p))) return null;
+  const all = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+  const tagged = all.filter((x) => CONFIRMATION_TAG.test(x));
+  const sentences = all.filter((x) => !CONFIRMATION_TAG.test(x) && !LOOP_BOUND.test(x));
+  if (!sentences.length) return tagged.length ? 'weak' : null;
+  if (sentences.every((x) => ONE_OFF.test(x) || /^\s*should (?:we|i)\b/i.test(x))) return tagged.length ? 'weak' : null;
+  const statements = sentences.filter((x) => !isQuestion(x) && !ONE_OFF.test(x));
   const hedgeless = (/** @type {string} */ x) =>
     x.replace(/\b(?:i|we)\s+(?:don't|do not)\s+(?:know|understand|see|get|think|remember|care)\b/gi, '').replace(/\bnever ?mind\b/gi, '');
   for (const x of statements) {
     if (STRONG.some((re) => re.test(x))) return 'strong';
     if (!TASK_SCOPED.test(x) && STANDING.test(hedgeless(x))) return 'strong';
   }
-  if (statements.length < sentences.length) return null; // a question; the rest shapes the answer
+  if (statements.length < sentences.length) return tagged.length ? 'weak' : null; // a question; the rest shapes the answer
+  if (tagged.length) return 'weak';
   for (const x of statements) {
     if (TASK_SCOPED.test(x)) continue;
     if (WEAK.some((re) => re.test(hedgeless(x)))) return 'weak';

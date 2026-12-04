@@ -123,7 +123,7 @@ export function onUserPromptSubmit(input, ctx) {
   const signal = durableSignal(prompt);
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
   if (signal) {
-    lines.push('This message may contain a durable project decision or rule. If it does, record it with `nsit remember` (who, why, scope; `nsit find` first) before you finish your reply. If it does not, ignore this note and do not mention it.');
+    lines.push('If this message states a durable project rule or decision, record it with `nsit remember` before you finish; otherwise ignore this note silently.');
   }
   saveState(ctx.dataDir, input.session_id, state);
   return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
