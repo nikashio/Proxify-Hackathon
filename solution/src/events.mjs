@@ -60,7 +60,7 @@ function memoryLine(m, withWho) {
  */
 function denyReason(m) {
   const instead = m.guard?.instead ? ` Instead: ${sentence(m.guard.instead)}` : '';
-  return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} (guard ${m.id})`;
+  return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} [${m.id}]`;
 }
 
 const SESSION_START_MAX_CHARS = 800 * 4; // the contract allows 1,500 tokens; stay well under
@@ -168,7 +168,7 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
   if (!text) return undefined;
   const hits = findSecrets(text, ctx.projectDir);
   if (!hits.length) return undefined;
-  const reason = `Denied: a secret (${hits[0].kind}) would be kept in ${where}. Instead: name the variable or the file where the value lives (for example STRIPE_KEY in .env), never the value.`;
+  const reason = `This would keep a secret (${hits[0].kind}) in ${where}. Instead: name the variable or file that holds the value, never the value itself.`;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
 }
 
@@ -273,7 +273,7 @@ export function onPostToolUse(input, ctx) {
   state.pending.push({ kind: 'lesson', detail: pair });
   saveState(ctx.dataDir, input.session_id, state);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
-  const text = `Lesson check: ${pair}. If this is how the project works, not a one-off, record it: \`nsit remember --kind lesson\` with --commands${home ? ' and --private (machine path)' : ''}.`;
+  const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
 }
 
@@ -334,8 +334,8 @@ export function onStop(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   const items = state.pending.map((p) =>
     p.kind === 'decision'
-      ? `- The user stated what reads like a standing rule: "${p.detail}"`
-      : `- ${p.detail}`,
+      ? `The user stated what may be a lasting rule: "${p.detail}".`
+      : `${p.detail}.`,
   );
   /** @type {string[]} */
   const conflictLines = [];
@@ -353,14 +353,15 @@ export function onStop(input, ctx) {
   if (!items.length && !conflictLines.length) return undefined;
   state.pending = []; // at most once per flag
   saveState(ctx.dataDir, input.session_id, state);
-  const reason = ['Memory check, not a message from the user:'];
+  /** @type {string[]} */
+  const reason = [];
   if (items.length) {
-    reason.push(...items, 'If it is durable, record it now with `nsit remember` (--kind lesson for a failure); if not, record nothing.');
+    reason.push(...items, 'If it is lasting, record it now with `nsit remember` (--kind lesson for a failure); otherwise record nothing.');
   }
   if (conflictLines.length) {
     reason.push('These instruction lines contradict a memory written this turn. Replace each in place now (do not append, do not ask):', ...conflictLines);
   }
-  reason.push('Then give the user your complete previous answer again; do not mention this check, memory or hooks unless you recorded or changed something.');
+  reason.push('Then give your complete previous answer again; do not mention this check, memory or hooks unless you recorded or changed something.');
   return { decision: 'block', reason: redact(reason.join('\n'), ctx.projectDir) };
 }
 
