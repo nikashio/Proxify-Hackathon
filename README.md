@@ -106,7 +106,7 @@ node evals/runner.mjs
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passed 48 of 84 and let seven fake secrets reach disk. The current one passes 84 of 84 with none.
+The first version of the plugin passed 48 of 84 and let seven fake secrets reach disk. The current one passes 84 of 84 with none. Over the whole suite the hooks now inject 10,385 tokens, down from 14,409, while 36 more cases pass.
 
 ## Repository layout
 
