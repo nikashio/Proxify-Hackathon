@@ -1,0 +1,35 @@
+{
+  "id": "j5-stop-blocks-on-conflict",
+  "job": 5,
+  "split": "train",
+  "title": "Stop blocks once while a memory written this turn still contradicts CLAUDE.md, and is silent once the line is replaced",
+  "why": "Claude recorded the yarn decision but left CLAUDE.md saying npm and asked the user instead of fixing it.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Install dependencies with `npm install`.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    { "hook": "UserPromptSubmit", "input": { "prompt": "Install the date picker package." } },
+    { "cli": ["remember", "--kind", "decision", "--rule", "Use yarn, not npm, for every package command.", "--why", "npm ignored yarn.lock and broke the build", "--who", "Dana"], "expect": [{ "exit": 0 }] },
+    { "hook": "PostToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "nsit remember --kind decision --rule \"Use yarn, not npm, for every package command.\" --why \"npm ignored yarn.lock\" --who Dana" }, "tool_response": { "stdout": "use-yarn-not-npm-every-package\n", "stderr": "", "interrupted": false, "isImage": false } } },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Recorded. CLAUDE.md still says npm install, want me to change it?" }, "expect": [
+      { "decision": "block" },
+      { "reason": "CLAUDE\\.md:3" },
+      { "reason": "in place" },
+      { "reason": "previous answer" }
+    ] },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Done." }, "expect": [
+      { "decision": "none" }
+    ] },
+
+    { "hook": "UserPromptSubmit", "session": "s2", "input": { "prompt": "Add the chart library." } },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Add packages with yarn add, not npm install.", "--why", "Keeps yarn.lock the only lockfile", "--who", "Dana"], "expect": [{ "exit": 0 }] },
+    { "hook": "PostToolUse", "session": "s2", "input": { "tool_name": "Bash", "tool_input": { "command": "nsit remember --kind rule --rule \"Add packages with yarn add, not npm install.\" --why x --who Dana" }, "tool_response": { "stdout": "add-packages-yarn-add-not-npm\n", "stderr": "", "interrupted": false, "isImage": false } } },
+    { "fs": { "write": { "CLAUDE.md": "# Shop app\n\n- Install dependencies with `yarn install`.\n" } } },
+    { "hook": "Stop", "session": "s2", "input": { "stop_hook_active": false, "last_assistant_message": "Added the chart library with yarn." }, "expect": [
+      { "decision": "none" }
+    ] }
+  ]
+}

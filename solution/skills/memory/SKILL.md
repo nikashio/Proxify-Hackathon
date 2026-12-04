@@ -29,7 +29,8 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
    - `--anchors scripts/deploy.sh,src/api.ts#createOrder` for files or symbols the rule depends on; it is flagged stale when they move.
    - `--guard` when a rule must not be broken: `{"tool":"Bash","pattern":"regex","mode":"watch","instead":"what to do instead"}`. `watch` warns once then blocks; use `block` for rules too costly to break even once. `Edit`/`Write` guards match the project-relative file path.
    - `--private` for machine-only facts (local paths, personal setup).
-4. Refusals (exit 3) explain themselves: a near-duplicate names the existing id (supersede it), a progress note needs `--until`, a secret must be replaced by where it lives (e.g. "the key is STRIPE_KEY in .env").
+4. If `nsit remember` prints instruction lines that now contradict the memory, edit each line in place with the Edit tool in the same turn, without asking. Never leave both versions, and never append a second line that disagrees with an existing one.
+5. Refusals (exit 3) explain themselves: a near-duplicate names the existing id (supersede it), a progress note needs `--until`, a secret must be replaced by where it lives (e.g. "the key is STRIPE_KEY in .env").
 
 ## Never record
 

@@ -9,7 +9,7 @@ import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress } from './text.mjs';
 import { safeRegExp } from './match.mjs';
 import { runCheck } from './check.mjs';
-import { lint, find } from './lint.mjs';
+import { lint, find, conflictsFor } from './lint.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
@@ -35,6 +35,9 @@ import { lint, find } from './lint.mjs';
  * @property {Record<string, string>} [aliases]  accepted spellings mapped to the canonical flag
  * @property {(args: ParsedArgs, ctx: RunContext) => number} run  returns the exit code
  */
+
+/** Printed above instruction lines a new memory contradicts. */
+export const CONFLICT_HEADING = 'These instruction lines now contradict this memory. Replace each one in place now with the Edit tool (do not append a second line, do not ask), keeping the file short:';
 
 export const EXIT_OK = 0;
 export const EXIT_FINDINGS = 1;
@@ -321,8 +324,15 @@ function cmdRemember(args, ctx) {
   if (tier === 'local') ensureLocalExcluded(ctx.projectDir);
   if (old) updateMemory(old, (m) => { m.status = 'retired'; m.retiredReason = `superseded by ${memory.id}`; });
 
-  if (wantsJson(args)) out(JSON.stringify({ id: memory.id, file: path.relative(ctx.projectDir, memory.file), tier, supersedes: old?.id ?? null }));
-  else out(memory.id);
+  const conflicts = conflictsFor(ctx.projectDir, memory.rule).map((c) => ({ ...c, text: redact(c.text, ctx.projectDir) }));
+  if (wantsJson(args)) {
+    out(JSON.stringify({ id: memory.id, file: path.relative(ctx.projectDir, memory.file), tier, supersedes: old?.id ?? null, conflicts }));
+  } else {
+    out(memory.id);
+    if (conflicts.length) {
+      out(`${CONFLICT_HEADING}\n${conflicts.map((c) => `${c.file}:${c.line}: ${c.text}`).join('\n')}`);
+    }
+  }
   return EXIT_OK;
 }
 

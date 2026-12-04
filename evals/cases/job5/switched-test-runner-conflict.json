@@ -1,0 +1,23 @@
+{
+  "id": "j5-switched-test-runner-conflict",
+  "job": 5,
+  "split": "train",
+  "title": "A 'switched from jest to vitest' memory flags the CLAUDE.md line that says to run jest, in remember output and in lint",
+  "why": "Tool migrations leave old commands in the instructions; the next session follows them and fails.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Run unit tests with `npx jest`.\n- Keep components small.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "decision", "--rule", "We switched from jest to vitest for unit tests.", "--why", "jest needed a Babel setup that kept breaking", "--who", "Dana"], "expect": [
+      { "exit": 0 },
+      { "stdout": "^CLAUDE\\.md:3: .*jest" }
+    ] },
+    { "cli": ["lint"], "expect": [
+      { "exit": 1 },
+      { "stdout": "^CLAUDE\\.md:3: contradiction: " }
+    ] }
+  ]
+}

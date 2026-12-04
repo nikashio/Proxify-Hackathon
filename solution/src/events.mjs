@@ -3,6 +3,7 @@
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
 import { runCheck, brokenAnchor } from './check.mjs';
+import { conflictsFor } from './lint.mjs';
 import { loadMemories, updateMemory } from './store.mjs';
 import { memoriesForCommand, memoriesForPath, memoriesForPrompt, firingGuard, relativeToProject } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
@@ -21,7 +22,7 @@ const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
 const PROTOCOL = [
   'Project memory (never-say-it-twice). Capture protocol, details in the `memory` skill:',
   '- When the user states a durable decision, rule, correction or agreement, or a failed command teaches how the project really works, record it: `nsit remember --kind decision|rule|lesson|fact --rule "..." --why "..." --who "..."` (add scope, --until, --anchors, --guard when they apply).',
-  '- Run `nsit find <topic>` first; replace an outdated memory with `--supersedes ID` instead of adding a contradicting one. Never record secrets or progress notes.',
+  '- Run `nsit find <topic>` first; replace an outdated memory with `--supersedes ID` instead of adding a contradicting one. If a new decision contradicts a line in CLAUDE.md or .claude/rules, edit that line in place in the same turn without asking. Never record secrets or progress notes.',
 ].join('\n');
 
 /**
@@ -94,6 +95,7 @@ export function onUserPromptSubmit(input, ctx) {
   const safePrompt = redact(prompt, ctx.projectDir);
   state.prompts = [...state.prompts, clip(safePrompt, 500)].slice(-20);
   state.pending = []; // a new turn starts
+  state.written = [];
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   for (const m of memoriesForPrompt(active, prompt)) {
@@ -173,6 +175,13 @@ export function onPostToolUse(input, ctx) {
   if (NSIT_REMEMBER.test(command)) {
     state.recorded = true;
     state.pending = [];
+    const resp = input.tool_response;
+    const stdout = resp && typeof resp === 'object' && !Array.isArray(resp) && typeof resp.stdout === 'string' ? resp.stdout : '';
+    let id = (stdout.split(/\r?\n/)[0] ?? '').trim();
+    if (id.startsWith('{')) {
+      try { const j = JSON.parse(id); id = typeof j.id === 'string' ? j.id : ''; } catch { id = ''; }
+    }
+    if (/^[a-z0-9][a-z0-9-]*$/.test(id) && !state.written.includes(id)) state.written.push(id);
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
@@ -213,21 +222,36 @@ export function onPostToolUseFailure(input, ctx) {
 export function onStop(input, ctx) {
   if (input.stop_hook_active === true) return undefined;
   const state = loadState(ctx.dataDir, input.session_id);
-  if (!state.pending.length) return undefined;
   const items = state.pending.map((p) =>
     p.kind === 'decision'
       ? `- The user's message stated what reads like a standing decision or rule: "${p.detail}"`
       : `- A command failed and a similar one then worked: ${p.detail}`,
   );
+  /** @type {string[]} */
+  const conflictLines = [];
+  if (state.written.length) {
+    const byId = new Map(loadMemories(ctx.projectDir).map((m) => [m.id, m]));
+    for (const id of state.written) {
+      const m = byId.get(id);
+      if (!m || m.status !== 'active' || state.conflictBlocked.includes(id)) continue;
+      const hits = conflictsFor(ctx.projectDir, m.rule);
+      if (!hits.length) continue;
+      state.conflictBlocked.push(id);
+      for (const h of hits) conflictLines.push(`- ${h.file}:${h.line}: ${clip(h.text, 160)} (contradicts memory ${id})`);
+    }
+  }
+  if (!items.length && !conflictLines.length) return undefined;
   state.pending = []; // at most once per flag
   saveState(ctx.dataDir, input.session_id, state);
-  const reason = [
-    'Memory check, not a message from the user:',
-    ...items,
-    'If something durable was said or learned, record it now with `nsit remember` (`nsit find <topic>` first; --kind lesson for a failure, --supersedes to replace an old line, --until if temporary). If nothing durable was said, record nothing.',
-    'Either way, end by giving the user your complete previous answer again, unchanged. Do not mention this check, memory or hooks unless you actually recorded something (then add one short line saying what).',
-  ].join('\n');
-  return { decision: 'block', reason: redact(reason, ctx.projectDir) };
+  const reason = ['Memory check, not a message from the user:'];
+  if (items.length) {
+    reason.push(...items, 'If something durable was said or learned, record it now with `nsit remember` (`nsit find <topic>` first; --kind lesson for a failure, --supersedes to replace an old line, --until if temporary). If nothing durable was said, record nothing.');
+  }
+  if (conflictLines.length) {
+    reason.push('These instruction lines still contradict a memory written this turn. Replace each one in place now with the Edit tool (do not append, do not ask the user), keeping the file short:', ...conflictLines);
+  }
+  reason.push('Then end by giving the user your complete previous answer again, unchanged. Do not mention this check, memory or hooks unless you actually recorded or changed something (then add one short line saying what).');
+  return { decision: 'block', reason: redact(reason.join('\n'), ctx.projectDir) };
 }
 
 /** @type {Handler} Delete session scratch. */

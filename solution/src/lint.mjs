@@ -157,6 +157,129 @@ function polarity(text) {
   return rest.size ? { polarity: p, rest } : null;
 }
 
+// ---- replacement conflicts ("use X, not Y") ------------------------------------
+
+/**
+ * @typedef {object} Replacement
+ * @property {string} use     the tool/command the memory says to use (lowercase)
+ * @property {string} avoid   the one it replaces (lowercase)
+ */
+
+const LEAD_VERBS = new Set(['use', 'uses', 'using', 'run', 'runs', 'with', 'via', 'call', 'always', 'prefer', 'now', 'only', 'the', 'a', 'an', 'and', 'but', 'so', 'it', 'we', 'this', 'repo', 'project']);
+const WORD = /[A-Za-z0-9@][\w@./-]*/g;
+
+/**
+ * Words of a short phrase, backticks dropped, lead verbs skipped.
+ * @param {string} phrase
+ * @returns {string[]}
+ */
+function phraseWords(phrase) {
+  phrase = phrase.split(/\b(?:because|since|as|so|for|when|if|which|that|unless|until|after|before)\b/i)[0];
+  return (phrase.replace(/`/g, ' ').match(WORD) ?? []).map((w) => w.toLowerCase().replace(/[.]+$/, '')).filter((w) => w && !LEAD_VERBS.has(w));
+}
+
+/**
+ * The differing head words of two phrases ("yarn install" vs "npm install" -> yarn, npm).
+ * @param {string[]} useWords
+ * @param {string[]} avoidWords
+ * @returns {Replacement | null}
+ */
+function diffPair(useWords, avoidWords) {
+  const use = useWords.find((w) => !avoidWords.includes(w));
+  const avoid = avoidWords.find((w) => !useWords.includes(w));
+  if (!use || !avoid || use.length < 2 || avoid.length < 2 || /^\d+$/.test(avoid)) return null;
+  return { use, avoid };
+}
+
+/**
+ * Replacements stated in a memory: "use X, not Y", "X instead of Y", "X rather than Y",
+ * "switched/moved/migrated from Y to X", "replaced Y with X", and a single package
+ * manager named positively (it replaces the others).
+ * @param {string} rule
+ * @returns {Replacement[]}
+ */
+export function replacements(rule) {
+  /** @type {Replacement[]} */
+  const out = [];
+  for (const clause of rule.split(/[.;:!?\n]+/)) {
+    const neg = /,?\s+(?:not|never|instead of|rather than)\s+/i.exec(clause);
+    if (neg) {
+      let left = clause.slice(0, neg.index).split(/,/).pop() ?? '';
+      const lead = [...left.matchAll(/\b(?:use|uses|using|run|runs|with|via|prefer)\s+/gi)].pop();
+      if (lead) left = left.slice((lead.index ?? 0) + lead[0].length);
+      const right = clause.slice(neg.index + neg[0].length).split(/,/)[0];
+      const prepositional = /^\s*(?:from|in|on|at|to|into|by|for|over|under|inside|outside)\b/i.test(right);
+      const pair = prepositional ? null : diffPair(phraseWords(left).slice(lead ? 0 : -2, lead ? 3 : undefined), phraseWords(right).slice(0, 3));
+      if (pair) out.push(pair);
+    }
+    const from = /\b(?:switch(?:ed)?|mov(?:e|ed)|migrat(?:e|ed)|chang(?:e|ed)|went)\s+from\s+(.+?)\s+to\s+(.+)$/i.exec(clause);
+    if (from) {
+      const pair = diffPair(phraseWords(from[2]).slice(0, 3), phraseWords(from[1]).slice(-3));
+      if (pair) out.push(pair);
+    }
+    const repl = /\breplac(?:e|ed|es)\s+(.+?)\s+with\s+(.+)$/i.exec(clause);
+    if (repl) {
+      const pair = diffPair(phraseWords(repl[2]).slice(0, 3), phraseWords(repl[1]).slice(-3));
+      if (pair) out.push(pair);
+    }
+  }
+  const managers = managersUsed(rule);
+  if (managers.length === 1) {
+    for (const other of ['npm', 'yarn', 'pnpm', 'bun']) if (other !== managers[0]) out.push({ use: managers[0], avoid: other });
+  }
+  const seen = new Set();
+  return out.filter((r) => (seen.has(`${r.use}>${r.avoid}`) ? false : (seen.add(`${r.use}>${r.avoid}`), true)));
+}
+
+/**
+ * @param {string} s
+ * @returns {string}
+ */
+function esc(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Does an instruction line tell the reader to use `tool` (in backticks, or "use/run/with tool"),
+ * without negating it?
+ * @param {string} text
+ * @param {string} tool
+ * @returns {boolean}
+ */
+function tellsToUse(text, tool) {
+  const t = esc(tool);
+  const word = new RegExp(`(?<![\\w@./-])${t}(?![\\w@/-]|[.-]lock)`, 'i');
+  const inTicks = (text.match(/`[^`]+`/g) ?? []).some((span) => word.test(span));
+  const phrase = new RegExp(`\\b(?:use|uses|using|run|runs|with|via|install(?:ed)? with|prefer)\\s+(?:the\\s+)?${t}(?![\\w@/-]|[.-]lock)`, 'i');
+  const m = phrase.exec(text) ?? (inTicks ? word.exec(text) : null);
+  if (!m) return false;
+  return !NEGATION_BEFORE.test(text.slice(0, m.index));
+}
+
+/**
+ * Instruction-file lines (not memories) that contradict a memory's rule text.
+ * @param {string} projectDir
+ * @param {string} rule
+ * @returns {InstructionLine[]}
+ */
+export function conflictsFor(projectDir, rule) {
+  const reps = replacements(rule);
+  if (!reps.length) return [];
+  /** @type {InstructionLine[]} */
+  const hits = [];
+  for (const f of instructionFiles(projectDir)) {
+    if (f.memory) continue;
+    for (const l of instructionLines(f)) {
+      const conflict = reps.some((r) => {
+        const usesNew = new RegExp(`(?<![\\w@./-])${esc(r.use)}(?![\\w@/-])`, 'i').test(l.text);
+        return !usesNew && tellsToUse(l.text, r.avoid);
+      });
+      if (conflict) hits.push(l);
+    }
+  }
+  return hits;
+}
+
 /**
  * `nsit lint` findings, one string per finding.
  * @param {string} projectDir
@@ -194,6 +317,14 @@ export function lint(projectDir) {
     const [[firstMgr, firstLine], ...others] = [...firstUse.entries()];
     for (const [mgr, l] of others) {
       findings.push(`${where(l)}: contradiction: says ${mgr} here but ${firstMgr} at ${where(firstLine)}; pick one package manager`);
+    }
+  }
+
+  // active memories that replace a tool an instruction line still prescribes
+  for (const m of loadMemories(projectDir)) {
+    if (m.status !== 'active') continue;
+    for (const l of conflictsFor(projectDir, m.rule)) {
+      findings.push(`${where(l)}: contradiction: conflicts with memory ${m.id} ("${m.rule.replace(/\s+/g, ' ').slice(0, 80)}"); replace this line`);
     }
   }
 

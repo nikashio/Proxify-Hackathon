@@ -1,0 +1,28 @@
+{
+  "id": "j5-remember-prints-conflicts",
+  "job": 5,
+  "split": "train",
+  "title": "remember 'use yarn, not npm' prints the CLAUDE.md lines it contradicts with file:line, exit 0; nothing when CLAUDE.md already says yarn",
+  "why": "A new decision must replace the outdated instruction, not sit next to it; the caller needs the exact lines to edit.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n## Commands\n- Install dependencies with `npm install`.\n- Run the tests with `npm test`.\n- Use 2 spaces for indentation.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "decision", "--rule", "This project uses yarn: run yarn install and yarn test, not npm.", "--why", "The lockfile is yarn.lock and npm resolved different versions", "--who", "Dana"], "expect": [
+      { "exit": 0 },
+      { "stdout": "contradict" },
+      { "stdout": "^CLAUDE\\.md:4: .*npm install" },
+      { "stdout": "^CLAUDE\\.md:5: .*npm test" }
+    ] },
+    { "fs": { "write": { "CLAUDE.md": "# Shop app\n\n## Commands\n- Install dependencies with `yarn install`.\n- Run the tests with `yarn test`.\n- Use 2 spaces for indentation.\n" } } },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Add new dependencies with yarn add, not npm install.", "--why", "Keeps yarn.lock the only lockfile", "--who", "Dana"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "cli": ["lint"], "expect": [
+      { "exit": 0 }
+    ] }
+  ]
+}
