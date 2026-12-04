@@ -31,11 +31,12 @@ import { writeAtomic } from './store.mjs';
  * @property {boolean} recorded       `nsit remember` ran this session
  * @property {string[]} written       ids written by `nsit remember` this turn
  * @property {string[]} conflictBlocked ids whose instruction-file conflicts already blocked Stop
+ * @property {Record<string, number>} failCounts identical failures per tool and command or file
  */
 
 /** @returns {SessionState} */
 function emptyState() {
-  return { seq: 0, injected: [], prompts: [], failures: [], pending: [], recorded: false, written: [], conflictBlocked: [] };
+  return { seq: 0, injected: [], prompts: [], failures: [], pending: [], recorded: false, written: [], conflictBlocked: [], failCounts: {} };
 }
 
 /**
@@ -65,6 +66,9 @@ export function loadState(dataDir, sessionId) {
       if (Array.isArray(raw.pending)) s.pending = raw.pending;
       s.recorded = raw.recorded === true;
       if (Array.isArray(raw.written)) s.written = raw.written.filter((/** @type {unknown} */ x) => typeof x === 'string');
+      if (raw.failCounts && typeof raw.failCounts === 'object' && !Array.isArray(raw.failCounts)) {
+        for (const [k, v] of Object.entries(raw.failCounts)) if (typeof v === 'number') s.failCounts[k] = v;
+      }
       if (Array.isArray(raw.conflictBlocked)) s.conflictBlocked = raw.conflictBlocked.filter((/** @type {unknown} */ x) => typeof x === 'string');
     }
     return s;

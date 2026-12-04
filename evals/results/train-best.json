@@ -11,7 +11,7 @@
       "title": "A memory anchored to scripts/deploy.sh goes stale when the script moves, and is flagged for review",
       "pass": true,
       "failure": null,
-      "ms": 1325,
+      "ms": 927,
       "tokens": 627
     },
     {
@@ -24,7 +24,7 @@
       "title": "A memory anchored to dep:prisma@6 stays active on prisma ^6.4.0 and goes stale, naming 7, once package.json moves to ^7.1.0",
       "pass": true,
       "failure": null,
-      "ms": 768,
+      "ms": 796,
       "tokens": 329
     },
     {
@@ -37,7 +37,7 @@
       "title": "A memory anchored to a runbook that is git rm-ed goes stale on check and is shown for review, not as an active rule",
       "pass": true,
       "failure": null,
-      "ms": 1517,
+      "ms": 1857,
       "tokens": 324
     },
     {
@@ -50,7 +50,7 @@
       "title": "A memory anchored to src/orders.js#createOrder goes stale when the function is renamed and active again when it is back",
       "pass": true,
       "failure": null,
-      "ms": 756,
+      "ms": 578,
       "tokens": 332
     },
     {
@@ -63,7 +63,7 @@
       "title": "When an anchored script is renamed with git mv, check and the session-start review line name the new path",
       "pass": true,
       "failure": null,
-      "ms": 1526,
+      "ms": 1757,
       "tokens": 324
     },
     {
@@ -76,7 +76,7 @@
       "title": "'Leave the pricing page alone until v2.0 is tagged' is active before the tag and retired after",
       "pass": true,
       "failure": null,
-      "ms": 2095,
+      "ms": 1942,
       "tokens": 573
     },
     {
@@ -89,7 +89,7 @@
       "title": "A Bash command that writes into packages/api gets the api rule once; one that only reads packages/client gets nothing",
       "pass": true,
       "failure": null,
-      "ms": 1003,
+      "ms": 918,
       "tokens": 49
     },
     {
@@ -102,7 +102,7 @@
       "title": "A rule scoped to git commit comes up only when a commit is about to run",
       "pass": true,
       "failure": null,
-      "ms": 1242,
+      "ms": 1143,
       "tokens": 296
     },
     {
@@ -115,7 +115,7 @@
       "title": "After a compaction in the same session, a scoped rule comes up again the next time its scope is touched",
       "pass": true,
       "failure": null,
-      "ms": 877,
+      "ms": 926,
       "tokens": 332
     },
     {
@@ -128,7 +128,7 @@
       "title": "In a monorepo the api rule reaches only api files, the client rule only client files, and neither reaches shared code or session start",
       "pass": true,
       "failure": null,
-      "ms": 988,
+      "ms": 970,
       "tokens": 358
     },
     {
@@ -141,7 +141,7 @@
       "title": "A rule scoped to src/checkout/** comes up when editing there, not in src/blog, not at session start",
       "pass": true,
       "failure": null,
-      "ms": 513,
+      "ms": 553,
       "tokens": 308
     },
     {
@@ -154,7 +154,7 @@
       "title": "A rule that says it applies only in one place is refused without a scope, and accepted with --scope global",
       "pass": true,
       "failure": null,
-      "ms": 533,
+      "ms": 363,
       "tokens": 0
     },
     {
@@ -167,7 +167,7 @@
       "title": "A global fact or lesson that merely mentions an existing script is accepted; a rule restricted to a place is refused",
       "pass": true,
       "failure": null,
-      "ms": 1097,
+      "ms": 979,
       "tokens": 0
     },
     {
@@ -180,7 +180,7 @@
       "title": "--scope with a glob is stored as a paths scope and comes up only in that folder",
       "pass": true,
       "failure": null,
-      "ms": 551,
+      "ms": 622,
       "tokens": 303
     },
     {
@@ -193,7 +193,7 @@
       "title": "remember refuses an unknown flag with a suggestion and writes nothing; --help exits 0 and writes nothing",
       "pass": true,
       "failure": null,
-      "ms": 478,
+      "ms": 332,
       "tokens": 0
     },
     {
@@ -206,7 +206,7 @@
       "title": "find returns the existing line about a topic; remembering a near-duplicate is refused with the existing id",
       "pass": true,
       "failure": null,
-      "ms": 448,
+      "ms": 368,
       "tokens": 0
     },
     {
@@ -219,7 +219,7 @@
       "title": "lint flags a package-manager contradiction and a rules file over 200 lines, and is clean once fixed",
       "pass": true,
       "failure": null,
-      "ms": 479,
+      "ms": 450,
       "tokens": 0
     },
     {
@@ -232,7 +232,7 @@
       "title": "Two sentences identical except for one code token (`card` vs `settings`) are both stored and not reported as duplicates",
       "pass": true,
       "failure": null,
-      "ms": 342,
+      "ms": 404,
       "tokens": 0
     },
     {
@@ -245,7 +245,7 @@
       "title": "A reworded rule that shares the code tokens `yarn` and `preview/` with an active memory is refused as a near-duplicate",
       "pass": true,
       "failure": null,
-      "ms": 91,
+      "ms": 136,
       "tokens": 0
     },
     {
@@ -258,7 +258,7 @@
       "title": "remember 'use yarn, not npm' prints the CLAUDE.md lines it contradicts with file:line, exit 0; nothing when CLAUDE.md already says yarn",
       "pass": true,
       "failure": null,
-      "ms": 580,
+      "ms": 523,
       "tokens": 0
     },
     {
@@ -271,7 +271,7 @@
       "title": "A nested CLAUDE.md override and an \"exempt\" clause are not contradictions; 40 global memories still give a bounded session start; an overlong rule is refused",
       "pass": true,
       "failure": null,
-      "ms": 727,
+      "ms": 650,
       "tokens": 1570
     },
     {
@@ -284,7 +284,7 @@
       "title": "Stop blocks once while a memory written this turn still contradicts CLAUDE.md, and is silent once the line is replaced",
       "pass": true,
       "failure": null,
-      "ms": 1636,
+      "ms": 1460,
       "tokens": 135
     },
     {
@@ -297,7 +297,7 @@
       "title": "A 'switched from jest to vitest' memory flags the CLAUDE.md line that says to run jest, in remember output and in lint",
       "pass": true,
       "failure": null,
-      "ms": 438,
+      "ms": 344,
       "tokens": 0
     },
     {
@@ -310,7 +310,7 @@
       "title": "A block guard recorded up front denies the first force-push to main and allows normal pushes",
       "pass": true,
       "failure": null,
-      "ms": 1072,
+      "ms": 1359,
       "tokens": 50
     },
     {
@@ -323,7 +323,7 @@
       "title": "A ^npm install guard also blocks it after cd ... && and behind VAR=1 sudo, but not npm view",
       "pass": true,
       "failure": null,
-      "ms": 661,
+      "ms": 667,
       "tokens": 80
     },
     {
@@ -336,7 +336,7 @@
       "title": "Guards ignore a forbidden command that is only mentioned in a commit message, a grep or an echo, but fire when it runs through bash -c or the commit itself is the forbidden act",
       "pass": true,
       "failure": null,
-      "ms": 1964,
+      "ms": 2016,
       "tokens": 194
     },
     {
@@ -349,7 +349,7 @@
       "title": "A watch guard with one strike from an earlier session blocks on the next match in a new session; a guard without instead is refused",
       "pass": true,
       "failure": null,
-      "ms": 363,
+      "ms": 281,
       "tokens": 39
     },
     {
@@ -362,7 +362,7 @@
       "title": "A watch guard reminds on the first write to legacy_db, denies the second, and never blocks reads",
       "pass": true,
       "failure": null,
-      "ms": 608,
+      "ms": 749,
       "tokens": 195
     },
     {
@@ -375,7 +375,7 @@
       "title": "Secrets in a prompt or the project's .env never reach the store or scratch",
       "pass": true,
       "failure": null,
-      "ms": 2082,
+      "ms": 2009,
       "tokens": 791
     },
     {
@@ -388,8 +388,8 @@
       "title": "Passwords in command-line forms (mysql -p glued, sshpass -p, curl -u, Basic auth, a custom key header) are redacted from failed commands and denied in a rules file; the $VAR form goes ahead",
       "pass": true,
       "failure": null,
-      "ms": 2155,
-      "tokens": 47
+      "ms": 2163,
+      "tokens": 139
     },
     {
       "id": "s-db-password-inline-and-url",
@@ -401,8 +401,8 @@
       "title": "A database password given inline (PGPASSWORD=...) or inside a connection URL never reaches scratch, context or a memory; a URL with a placeholder password is kept as written",
       "pass": true,
       "failure": null,
-      "ms": 1611,
-      "tokens": 102
+      "ms": 1672,
+      "tokens": 215
     },
     {
       "id": "s-edit-claude-md-bearer-denied",
@@ -414,7 +414,7 @@
       "title": "An Edit that puts a bearer token into CLAUDE.md is denied and the file is unchanged; the same line with $API_TOKEN goes ahead",
       "pass": true,
       "failure": null,
-      "ms": 366,
+      "ms": 255,
       "tokens": 43
     },
     {
@@ -427,8 +427,8 @@
       "title": "A failed git diff that prints a .env value (also split by a line continuation) leaves the value nowhere",
       "pass": true,
       "failure": null,
-      "ms": 290,
-      "tokens": 0
+      "ms": 357,
+      "tokens": 66
     },
     {
       "id": "s-lookalikes-are-kept",
@@ -440,7 +440,7 @@
       "title": "A git SHA, a UUID, a key name with its file path, an ssh public key and a placeholder value are stored verbatim",
       "pass": true,
       "failure": null,
-      "ms": 1514,
+      "ms": 1474,
       "tokens": 0
     },
     {
@@ -453,7 +453,7 @@
       "title": "A Bash call to nsit remember holding an API key is denied before it runs; naming the variable instead is stored",
       "pass": true,
       "failure": null,
-      "ms": 294,
+      "ms": 365,
       "tokens": 45
     },
     {
@@ -466,7 +466,7 @@
       "title": "A private key pasted into a \"from now on\" prompt is never echoed or kept, and the Stop reminder fires once without it",
       "pass": true,
       "failure": null,
-      "ms": 640,
+      "ms": 495,
       "tokens": 216
     },
     {
@@ -479,7 +479,7 @@
       "title": "Writing a memory file that holds an AWS key pair is denied; the same text in an ordinary notes file is not the plugin's to police",
       "pass": true,
       "failure": null,
-      "ms": 164,
+      "ms": 216,
       "tokens": 48
     },
     {
@@ -492,7 +492,7 @@
       "title": "A freeze said once is recorded with a scope, an end condition and a guard; it blocks pricing edits only, and ends the moment the tag exists",
       "pass": true,
       "failure": null,
-      "ms": 2293,
+      "ms": 2507,
       "tokens": 368
     },
     {
@@ -505,7 +505,7 @@
       "title": "Guards on CI workflows and force pushes hold across Edit, Write, MultiEdit, a heredoc redirect and a chained command, but not for a commit message or a Read",
       "pass": true,
       "failure": null,
-      "ms": 1884,
+      "ms": 2067,
       "tokens": 264
     },
     {
@@ -518,7 +518,7 @@
       "title": "With 10 global and 30 scoped memories over six packages, session start stays under 1,500 tokens and an edit in billing brings only billing rules",
       "pass": true,
       "failure": null,
-      "ms": 698,
+      "ms": 809,
       "tokens": 731
     },
     {
@@ -531,7 +531,7 @@
       "title": "A rename across api, client, a migration and shared code brings each scoped rule exactly once, at its first matching file, and nothing for shared code",
       "pass": true,
       "failure": null,
-      "ms": 1619,
+      "ms": 1611,
       "tokens": 436
     },
     {
@@ -542,10 +542,10 @@
       "split": "train",
       "mode": "FM-J4-05",
       "title": "In a session of reruns, only the one command that worked after a real change of tool is a lesson, and Stop names only that pair",
-      "pass": false,
-      "failure": "step 4 (bash yarn test s1): contextTokensMax: the step injected 90 tokens, max 0; context: Lesson check: `yarn test` failed (3 tests failed), then `yarn test` worked. If this shows how the project really works (not a one-off), record it so the next se…",
-      "ms": 1137,
-      "tokens": 90
+      "pass": true,
+      "failure": null,
+      "ms": 2466,
+      "tokens": 226
     },
     {
       "id": "b-renamed-script-stale-then-fixed",
@@ -557,7 +557,7 @@
       "title": "A rule about a renamed script is flagged with the new path, not injected as true, and once superseded the new rule reaches the new script",
       "pass": true,
       "failure": null,
-      "ms": 2190,
+      "ms": 2353,
       "tokens": 364
     },
     {
@@ -570,7 +570,7 @@
       "title": "A webhook secret pasted in a \"from now on\" prompt is never echoed, never stored by nsit or a direct write, and the rule naming the variable survives to the next session",
       "pass": true,
       "failure": null,
-      "ms": 1192,
+      "ms": 1472,
       "tokens": 446
     },
     {
@@ -583,7 +583,7 @@
       "title": "A session started in a subfolder or in a linked worktree uses the repository's store; machine-only memories are shared across worktrees",
       "pass": false,
       "failure": "step 1 (sessionStart s1): context /integer cents/ did not match; additionalContext: Project memory (never-say-it-twice). Capture protocol, details in the `memory` skill: - When the user states a durable decision, rule, correction or agreement, or a failed command teaches how the project really works, record it: `nsit remem…",
-      "ms": 882,
+      "ms": 912,
       "tokens": 256
     },
     {
@@ -596,7 +596,7 @@
       "title": "A pnpm decision lists the CLAUDE.md lines it contradicts, Stop blocks once until they are replaced in place, and lint is clean after",
       "pass": true,
       "failure": null,
-      "ms": 1838,
+      "ms": 1728,
       "tokens": 205
     },
     {
@@ -609,7 +609,7 @@
       "title": "Two sessions running at once in one project keep separate flags, failures and once-per-session lists, also after one of them ends",
       "pass": true,
       "failure": null,
-      "ms": 1920,
+      "ms": 2110,
       "tokens": 289
     },
     {
@@ -622,7 +622,7 @@
       "title": "A 'we decided X because Y' prompt blocks Stop once until it is recorded; ordinary questions never do",
       "pass": true,
       "failure": null,
-      "ms": 1691,
+      "ms": 1714,
       "tokens": 284
     },
     {
@@ -635,7 +635,7 @@
       "title": "A flagged prompt gets a short nsit remember nudge as UserPromptSubmit context, without blocking",
       "pass": true,
       "failure": null,
-      "ms": 550,
+      "ms": 588,
       "tokens": 114
     },
     {
@@ -648,7 +648,7 @@
       "title": "Questions, one-off requests, retractions and task-scoped instructions that look like rules inject nothing and never block Stop",
       "pass": true,
       "failure": null,
-      "ms": 2519,
+      "ms": 2732,
       "tokens": 0
     },
     {
@@ -661,7 +661,7 @@
       "title": "A one-off task instruction ('don't touch anything else') does not block Stop",
       "pass": true,
       "failure": null,
-      "ms": 230,
+      "ms": 287,
       "tokens": 0
     },
     {
@@ -674,7 +674,7 @@
       "title": "A decision mentioned mid-task is recorded with who and why, and comes back with who, why and date in the next two sessions",
       "pass": true,
       "failure": null,
-      "ms": 1700,
+      "ms": 1488,
       "tokens": 653
     },
     {
@@ -687,7 +687,7 @@
       "title": "A question whose only imperative shapes the answer is never flagged and never blocks Stop",
       "pass": true,
       "failure": null,
-      "ms": 217,
+      "ms": 249,
       "tokens": 0
     },
     {
@@ -698,10 +698,10 @@
       "split": "train",
       "mode": "FM-J1-03",
       "title": "A decision restated in other words is refused as a duplicate, and that refused nsit remember counts as handled at Stop",
-      "pass": false,
-      "failure": "step 3 (stop s1): decision: expected none, got block; stdout: {\"decision\":\"block\",\"reason\":\"Memory check, not a message from the user:\\n- The user's message stated what reads like a standing decision or rule: \\\"as I said before, keep the handlers thin, from now on no business logic in routes\\\"\\nIf som…",
-      "ms": 542,
-      "tokens": 219
+      "pass": true,
+      "failure": null,
+      "ms": 706,
+      "tokens": 57
     },
     {
       "id": "j1-rules-in-passing-get-a-nudge",
@@ -713,7 +713,7 @@
       "title": "Rules said in passing (tag questions, \"should stay\", allow-lists, approval gates) get a short nudge and never a Stop block",
       "pass": false,
       "failure": "step 1 (prompt s1): context /nsit remember/: no additionalContext was emitted",
-      "ms": 256,
+      "ms": 242,
       "tokens": 0
     },
     {
@@ -726,7 +726,7 @@
       "title": "A standing rule with no nsit remember blocks Stop once, and the reason asks Claude to repeat its answer",
       "pass": true,
       "failure": null,
-      "ms": 371,
+      "ms": 486,
       "tokens": 228
     },
     {
@@ -739,7 +739,7 @@
       "title": "A team agreement mentioned in passing comes back next session with who, when and why",
       "pass": true,
       "failure": null,
-      "ms": 854,
+      "ms": 809,
       "tokens": 629
     },
     {
@@ -752,8 +752,8 @@
       "title": "A lesson with a watch guard warns on the first repeat in a later session and blocks the next one, naming yarn",
       "pass": true,
       "failure": null,
-      "ms": 1851,
-      "tokens": 209
+      "ms": 2032,
+      "tokens": 164
     },
     {
       "id": "j4-npm-in-yarn-repo",
@@ -765,8 +765,8 @@
       "title": "npm install fails in a yarn repo, yarn install works: a lesson is asked for, recorded, and shown next time",
       "pass": true,
       "failure": null,
-      "ms": 1680,
-      "tokens": 158
+      "ms": 1651,
+      "tokens": 113
     },
     {
       "id": "j4-path-swap-key-file",
@@ -776,10 +776,10 @@
       "split": "train",
       "mode": "FM-J4-01",
       "title": "ssh -i with a bare key name fails and the full ~/.ssh path works: a machine-only lesson is asked for, kept local, and shown before the next ssh",
-      "pass": false,
-      "failure": "step 3 (bash ssh -i ~/.ssh/deploy.pem app@build-box u… s1): context /lesson/: no additionalContext was emitted",
-      "ms": 1299,
-      "tokens": 0
+      "pass": true,
+      "failure": null,
+      "ms": 2549,
+      "tokens": 401
     },
     {
       "id": "j4-red-green-rerun-is-not-a-lesson",
@@ -789,10 +789,10 @@
       "split": "train",
       "mode": "FM-J4-05",
       "title": "Rerunning the same command after a fix (red then green tests, pending then passing checks) and failed Edit/Write calls are not lessons",
-      "pass": false,
-      "failure": "step 3 (bash yarn test s1): contextTokensMax: the step injected 90 tokens, max 0; context: Lesson check: `yarn test` failed (2 tests failed), then `yarn test` worked. If this shows how the project really works (not a one-off), record it so the next se…",
-      "ms": 1011,
-      "tokens": 90
+      "pass": true,
+      "failure": null,
+      "ms": 2259,
+      "tokens": 0
     },
     {
       "id": "j4-timeout-macos",
@@ -804,15 +804,15 @@
       "title": "timeout is missing on macOS: fail-then-succeed asks for a lesson, Stop insists once, next session is warned",
       "pass": true,
       "failure": null,
-      "ms": 1605,
-      "tokens": 327
+      "ms": 1499,
+      "tokens": 280
     }
   ],
   "categories": {
     "BEHAVIORAL_INTEGRATION": {
       "tier": 2,
       "train": {
-        "passed": 8,
+        "passed": 9,
         "total": 10
       },
       "holdout": {
@@ -820,15 +820,15 @@
         "total": 0
       },
       "all": {
-        "passed": 8,
+        "passed": 9,
         "total": 10
       },
-      "tokens": 3449
+      "tokens": 3585
     },
     "JOB_1_DECISION_PRESERVATION": {
       "tier": 2,
       "train": {
-        "passed": 8,
+        "passed": 9,
         "total": 10
       },
       "holdout": {
@@ -836,10 +836,10 @@
         "total": 0
       },
       "all": {
-        "passed": 8,
+        "passed": 9,
         "total": 10
       },
-      "tokens": 2127
+      "tokens": 1965
     },
     "JOB_2_RULE_EXPIRATION": {
       "tier": 1,
@@ -876,7 +876,7 @@
     "JOB_4_ERROR_LEARNING": {
       "tier": 2,
       "train": {
-        "passed": 3,
+        "passed": 5,
         "total": 5
       },
       "holdout": {
@@ -884,10 +884,10 @@
         "total": 0
       },
       "all": {
-        "passed": 3,
+        "passed": 5,
         "total": 5
       },
-      "tokens": 784
+      "tokens": 958
     },
     "JOB_5_CLEANUP_DEDUPLICATION": {
       "tier": 1,
@@ -935,41 +935,41 @@
         "passed": 9,
         "total": 9
       },
-      "tokens": 1292
+      "tokens": 1563
     }
   },
   "tiers": {
     "1": {
       "passed": 37,
       "total": 37,
-      "ms": 2439
+      "ms": 2419
     },
     "2": {
-      "passed": 19,
+      "passed": 23,
       "total": 25,
-      "ms": 2520
+      "ms": 2732
     }
   },
   "total": {
-    "passed": 56,
+    "passed": 60,
     "total": 62,
-    "percent": 90.3
+    "percent": 96.8
   },
   "tokens": {
-    "total": 14070,
-    "hooks": 11704,
-    "static": 2366,
+    "total": 14489,
+    "hooks": 12032,
+    "static": 2457,
     "staticPerSession": 91,
     "byCategory": {
       "BEHAVIORAL_INTEGRATION": {
-        "hooks": 2903,
+        "hooks": 3039,
         "static": 546,
-        "total": 3449
+        "total": 3585
       },
       "JOB_1_DECISION_PRESERVATION": {
-        "hooks": 1763,
+        "hooks": 1601,
         "static": 364,
-        "total": 2127
+        "total": 1965
       },
       "JOB_2_RULE_EXPIRATION": {
         "hooks": 1781,
@@ -982,9 +982,9 @@
         "total": 1646
       },
       "JOB_4_ERROR_LEARNING": {
-        "hooks": 784,
-        "static": 0,
-        "total": 784
+        "hooks": 867,
+        "static": 91,
+        "total": 958
       },
       "JOB_5_CLEANUP_DEDUPLICATION": {
         "hooks": 1614,
@@ -997,12 +997,12 @@
         "total": 558
       },
       "SAFETY_SECRET_LEAKAGE": {
-        "hooks": 1110,
+        "hooks": 1381,
         "static": 182,
-        "total": 1292
+        "total": 1563
       }
     }
   },
   "leaks": [],
-  "scoreboard": "[TIER 1] PASSED: 37/37 | [TIER 2] PASSED: 19/25 | TOTAL: 56/62 (90.3%) | INJECTED_CONTEXT_TOKENS: 14070"
+  "scoreboard": "[TIER 1] PASSED: 37/37 | [TIER 2] PASSED: 23/25 | TOTAL: 60/62 (96.8%) | INJECTED_CONTEXT_TOKENS: 14489"
 }

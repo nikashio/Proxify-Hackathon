@@ -267,6 +267,14 @@ export function similarCommands(a, b) {
     for (const y of pb) {
       if (x.join(' ') === y.join(' ')) return true;
       if (x.length > 1 && y.length > 1 && x.slice(1).join(' ') === y.slice(1).join(' ')) return true;
+      if (x[0] !== y[0]) continue;
+      if (x.length === y.length && x.length > 1 && x.filter((w, i) => w !== y[i]).length === 1) return true;
+      const [long, short] = x.length > y.length ? [x, y] : [y, x];
+      if (long.length === short.length + 1) {
+        const extra = long.findIndex((w, i) => w !== short[i]);
+        const at = extra === -1 ? long.length - 1 : extra;
+        if (long[at].startsWith('-') && [...long.slice(0, at), ...long.slice(at + 1)].join(' ') === short.join(' ')) return true;
+      }
     }
   }
   return false;

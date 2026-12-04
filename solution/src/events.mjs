@@ -6,10 +6,10 @@ import path from 'node:path';
 import { runCheck, brokenAnchor, stillActive } from './check.mjs';
 import { conflictsFor } from './lint.mjs';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashPaths } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashPaths, bashGuardMatches } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, clip } from './text.mjs';
+import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -265,14 +265,16 @@ export function onPostToolUse(input, ctx) {
     return undefined;
   }
   failure.used = true;
-  const pair = `\`${clip(failure.command, 200)}\` failed${failure.error ? ` (${clip(failure.error, 160)})` : ''}, then \`${clip(safeCommand, 200)}\` worked`;
+  if (sameCommand(failure.command, safeCommand)) {
+    // the same command now works (tests fixed, checks finished): not a lesson, the failure is settled
+    saveState(ctx.dataDir, input.session_id, state);
+    return undefined;
+  }
+  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 100)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
   state.pending.push({ kind: 'lesson', detail: pair });
   saveState(ctx.dataDir, input.session_id, state);
-  const text = [
-    `Lesson check: ${pair}.`,
-    'If this shows how the project really works (not a one-off), record it so the next session does not fail the same way:',
-    `nsit remember --kind lesson --rule "..." --why "..." --who "Claude, after a failed command" --source "failure: ${clip(failure.command, 120)}" --commands "<regex for the failing command>"`,
-  ].join('\n');
+  const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
+  const text = `Lesson check: ${pair}. If this is how the project works, not a one-off, record it: \`nsit remember --kind lesson\` with --commands${home ? ' and --private (machine path)' : ''}.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
 }
 
@@ -281,13 +283,50 @@ export function onPostToolUseFailure(input, ctx) {
   const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
-  if (command && !NSIT_REMEMBER.test(command)) {
-    const error = typeof input.error === 'string' ? input.error : '';
-    state.failures.push({ seq: state.seq, command: clip(redact(command, ctx.projectDir), 500), error: clip(redact(error, ctx.projectDir), 200) });
+  const tool = input.tool_name ?? '';
+  const error = clip(redact(typeof input.error === 'string' ? input.error : '', ctx.projectDir), 200);
+  if (tool === 'Bash' && command && NSIT_REMEMBER.test(command)) {
+    // a refused nsit remember (duplicate, conflict) still counts as handled at Stop
+    state.recorded = true;
+    state.pending = [];
+    saveState(ctx.dataDir, input.session_id, state);
+    return undefined;
+  }
+  if (tool === 'Bash' && command) {
+    state.failures.push({ seq: state.seq, command: clip(redact(command, ctx.projectDir), 500), error });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
+  const ti = input.tool_input ?? {};
+  const subject = tool === 'Bash' ? commandParts(command).map((p) => p.join(' ')).join(' && ')
+    : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
+  let out;
+  if (subject) {
+    const key = redact(`${tool}\u0000${subject}`, ctx.projectDir).slice(0, 300);
+    const n = (state.failCounts[key] ?? 0) + 1;
+    state.failCounts[key] = n;
+    if (n === 3) {
+      let line = `This ${tool} call has failed 3 times the same way${error ? ` (${clip(error, 120)})` : ''}. Stop retrying it and change approach.`;
+      if (tool === 'Bash') {
+        const m = loadMemories(ctx.projectDir).find((x) => x.status === 'active'
+          && (memoriesForCommand([x], command).length > 0 || (x.guard?.tool === 'Bash' && bashGuardMatches(x.guard.pattern, command))));
+        if (m) line += ` Project memory: ${sentence(clip(m.rule, 200))}`;
+      }
+      out = context('PostToolUseFailure', redact(line, ctx.projectDir));
+    }
+  }
   saveState(ctx.dataDir, input.session_id, state);
-  return undefined;
+  return out;
+}
+
+/**
+ * Two commands are identical (whitespace aside): a rerun, not a changed command.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+function sameCommand(a, b) {
+  const norm = (/** @type {string} */ c) => c.replace(/\s+/g, ' ').trim();
+  return norm(a) === norm(b);
 }
 
 /** @type {Handler} Block once when something worth remembering was not recorded. */
