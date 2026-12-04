@@ -127,11 +127,26 @@ function stripBullet(text) {
   return text.replace(/^(?:[-*+]|\d+[.)])\s+/, '').replace(/^\[[ xX]\]\s+/, '');
 }
 
-const MANAGER = /\b(npm|yarn|pnpm|bun)\b(?![.-]lock)/gi;
+/** Tool families (docs/CONTRACT.md section 2): tools of one family replace each other, other families never conflict. */
+const TOOL_FAMILIES = [['npm', 'yarn', 'pnpm', 'bun'], ['pip', 'uv', 'poetry', 'pipenv', 'conda', 'pdm'], ['mvn', 'gradle']];
+/** @type {Record<string, string>} */
+const TOOL_ALIASES = { maven: 'mvn' };
+/** A tool name as a word; a lockfile or config file name (`yarn.lock`, `pnpm-lock.yaml`, `pip.conf`) is not a mention. */
+const TOOL_END = String.raw`(?![\w@/-]|[.-]lock|\.\w)`;
+const MANAGER = new RegExp(String.raw`(?<![\w@./-])(${[...TOOL_FAMILIES.flat(), ...Object.keys(TOOL_ALIASES)].join('|')})${TOOL_END}`, 'gi');
+
+/**
+ * The family of a tool (its list), or null.
+ * @param {string} tool
+ * @returns {string[] | null}
+ */
+function familyOf(tool) {
+  return TOOL_FAMILIES.find((f) => f.includes(tool)) ?? null;
+}
 const NEGATION_BEFORE = /\b(?:not|never|no|don't|do not|avoid|instead of|rather than|nor|without)\b[^.;,]{0,20}$/i;
 
 /**
- * Package managers a line tells you to use (negated mentions excluded).
+ * Tools of any family a line tells you to use (negated mentions excluded).
  * @param {string} text
  * @returns {string[]}
  */
@@ -140,8 +155,10 @@ function managersUsed(text) {
   const used = new Set();
   for (const m of text.matchAll(MANAGER)) {
     const before = text.slice(0, m.index ?? 0);
+    const name = m[1].toLowerCase();
     if (NEGATION_BEFORE.test(before)) continue;
-    used.add(m[1].toLowerCase());
+    if (name === 'pip' && /\buv\s+$/i.test(before)) continue; // `uv pip install` names uv
+    used.add(TOOL_ALIASES[name] ?? name);
   }
   return [...used];
 }
@@ -225,8 +242,9 @@ export function replacements(rule) {
     }
   }
   const managers = managersUsed(rule);
-  if (managers.length === 1) {
-    for (const other of ['npm', 'yarn', 'pnpm', 'bun']) if (other !== managers[0]) out.push({ use: managers[0], avoid: other });
+  for (const family of TOOL_FAMILIES) {
+    const named = managers.filter((t) => family.includes(t));
+    if (named.length === 1) for (const other of family) if (other !== named[0]) out.push({ use: named[0], avoid: other });
   }
   const seen = new Set();
   return out.filter((r) => (seen.has(`${r.use}>${r.avoid}`) ? false : (seen.add(`${r.use}>${r.avoid}`), true)));
@@ -249,9 +267,10 @@ function esc(s) {
  */
 function tellsToUse(text, tool) {
   const t = esc(tool);
-  const word = new RegExp(`(?<![\\w@./-])${t}(?![\\w@/-]|[.-]lock)`, 'i');
+  const uvPip = tool === 'pip' ? String.raw`(?<!\buv\s)` : '';
+  const word = new RegExp(`${uvPip}(?<![\\w@./-])${t}${TOOL_END}`, 'i');
   const inTicks = (text.match(/`[^`]+`/g) ?? []).some((span) => word.test(span));
-  const phrase = new RegExp(`\\b(?:use|uses|using|run|runs|with|via|install(?:ed)? with|prefer)\\s+(?:the\\s+)?${t}(?![\\w@/-]|[.-]lock)`, 'i');
+  const phrase = new RegExp(`\\b(?:use|uses|using|run|runs|with|via|install(?:ed)? with|prefer)\\s+(?:the\\s+)?${t}${TOOL_END}`, 'i');
   const m = phrase.exec(text) ?? (inTicks ? word.exec(text) : null);
   if (!m) return false;
   return !NEGATION_BEFORE.test(text.slice(0, m.index));
@@ -334,7 +353,7 @@ export function lint(projectDir) {
     for (let j = 0; j < i; j++) {
       const a = lines[j];
       const b = lines[i];
-      const same = nearDuplicate(a.body, b.body);
+      const same = nearDuplicate(a.body, b.body) && !replacementConflict(a.body, b.body) && !replacementConflict(b.body, a.body);
       if (same) {
         findings.push(`${where(b)}: duplicate: same instruction as ${where(a)}: "${b.body.slice(0, 100)}"`);
         break;
@@ -348,13 +367,26 @@ export function lint(projectDir) {
   for (const l of lines) {
     const mine = managersUsed(l.body);
     for (const mgr of mine) {
-      const other = uses.find((u) => u.mgr !== mgr && !mine.includes(u.mgr) && !exempt(u.l, l));
+      const other = uses.find((u) => u.mgr !== mgr && familyOf(u.mgr) === familyOf(mgr) && !mine.includes(u.mgr) && !exempt(u.l, l));
       if (other) {
         findings.push(`${where(l)}: contradiction: says ${mgr} here but ${other.mgr} at ${where(other.l)}; pick one package manager`);
         break;
       }
     }
     for (const mgr of mine) uses.push({ mgr, l });
+  }
+
+  // two active memories that replace each other's tool (a global and a narrower one is an override)
+  const active = loadMemories(projectDir).filter((m) => m.status === 'active');
+  for (let i = 0; i < active.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const a = active[j];
+      const b = active[i];
+      if (Boolean(a.scope.global) !== Boolean(b.scope.global)) continue;
+      if (replacementConflict(a.rule, b.rule) || replacementConflict(b.rule, a.rule)) {
+        findings.push(`${rel(projectDir, b.file)}: contradiction: conflicts with memory ${a.id} ("${a.rule.replace(/\s+/g, ' ').slice(0, 80)}")`);
+      }
+    }
   }
 
   // active memories that replace a tool an instruction line still prescribes

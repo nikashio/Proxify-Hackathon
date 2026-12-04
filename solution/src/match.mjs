@@ -3,7 +3,10 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { parseCommand, programIndex, isCdOnly, carriesTextOnly, innerCommands, writeTargets, pathWords } from './shell.mjs';
+import vm from 'node:vm';
+import { parseCommand, programIndex, programWords, isCdOnly, carriesTextOnly, innerCommands, writeTargets } from './shell.mjs';
+
+/** @typedef {import('./shell.mjs').Part} Part */
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').Guard} Guard */
@@ -97,20 +100,7 @@ export function relativeToProject(absPath, projectDir) {
  * @returns {Memory[]}
  */
 export function memoriesForCommand(memories, command) {
-  return memories.filter((m) => (m.scope.commands ?? []).some((src) => safeRegExp(src)?.test(command) ?? false));
-}
-
-/**
- * Memories whose scope applies to a file path (absolute, inside projectDir).
- * @param {Memory[]} memories
- * @param {string} absPath
- * @param {string} projectDir
- * @returns {Memory[]}
- */
-export function memoriesForPath(memories, absPath, projectDir) {
-  const rel = relativeToProject(absPath, projectDir);
-  if (rel === null) return [];
-  return memories.filter((m) => (m.scope.paths ?? []).some((g) => globMatch(rel, g)));
+  return memories.filter((m) => (m.scope.commands ?? []).some((src) => timedTest(src, command)));
 }
 
 /**
@@ -130,12 +120,104 @@ export function memoriesForPrompt(memories, prompt) {
   );
 }
 
+// ---- patterns from memory files run under a time limit (docs/CONTRACT.md, Bounded time) ----
+
+/** @type {import('node:vm').Context | null} */
+let vmContext = null;
+/** @type {import('node:vm').Script | null} */
+let vmScript = null;
+/** Patterns that already ran out of time in this process count as no match. */
+const tooSlow = new Set();
+const PATTERN_TIMEOUT_MS = 50;
+
 /**
- * Does a Bash guard pattern match a command as an action? Tested against the full
- * command and each part (leading assignments, wrappers and `cd` parts dropped).
- * A match lying wholly inside quotes or a heredoc body of a program that only
- * carries text (echo, grep, git commit ...) is a mention and does not count; the
- * quoted argument of a program that runs it (bash -c, ssh, eval ...) is tested too.
+ * Every match of a pattern from a memory file in a text, as [index, length] pairs,
+ * run in a vm context with a time limit. A pattern that takes too long gives no match.
+ * @param {RegExp} re
+ * @param {string} text
+ * @returns {[number, number][]}
+ */
+export function timedMatches(re, text) {
+  if (tooSlow.has(re.source)) return [];
+  if (!vmScript) {
+    vmContext = vm.createContext({ re: null, s: '' });
+    vmScript = new vm.Script('Array.from(s.matchAll(re), (m) => [m.index, m[0].length])');
+  }
+  const ctx = /** @type {{ re: RegExp | null, s: string }} */ (/** @type {unknown} */ (vmContext));
+  ctx.re = new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g');
+  ctx.s = text;
+  try {
+    return /** @type {[number, number][]} */ (vmScript.runInContext(/** @type {import('node:vm').Context} */ (vmContext), { timeout: PATTERN_TIMEOUT_MS }));
+  } catch {
+    tooSlow.add(re.source);
+    return [];
+  } finally {
+    ctx.re = null;
+    ctx.s = '';
+  }
+}
+
+/**
+ * Does a pattern from a memory file match a text (time limited)?
+ * @param {string} source
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function timedTest(source, text) {
+  const re = safeRegExp(source);
+  return !!re && timedMatches(re, text).length > 0;
+}
+
+/**
+ * The program name of a program guard (a pattern that is only a program name:
+ * optional ^ and \b, the name, optional \b and $), or null.
+ * @param {string} pattern
+ * @returns {string | null}
+ */
+export function programGuardName(pattern) {
+  const m = /^\^?(?:\\b)?([A-Za-z0-9_.-]+)(?:\\b)?\$?$/.exec(pattern);
+  return m ? m[1].replace(/\\\./g, '.') : null;
+}
+
+/**
+ * Every part of a command, with the parts of the commands it runs (bash -c, ssh,
+ * eval ..., and $(...) or backticks), to a small depth.
+ * @param {string} command
+ * @param {number} [depth]
+ * @returns {Part[]}
+ */
+function allParts(command, depth = 0) {
+  const parsed = parseCommand(command);
+  /** @type {Part[]} */
+  const out = [...parsed.parts];
+  if (depth < 3) {
+    for (const p of parsed.parts) for (const inner of innerCommands(p)) out.push(...allParts(inner, depth + 1));
+    for (const sub of parsed.subs) out.push(...allParts(sub, depth + 1));
+  }
+  return out;
+}
+
+/**
+ * Does the command run `nsit remember` (nsit as the program of one of its parts),
+ * rather than only mention it?
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function runsNsitRemember(command) {
+  return allParts(command).some((p) => {
+    const w = programWords(p);
+    return w.length > 1 && w[0].text.replace(/^.*\//, '') === 'nsit' && w.slice(1).find((x) => !x.text.startsWith('-'))?.text === 'remember';
+  });
+}
+
+/**
+ * Does a Bash guard pattern match a command as an action? A program guard matches
+ * a part only when that part runs the program (after assignments, wrappers and
+ * runner prefixes). Any other pattern is tested against the full command and each
+ * part (leading assignments, wrappers, runners and `cd` parts dropped); a match lying
+ * wholly inside quotes or a heredoc body of a program that only carries text (echo,
+ * grep, git commit ...) is a mention and does not count; the commands a part runs
+ * (bash -c, ssh, eval, $(...) ...) are tested too.
  * @param {string} pattern
  * @param {string} command
  * @param {number} [depth]
@@ -144,8 +226,14 @@ export function memoriesForPrompt(memories, prompt) {
 export function bashGuardMatches(pattern, command, depth = 0) {
   const re = safeRegExp(pattern);
   if (!re || !command) return false;
+  const program = programGuardName(pattern);
+  if (program !== null) {
+    return allParts(command).some((p) => {
+      const w = programWords(p);
+      return w.length > 0 && w[0].text.replace(/^.*\//, '') === program;
+    });
+  }
   const parsed = parseCommand(command);
-  const g = new RegExp(re.source, re.flags + 'g');
   /** @param {number} pos */
   const partAt = (pos) => parsed.parts.find((p) => pos >= p.start && pos < p.end);
   /**
@@ -162,13 +250,7 @@ export function bashGuardMatches(pattern, command, depth = 0) {
    * @param {string} slice
    * @param {number} offset
    */
-  const anyAction = (slice, offset) => {
-    for (const m of slice.matchAll(g)) {
-      const s = offset + (m.index ?? 0);
-      if (!isMention(s, s + m[0].length)) return true;
-    }
-    return false;
-  };
+  const anyAction = (slice, offset) => timedMatches(re, slice).some(([i, len]) => !isMention(offset + i, offset + i + len));
   if (anyAction(command, 0)) return true;
   for (const p of parsed.parts) {
     if (isCdOnly(p)) continue;
@@ -180,6 +262,72 @@ export function bashGuardMatches(pattern, command, depth = 0) {
   }
   if (depth < 3) for (const sub of parsed.subs) if (bashGuardMatches(pattern, sub, depth + 1)) return true;
   return false;
+}
+
+/**
+ * Expand a leading `~` or `$HOME`.
+ * @param {string} p
+ * @returns {string}
+ */
+function expandHome(p) {
+  const home = process.env.HOME || '';
+  if (p === '~' || p.startsWith('~/')) return path.join(home, p.slice(1));
+  return p.replace(/^\$\{?HOME\}?(?=\/|$)/, home);
+}
+
+/**
+ * Resolve a word against a folder; null when it cannot be known (a variable, or an unknown folder).
+ * @param {string | null} dir
+ * @param {string} word
+ * @returns {string | null}
+ */
+function resolveWord(dir, word) {
+  const w = expandHome(word);
+  if (/[$`]/.test(w)) return null;
+  if (path.isAbsolute(w)) return path.resolve(w);
+  return dir === null ? null : path.resolve(dir, w);
+}
+
+/**
+ * Each part of a command with the folder its paths resolve against: a `cd DIR` or
+ * `pushd DIR` part moves it for the parts after it (until its `( ... )` group closes),
+ * and `git -C DIR` moves it for that git command. null when the folder cannot be known.
+ * @param {string} command
+ * @param {string} base
+ * @returns {{ part: Part, dir: string | null }[]}
+ */
+export function partsWithDirs(command, base) {
+  const parsed = parseCommand(command);
+  /** @type {{ part: Part, dir: string | null }[]} */
+  const out = [];
+  /** @type {string | null} */
+  let dir = base;
+  /** @type {(string | null)[]} */
+  const saved = [];
+  for (const p of parsed.parts) {
+    while (saved.length < p.depth) saved.push(dir);
+    while (saved.length > p.depth) dir = /** @type {string | null} */ (saved.pop());
+    const w = programWords(p);
+    const prog = w[0]?.text;
+    if (prog === 'cd' || prog === 'pushd') {
+      const target = w.slice(1).find((x) => !/^-[LPe@]+$/.test(x.text));
+      dir = !target ? expandHome('~') : target.text === '-' ? null : resolveWord(dir, target.text);
+      out.push({ part: p, dir });
+      continue;
+    }
+    if (prog === 'popd') { dir = null; out.push({ part: p, dir }); continue; }
+    let partDir = dir;
+    if (prog === 'git') {
+      for (let k = 1; k < w.length; k++) {
+        if (w[k].text === '-C' && w[k + 1]) { partDir = resolveWord(partDir, w[k + 1].text); k++; continue; }
+        if (w[k].text === '-c') { k++; continue; }
+        if (!w[k].text.startsWith('-')) break;
+      }
+    }
+    out.push({ part: p, dir: partDir });
+  }
+  for (const sub of parsed.subs) for (const x of partsWithDirs(sub, base)) out.push(x);
+  return out;
 }
 
 /**
@@ -201,22 +349,21 @@ export function bashWrites(command, projectDir, cwd) {
 }
 
 /**
- * Every path a Bash command writes to, absolute (`~` expanded), inside the project or not.
- * Used to find kept files (CLAUDE.md, .claude/rules ...) wherever they are.
+ * Every path a Bash command writes to, absolute (`~` expanded, `cd` followed),
+ * inside the project or not. Used to find kept files (CLAUDE.md, .claude/rules ...) wherever they are.
  * @param {string} command
  * @param {string} projectDir
  * @param {string} [cwd]
  * @returns {string[]}
  */
 export function bashWritesAnywhere(command, projectDir, cwd) {
-  const home = process.env.HOME || '';
   /** @type {string[]} */
   const out = [];
-  const parsed = parseCommand(command);
-  const all = [...parsed.parts.flatMap(writeTargets), ...parsed.subs.flatMap((s) => parseCommand(s).parts.flatMap(writeTargets))];
-  for (const t of all) {
-    const expanded = t === '~' || t.startsWith('~/') ? path.join(home, t.slice(1)) : t.replace(/^\$HOME(?=\/|$)/, home).replace(/^\$\{HOME\}(?=\/|$)/, home);
-    out.push(path.resolve(cwd || projectDir, expanded));
+  for (const { part, dir } of partsWithDirs(command, cwd || projectDir)) {
+    for (const t of writeTargets(part)) {
+      const abs = resolveWord(dir, t);
+      if (abs) out.push(abs);
+    }
   }
   return out;
 }
@@ -232,15 +379,20 @@ export function bashPaths(command, projectDir, cwd) {
   /** @type {string[]} */
   const out = [];
   let stats = 0;
-  for (const w of pathWords(parseCommand(command))) {
-    if (w.startsWith('~') || /^[a-z][a-z0-9+.-]*:\/\//i.test(w)) continue;
-    const abs = path.resolve(cwd || projectDir, w);
-    if (!w.includes('/')) {
-      if (++stats > 200) continue; // bounded time: look up at most 200 bare words
-      try { if (!fs.statSync(abs).isFile()) continue; } catch { continue; }
+  for (const { part, dir } of partsWithDirs(command, cwd || projectDir)) {
+    for (const w of part.words) {
+      if (w.op) continue;
+      const t = w.text.replace(/^-*[A-Za-z_][\w.-]*=/, '');
+      if (!t || /\s/.test(t) || t.startsWith('~') || /^[a-z][a-z0-9+.-]*:\/\//i.test(t)) continue;
+      const abs = resolveWord(dir, t);
+      if (!abs) continue;
+      if (!t.includes('/')) {
+        if (++stats > 200) continue; // bounded time: look up at most 200 bare words
+        try { if (!fs.statSync(abs).isFile()) continue; } catch { continue; }
+      }
+      const rel = relativeToProject(abs, projectDir);
+      if (rel !== null && rel !== '' && !out.includes(rel)) out.push(rel);
     }
-    const rel = relativeToProject(abs, projectDir);
-    if (rel !== null && rel !== '' && !out.includes(rel)) out.push(rel);
   }
   return out;
 }
@@ -271,10 +423,8 @@ export function firingGuards(memories, toolName, subject) {
     const g = m.guard;
     if (!g || m.status !== 'active') return false;
     if (g.tool === 'Bash') return toolName === 'Bash' && bashGuardMatches(g.pattern, subject.command ?? '');
-    const re = safeRegExp(g.pattern);
-    if (!re) return false;
-    if (isFileTool) return subject.rel != null && re.test(subject.rel);
-    if (toolName === 'Bash') return (subject.writes ?? []).some((r) => re.test(r));
+    if (isFileTool) return subject.rel != null && timedTest(g.pattern, subject.rel);
+    if (toolName === 'Bash') return (subject.writes ?? []).some((r) => timedTest(g.pattern, r));
     return false;
   });
 }

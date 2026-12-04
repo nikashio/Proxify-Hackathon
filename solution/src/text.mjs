@@ -100,7 +100,8 @@ export function codeTokens(text) {
 
 /**
  * Two rules say nearly the same thing (docs/CONTRACT.md, near-duplicates): the
- * same numbers, no differing code token at a shared position, and either word
+ * same numbers, no differing code token at a shared position (the same tokens in
+ * another order do not differ), and either word
  * overlap >= 0.6, or overlap >= 0.35 with at least one shared code token.
  * @param {string} a
  * @param {string} b
@@ -114,7 +115,8 @@ export function nearDuplicate(a, b) {
   if (sa.size < 2 || sb.size < 2) return false;
   const ca = codeTokens(a);
   const cb = codeTokens(b);
-  for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
+  const sameSet = ca.length === cb.length && [...ca].sort().join('\u0000') === [...cb].sort().join('\u0000');
+  if (!sameSet) for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
   const j = jaccard(sa, sb);
   if (j >= 0.6) return true;
   return j >= 0.35 && ca.some((t) => cb.includes(t));
@@ -204,15 +206,6 @@ export function durableSignal(prompt) {
   return null;
 }
 
-/**
- * Back-compat helper: any durable signal at all.
- * @param {string} prompt
- * @returns {boolean}
- */
-export function looksDurable(prompt) {
-  return durableSignal(prompt) !== null;
-}
-
 // ---- progress note detector ----------------------------------------------------
 
 const PROGRESS = [
@@ -285,9 +278,9 @@ export function similarCommands(a, b) {
     for (const y of pb) {
       if (x.join(' ') === y.join(' ')) return true;
       if (x.length > 1 && y.length > 1 && x.slice(1).join(' ') === y.slice(1).join(' ')) return true;
-      if (x[0] !== y[0]) continue;
-      if (x.length === y.length && x.length > 1 && x.filter((w, i) => w !== y[i]).length === 1) return true;
+      if (x[0] === y[0] && x.length === y.length && x.length > 1 && x.filter((w, i) => w !== y[i]).length === 1) return true;
       const [long, short] = x.length > y.length ? [x, y] : [y, x];
+      if ((long.length === short.length + 1 || long.length === short.length + 2) && long.slice(long.length - short.length).join(' ') === short.join(' ')) return true; // a runner put in front
       if (long.length === short.length + 1) {
         const extra = long.findIndex((w, i) => w !== short[i]);
         const at = extra === -1 ? long.length - 1 : extra;

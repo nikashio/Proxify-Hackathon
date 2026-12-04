@@ -26,14 +26,6 @@ const STATUSES = /** @type {MemoryStatus[]} */ (['active', 'retired', 'stale']);
 const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'strikes', 'supersedes', 'retiredReason'];
 
 /**
- * @param {MemoryTier} tier
- * @returns {string}
- */
-export function tierDir(tier) {
-  return tier === 'local' ? LOCAL_DIR : SHARED_DIR;
-}
-
-/**
  * The git dir of a checkout folder (its `.git` folder, or where a `.git` file points), or null.
  * @param {string} dir
  * @returns {{ gitDir: string, linked: boolean } | null}
@@ -77,8 +69,7 @@ export function localRoot(projectDir) {
 }
 
 /**
- * The store's project folder for a session folder: the folder itself, or the
- * repository root when the folder has no store of its own and the root has one.
+ * repository root when the folder has no store of its own (the first memory goes there too).
  * Reads the file system only; never runs git.
  * @param {string} dir
  * @returns {string}
@@ -88,7 +79,7 @@ export function resolveProject(dir) {
   if (hasStore(dir)) return dir;
   let cur = path.resolve(dir);
   for (let i = 0; i < 40; i++) {
-    if (fs.existsSync(path.join(cur, '.git'))) return cur !== path.resolve(dir) && hasStore(cur) ? cur : dir;
+    if (fs.existsSync(path.join(cur, '.git'))) return cur; // the repository root's store, also for the first memory
     const up = path.dirname(cur);
     if (up === cur) break;
     cur = up;
@@ -395,18 +386,6 @@ export function createMemory(projectDir, memory) {
     memory.id = newId(projectDir, memory.rule);
   }
   throw new Error('could not find a free memory id');
-}
-
-/**
- * Write (create or overwrite) a memory file. Sets memory.file.
- * @param {string} projectDir
- * @param {Memory} memory
- * @returns {void}
- */
-export function saveMemory(projectDir, memory) {
-  const file = memory.file || path.join(tierPath(projectDir, memory.tier), `${memory.id}.md`);
-  memory.file = file;
-  writeAtomic(file, formatMemory(memory));
 }
 
 /**

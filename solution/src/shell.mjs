@@ -19,6 +19,7 @@
  * @property {number} end     offset after its last character (heredoc bodies included)
  * @property {Word[]} words
  * @property {boolean} heredoc the part feeds a heredoc
+ * @property {number} depth   how many `( ... )` subshells the part sits in
  */
 
 /**
@@ -75,7 +76,9 @@ export function parseCommand(command) {
   /** @type {Part[]} */
   const parts = [];
   /** @type {Part} */
-  let part = { start: 0, end: 0, words: [], heredoc: false };
+  let depth = 0;
+  /** @type {Part} */
+  let part = { start: 0, end: 0, words: [], heredoc: false, depth: 0 };
   let buf = '';
   let wordStart = -1;
   let quoted = false;
@@ -100,7 +103,7 @@ export function parseCommand(command) {
     endWord();
     part.end = at;
     if (part.words.length) parts.push(part);
-    part = { start: at, end: at, words: [], heredoc: false };
+    part = { start: at, end: at, words: [], heredoc: false, depth };
   };
   /**
    * @param {string} op
@@ -179,7 +182,12 @@ export function parseCommand(command) {
       i = end;
       continue;
     }
-    if (c === '(' || c === ')') { endPart(i + 1); continue; }
+    if (c === '(' || c === ')') {
+      endPart(i + 1);
+      depth = Math.max(0, depth + (c === '(' ? 1 : -1));
+      part.depth = depth;
+      continue;
+    }
     if (c === ' ' || c === '\t') { endWord(); continue; }
     if (c === ';') { endPart(i + 1); continue; }
     if (c === '&' && text[i + 1] === '&') { endPart(i + 2); i++; continue; }
@@ -218,7 +226,9 @@ export function parseCommand(command) {
   return { text, parts, masked, subs };
 }
 
-const WRAPPERS = new Set(['sudo', 'env', 'time', 'nice', 'nohup', 'command', 'exec', 'npx']);
+const WRAPPERS = new Set(['sudo', 'env', 'time', 'nice', 'nohup', 'command', 'exec']);
+/** Runner prefixes: the program is the word after them (docs/CONTRACT.md section 1). */
+export const RUNNERS = ['npx', 'bunx', 'uvx', 'uv run', 'poetry run', 'pipenv run', 'pdm run', 'bundle exec', 'pnpm exec', 'pnpm dlx', 'python -m', 'python3 -m'];
 /** Wrapper options that take a value (the value goes with the wrapper). */
 const WRAPPER_VALUED = /** @type {Record<string, RegExp>} */ ({
   sudo: /^-[ugUCDhprT]$/,
@@ -231,13 +241,12 @@ const KEYWORDS = new Set(['{', '}', '!', 'then', 'do', 'else', 'elif', 'if', 'wh
 
 /**
  * Index of the first word of a part that is the program, after leading
- * VAR=value assignments and wrappers (sudo, env, time, nice, nohup, command,
- * exec, timeout N). Returns -1 when the part has no program.
+ * VAR=value assignments, wrappers (sudo, env, time, nice, nohup, command, exec,
+ * timeout N) and runner prefixes (npx, uv run, python -m ...). -1 when there is none.
  * @param {Word[]} words
- * @param {boolean} [withNpx] also drop npx (the similar-commands rule does, guards do not)
  * @returns {number}
  */
-export function programIndex(words, withNpx = false) {
+export function programIndex(words) {
   let i = 0;
   for (;;) {
     const w = words[i];
@@ -251,7 +260,16 @@ export function programIndex(words, withNpx = false) {
       if (words[i] && /^\d+(?:\.\d+)?[smhd]?$/.test(words[i].text)) i++;
       continue;
     }
-    if (WRAPPERS.has(w.text) && (withNpx || w.text !== 'npx')) {
+    const runner = RUNNERS.find((r) => {
+      const rw = r.split(' ');
+      return rw.every((x, k) => words[i + k] && !words[i + k].op && words[i + k].text === x);
+    });
+    if (runner) {
+      i += runner.split(' ').length;
+      while (words[i] && words[i].text.startsWith('-') && !words[i].op) i++;
+      continue;
+    }
+    if (WRAPPERS.has(w.text)) {
       const name = w.text;
       i++;
       while (words[i] && words[i].text.startsWith('-') && words[i].text !== '--') {
@@ -448,25 +466,6 @@ export function writeTargets(part) {
     for (let k = (gitSubcommand(args)?.at ?? 0) + 1; k < args.length; k++) {
       if (args[k] === '-s' || args[k] === '--source') { k++; continue; }
       if (!args[k].startsWith('-')) out.push(args[k]);
-    }
-  }
-  return out;
-}
-
-/**
- * Path-like words of a command: a word with `/`, or one naming an existing file
- * (checked by the caller). Quotes are already stripped; a leading `name=` is dropped.
- * @param {ParsedCommand} parsed
- * @returns {string[]}
- */
-export function pathWords(parsed) {
-  /** @type {string[]} */
-  const out = [];
-  for (const p of parsed.parts) {
-    for (const w of p.words) {
-      if (w.op) continue;
-      const t = w.text.replace(/^-*[A-Za-z_][\w.-]*=/, '');
-      if (t && !/\s/.test(t)) out.push(t);
     }
   }
   return out;

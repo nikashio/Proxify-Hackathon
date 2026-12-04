@@ -7,8 +7,8 @@ import { runContext } from './context.mjs';
 import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress } from './text.mjs';
-import { safeRegExp } from './match.mjs';
-import { runCheck } from './check.mjs';
+import { safeRegExp, bashGuardMatches } from './match.mjs';
+import { runCheck, waitingBranch } from './check.mjs';
 import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
@@ -216,6 +216,37 @@ function scopesOverlap(a, b) {
   return share(a.paths, b.paths) || share(a.commands, b.commands) || share((a.prompts ?? []).map((p) => p.toLowerCase()), (b.prompts ?? []).map((p) => p.toLowerCase()));
 }
 
+/**
+ * Does a regex apply a repeat to a group that itself holds a repeat (`(a+)+`, `(\w*)*`, `(a+|b)*`)?
+ * Such patterns can take exponential time to match.
+ * @param {string} source
+ * @returns {boolean}
+ */
+export function nestedRepeat(source) {
+  /** @type {{ inner: boolean }[]} */
+  const stack = [];
+  let inClass = false;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === '\\') { i++; continue; }
+    if (inClass) { if (c === ']') inClass = false; continue; }
+    if (c === '[') { inClass = true; continue; }
+    if (c === '(') { stack.push({ inner: false }); continue; }
+    const quant = c === '+' || c === '*' || (c === '{' && /^\{\d*,?\d*\}/.test(source.slice(i)));
+    if (c === ')') {
+      const g = stack.pop();
+      const next = source[i + 1];
+      const repeated = next === '+' || next === '*' || (next === '{' && /^\{\d*,\d*\}/.test(source.slice(i + 1)));
+      if (g && g.inner && repeated) return true;
+      if (g && g.inner && stack.length) stack[stack.length - 1].inner = true;
+      if (repeated && stack.length) stack[stack.length - 1].inner = true;
+      continue;
+    }
+    if (quant && stack.length) stack[stack.length - 1].inner = true;
+  }
+  return false;
+}
+
 /** @type {Subcommand['run']} */
 function cmdRemember(args, ctx) {
   const kind = flag(args, 'kind');
@@ -258,6 +289,7 @@ function cmdRemember(args, ctx) {
   }
 
   for (const c of commands) if (!safeRegExp(c)) return usageError(`--commands: invalid regex "${c}"`);
+  for (const c of commands) if (nestedRepeat(c)) return usageError(`--commands "${c}": the pattern repeats a group that holds a repeat, so it can take too long to match; simplify it`);
 
   /** @type {Until | undefined} */
   let until;
@@ -270,6 +302,7 @@ function cmdRemember(args, ctx) {
       return usageError(`--until must be JSON with exactly one of ${allowed.join(', ')}, e.g. {"gitTag":"v2.0"}`);
     }
     if (keys[0] === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.date))) return usageError('--until date must be YYYY-MM-DD');
+    if ((keys[0] === 'gitTag' || keys[0] === 'gitBranchMerged') && String(v[keys[0]]).startsWith('-')) return usageError(`--until ${keys[0]} must not start with "-"`);
     until = /** @type {Until} */ ({ [keys[0]]: String(v[keys[0]]) });
   }
 
@@ -278,6 +311,13 @@ function cmdRemember(args, ctx) {
   if (guardRaw && !guard) return usageError('--guard must be JSON like {"tool":"Bash","pattern":"regex","mode":"watch","instead":"..."} with tool Bash, Edit or Write');
   if (guard && !safeRegExp(guard.pattern)) return usageError(`--guard pattern is not a valid regex`);
   if (guard && !guard.instead.trim()) return refuse('--guard needs a non-empty "instead": a block must say what to do instead');
+  if (guard && nestedRepeat(guard.pattern)) return usageError('--guard pattern repeats a group that holds a repeat, so it can take too long to match; simplify it');
+  if (guard && guard.tool === 'Bash') {
+    const spans = [...guard.instead.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+    if ((spans.length ? spans : [guard.instead]).some((cmd) => bashGuardMatches(guard.pattern, cmd))) {
+      return refuse('the guard would block its own instead: change the pattern or the instead so the suggested command can run');
+    }
+  }
   if (guardRaw) {
     const g = parseJson(guardRaw);
     if (g && typeof g === 'object' && !Array.isArray(g) && g.mode !== undefined && g.mode !== 'watch' && g.mode !== 'block') return usageError('--guard mode must be watch or block');
@@ -303,12 +343,6 @@ function cmdRemember(args, ctx) {
     return refuse(`--supersedes ${old.id}: that memory is already retired (${old.retiredReason || 'no reason recorded'}). Supersede the memory that replaced it, or record this one without --supersedes.`);
   }
 
-  for (const m of all) {
-    if (m.status !== 'active' || m.id === supersedes) continue;
-    if (nearDuplicate(m.rule, rule)) {
-      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`);
-    }
-  }
   const newScope = { global: !paths.length && !commands.length && !prompts.length, paths, commands, prompts };
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
@@ -318,6 +352,12 @@ function cmdRemember(args, ctx) {
     }
   }
 
+  for (const m of all) {
+    if (m.status !== 'active' || m.id === supersedes) continue;
+    if (nearDuplicate(m.rule, rule)) {
+      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`);
+    }
+  }
   const tier = flag(args, 'private') === 'true' ? 'local' : 'shared';
   /** @type {Scope} */
   const scope = {};
@@ -422,9 +462,13 @@ function cmdStrike(args, ctx) {
 
 /** @type {Subcommand['run']} */
 function cmdCheck(args, ctx) {
-  const { changes } = runCheck(ctx.projectDir);
-  if (wantsJson(args)) out(JSON.stringify(changes));
-  else for (const c of changes) out(redact(`${c.id}: ${c.from} -> ${c.to} (${c.reason})`, ctx.projectDir));
+  const { changes, memories } = runCheck(ctx.projectDir);
+  const waiting = memories.map((m) => ({ id: m.id, branch: waitingBranch(m, ctx.projectDir) })).filter((w) => w.branch);
+  if (wantsJson(args)) out(JSON.stringify({ changes, waiting }));
+  else {
+    for (const c of changes) out(redact(`${c.id}: ${c.from} -> ${c.to} (${c.reason})`, ctx.projectDir));
+    for (const w of waiting) out(`${w.id}: waits for branch ${w.branch}, which does not exist here`);
+  }
   return EXIT_OK;
 }
 

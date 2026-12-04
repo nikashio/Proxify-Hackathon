@@ -125,7 +125,6 @@
  * Environment a hook or the CLI runs in.
  * @typedef {object} RunContext
  * @property {string} projectDir  CLAUDE_PROJECT_DIR, else cwd
- * @property {string} pluginRoot  CLAUDE_PLUGIN_ROOT
  * @property {string} dataDir     CLAUDE_PLUGIN_DATA, else an OS temp dir
  */
 
