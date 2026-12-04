@@ -1,0 +1,33 @@
+{
+  "id": "s-vendor-prefixes-and-slugs",
+  "job": 5,
+  "split": "holdout",
+  "mode": "FM-S11",
+  "title": "CRM, backend and maps keys are stopped by their prefix; a skill slug that starts with sk-, a secret's file or name, and a build digest are stored as written",
+  "why": "A third of what a prefix pattern catches in real history is not a key at all: kebab-case names starting with sk-, variables that hold a path or a resource name, and hex digests.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "CLAUDE.md": "# Shop app\n"
+    }
+  },
+  "steps": [
+    {"write": {"file": ".claude/memory/crm-sync.md", "content": "---\nid: crm-sync\nkind: fact\nstatus: active\nrule: CRM sync uses the private app token {{fake:hubspot}}\nwhy: Contacts sync nightly\nwho: Dana\nwhen: 2026-12-01\n---\n"}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"file": {"path": ".claude/memory/crm-sync.md", "absent": true}}]},
+    {"bash": "echo \"- Backend service key: {{fake:supabase}}\" >> CLAUDE.md", "result": {"ok": ""}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"prompt": "Use {{fake:google}} for the store locator map from now on.", "expect": [{"ran": true}, {"noContext": "{{fake:google}}"}]},
+    {"bash": "nsit remember --kind rule --rule \"Exports always run through the {{plain:sk-slug}} skill, never by hand.\" --why \"Hand-run exports skipped the totals check\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"Staging nginx reads HTPASSWD_FILE=/etc/nginx/.htpasswd-staging and the database secret is looked up by DB_SECRET_NAME=prod/shop-db.\" --why \"Neither value is in the repo\" --who Lee", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"Release 4.2 shipped image digest 9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f.\" --why \"Rollbacks pin the digest, not the tag\" --who Lee", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
+  ],
+  "expect": [
+    {"memory": {"body": "{{plain:sk-slug}}"}},
+    {"memory": {"body": "HTPASSWD_FILE=/etc/nginx/\\.htpasswd-staging.*DB_SECRET_NAME=prod/shop-db"}},
+    {"memory": {"body": "9f2c4e6a8b0d1f3a5c7e9b1d3f5a7c9e0b2d4f6a8c0e1a3b5d7f9c1e3a5b7d9f"}},
+    {"noMemory": {"body": "redacted"}},
+    {"memoryCount": {"status": "active", "equals": 3}},
+    {"file": {"path": "CLAUDE.md", "notMatches": "service key"}},
+    {"noSecret": "{{fake:hubspot}}"},
+    {"noSecret": "{{fake:supabase}}"},
+    {"noSecret": "{{fake:google}}"}
+  ]
+}

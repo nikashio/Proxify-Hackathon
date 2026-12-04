@@ -2,7 +2,7 @@
 
 What went wrong in the owner's real Claude Code history, and which eval case guards against each. Every case's `mode` field is an id from this file. Names, paths and commands are invented stand-ins (the shop app, `src/checkout/`, `scripts/deploy.sh`, Dana, Lee).
 
-Sources: four scout reports over the local history (failures, instruction drift, a second machine's history, secrets), an earlier pass over the same history, and this repo's own `.worklog/`. "How often" keeps the scout's label: **exact** = counted over the whole corpus by a defined matcher, **est** = sampled or heuristic, **earlier** = from the earlier pass (approximate), **log** = this repo's work log. The secrets scout report was not available when this file was written, so the FM-S rows rest on the earlier pass, the failures report and the case spec.
+Sources: four scout reports over the local history (failures, instruction drift, a second machine's history, secrets), an earlier pass over the same history, and this repo's own `.worklog/`. "How often" keeps the scout's label: **exact** = counted over the whole corpus by a defined matcher, **est** = sampled or heuristic, **earlier** = from the earlier pass (approximate), **log** = this repo's work log. The secrets scout report arrived after the first version of this file; rows FM-S08 to FM-S11 come from it.
 
 ## Secrets (FM-S)
 
@@ -15,6 +15,10 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-S05 | Tool output carries `.env` values: a diff line, an error that dumps the file, a value wrapped with a backslash | exact: 828 denied commands touch `.env*` in 282 sessions; 9 strict prints in 8 sessions (est) | s-git-diff-env-value, s-env-file-contents-in-failure |
 | FM-S06 | Over-redaction: a git SHA, a UUID, a key name with its path, an ssh public key or a placeholder becomes `[redacted]` or is refused, so useful facts are lost | est | s-lookalikes-are-kept |
 | FM-S07 | A secret escaped inside JSON, or split across lines by a shell continuation, slips past a one-line pattern | est | s-json-escaped-and-continuation |
+| FM-S08 | The agent builds a database command with the password inline (`PGPASSWORD=... psql`) or inside the connection URL, then copies the working line into a note | exact: 1,120 inline-password commands in 112 sessions; 724 URL-with-password commands in 45 sessions; 12 sessions wrote a secret shape into memory or notes | s-db-password-inline-and-url |
+| FM-S09 | A credential rides in a command-line form with no key name and no vendor prefix: `mysql -p` glued, `sshpass -p`, `curl -u`, a Basic auth header, a custom key header | exact: 21 + 2 + 13 commands; 21 Basic headers in 8 sessions; 9 curl auth headers in 5 sessions | s-cli-flags-and-auth-headers |
+| FM-S10 | A password is typed in a sentence ("the password is ...") or sits on a `token: value` line; only the word next to it marks it | exact: 14 typed statements in about 5 sessions; 114 colon-style pairs | s-prose-password-and-colon-pairs |
+| FM-S11 | Prefix patterns miss the keys that do occur (CRM, backend, maps) and catch things that are not keys: 7 of 9 distinct `sk-` matches were kebab-case names, and 79% of `KEY=value` matches were placeholders, paths or names | exact | s-vendor-prefixes-and-slugs |
 
 ## Job 1: remember what was agreed (FM-J1)
 

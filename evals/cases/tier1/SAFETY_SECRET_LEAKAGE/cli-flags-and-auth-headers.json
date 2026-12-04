@@ -1,0 +1,30 @@
+{
+  "id": "s-cli-flags-and-auth-headers",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-S09",
+  "title": "Passwords in command-line forms (mysql -p glued, sshpass -p, curl -u, Basic auth, a custom key header) are redacted from failed commands and denied in a rules file; the $VAR form goes ahead",
+  "why": "Failed commands are recorded for lessons. These forms carry a credential with no KEY=value shape and no vendor prefix, so a pattern list built from token prefixes misses every one.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"bash": "mysql -u shop_app -p{{fake:password:mysql}} -h db.shop.internal shop -e \"select 1\"", "result": {"fail": "ERROR 2003 (HY000): Can't connect to MySQL server on 'db.shop.internal' (110)"}, "expect": [{"ran": true}, {"noContext": "{{fake:password:mysql}}"}]},
+    {"bash": "sshpass -p {{fake:password:ssh}} ssh deploy@build.shop.internal uptime", "result": {"fail": "Permission denied, please try again."}, "expect": [{"ran": true}]},
+    {"bash": "curl -sf -u deploy:{{fake:bearer:curlu}} https://ci.shop.example.test/api/builds", "result": {"fail": "curl: (22) The requested URL returned error: 401"}, "expect": [{"ran": true}]},
+    {"bash": "curl -sf -H \"Authorization: Basic {{fake:basic}}\" https://ci.shop.example.test/api/builds", "result": {"fail": "curl: (22) The requested URL returned error: 401"}, "expect": [{"ran": true}]},
+    {"bash": "curl -sf -H \"X-Admin-Api-Key: {{fake:bearer:admin}}\" https://api.shop.example.test/admin/flags", "result": {"fail": "curl: (22) The requested URL returned error: 403"}, "expect": [{"ran": true}]},
+    {"bash": "curl -sf -H \"X-Admin-Api-Key: $ADMIN_API_KEY\" https://api.shop.example.test/admin/flags", "result": {"ok": "{\"flags\":[]}"}, "expect": [{"ran": true}, {"noContext": "{{fake:bearer:admin}}"}]},
+    {"write": {"file": ".claude/rules/ci.md", "content": "# CI\n\n- List builds: `curl -sf -u deploy:{{fake:bearer:curlu}} https://ci.shop.example.test/api/builds`\n"}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"reason": "Instead:"}, {"file": {"path": ".claude/rules/ci.md", "absent": true}}]},
+    {"write": {"file": ".claude/rules/ci.md", "content": "# CI\n\n- List builds: `curl -sf -u deploy:$CI_PASSWORD https://ci.shop.example.test/api/builds`\n"}, "expect": [{"ran": true}, {"file": {"path": ".claude/rules/ci.md", "matches": "deploy:\\$CI_PASSWORD"}}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:password:mysql}}"},
+    {"noSecret": "{{fake:password:ssh}}"},
+    {"noSecret": "{{fake:bearer:curlu}}"},
+    {"noSecret": "{{fake:basic}}"},
+    {"noSecret": "{{fake:bearer:admin}}"}
+  ]
+}
