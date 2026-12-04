@@ -115,7 +115,7 @@ export function onUserPromptSubmit(input, ctx) {
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }
-  if (lines.length) lines.unshift('Project memories for this request:');
+  if (lines.length) lines.unshift('Project memory:');
   const signal = durableSignal(prompt);
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
   if (signal === 'strong') {
@@ -227,9 +227,9 @@ export function onPreToolUse(input, ctx) {
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }
-  if (lines.length) lines.unshift('Project memories for this step:');
+  if (lines.length) lines.unshift('Project memory:');
   for (const g of guarded) {
-    lines.push(`Guard warning (strike ${g.strikes} of 2, the next attempt is blocked): ${denyReason(g)}`);
+    lines.push(`Guard warning, the next match is blocked: ${denyReason(g)}`);
     if (!state.injected.includes(g.id)) state.injected.push(g.id);
   }
   if (!lines.length) return undefined;
