@@ -211,6 +211,19 @@ function allParts(command, depth = 0) {
 }
 
 /**
+ * Does the command run `nsit remember` (nsit as the program of one of its parts),
+ * rather than only mention it?
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function runsNsitRemember(command) {
+  return allParts(command).some((p) => {
+    const w = programWords(p);
+    return w.length > 1 && w[0].text.replace(/^.*\//, '') === 'nsit' && w.slice(1).find((x) => !x.text.startsWith('-'))?.text === 'remember';
+  });
+}
+
+/**
  * Does a Bash guard pattern match a command as an action? A program guard matches
  * a part only when that part runs the program (after assignments, wrappers and
  * runner prefixes). Any other pattern is tested against the full command and each

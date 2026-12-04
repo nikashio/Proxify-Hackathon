@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches, runsNsitRemember } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
@@ -35,7 +35,6 @@ const CLIP_MARGIN = 1024;
 function head(text, n) {
   return text.length > n + CLIP_MARGIN ? text.slice(0, n + CLIP_MARGIN) : text;
 }
-const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
 
 const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
 
@@ -263,15 +262,23 @@ export function onPostToolUse(input, ctx) {
   if (input.tool_name !== 'Bash' || !command) return undefined;
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
-  if (NSIT_REMEMBER.test(command)) {
+  if (runsNsitRemember(command)) {
     state.pending = [];
     const resp = input.tool_response;
     const stdout = resp && typeof resp === 'object' && !Array.isArray(resp) && typeof resp.stdout === 'string' ? resp.stdout : '';
-    let id = (stdout.split(/\r?\n/)[0] ?? '').trim();
-    if (id.startsWith('{')) {
-      try { const j = JSON.parse(id); id = typeof j.id === 'string' ? j.id : ''; } catch { id = ''; }
+    // the id just written is the last stdout line that is an existing memory's id (also inside --json output)
+    const ids = new Set(loadMemories(ctx.projectDir).map((m) => m.id));
+    const lines = stdout.split(/\r?\n/).map((l) => l.trim()).reverse();
+    for (const line of lines) {
+      let id = line;
+      if (id.startsWith('{')) {
+        try { const j = JSON.parse(id); id = typeof j.id === 'string' ? j.id : ''; } catch { id = ''; }
+      }
+      if (ids.has(id)) {
+        if (!state.written.includes(id)) state.written.push(id);
+        break;
+      }
     }
-    if (/^[a-z0-9][a-z0-9-]*$/.test(id) && !state.written.includes(id)) state.written.push(id);
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
@@ -303,7 +310,7 @@ export function onPostToolUseFailure(input, ctx) {
   state.seq += 1;
   const tool = input.tool_name ?? '';
   const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir), 60);
-  if (tool === 'Bash' && command && NSIT_REMEMBER.test(command)) {
+  if (tool === 'Bash' && command && runsNsitRemember(command)) {
     // a refused nsit remember (duplicate, conflict) still counts as handled at Stop
     state.pending = [];
     saveState(ctx.dataDir, input.session_id, state);
