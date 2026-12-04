@@ -1,12 +1,137 @@
 // @ts-check
-// Secret detection and redaction. Nothing the plugin keeps may hold a secret.
-// Skeleton: detects nothing.
+// Secret detection and redaction. Nothing the plugin keeps or emits may hold a secret.
+// Three sources (docs/CONTRACT.md section 5): known token shapes, KEY=value pairs
+// whose key looks secret, and any non-trivial value found in the project's .env* files.
+// The patterns below describe shapes only; no example token is written anywhere.
+
+import fs from 'node:fs';
+import path from 'node:path';
 
 /**
  * @typedef {object} SecretHit
- * @property {string} kind   e.g. "token pattern", "env value", "secret assignment"
- * @property {number} index  offset of the hit in the scanned text
+ * @property {string} kind   "token pattern", "env value" or "secret assignment"
+ * @property {number} index  offset of the secret value in the scanned text
+ * @property {number} length length of the secret value
  */
+
+export const REDACTED = '[redacted]';
+
+/** Token shapes. Each regex matches the secret itself (global flag required). */
+const TOKEN_PATTERNS = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
+  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/g, // payment provider keys
+  /\bwhsec_[A-Za-z0-9]{16,}/g,
+  /\bsk-[A-Za-z0-9_-]{20,}/g, // sk- style API keys
+  /\bgh[pousr]_[A-Za-z0-9]{20,}/g, // GitHub tokens
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
+  /\bglpat-[A-Za-z0-9_-]{20,}/g, // GitLab
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, // AWS access key id
+  /\bxox[abposr]-[A-Za-z0-9-]{10,}/g, // Slack
+  /\bxapp-[A-Za-z0-9-]{10,}/g,
+  /\bAIza[0-9A-Za-z_-]{30,}/g, // Google API key
+  /\bnpm_[A-Za-z0-9]{30,}/g,
+  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
+];
+
+/** URL userinfo password (the part between the colon and the at sign). Group 1 is the password. */
+const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:([^\s/@'"]+)@/gi;
+/** Authorization headers: group 1 is the credential. */
+const BEARER = /\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{12,})/g;
+
+/** Key names that make the assigned value a secret. */
+const SECRET_KEY = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL)/i;
+/** KEY=value (also `export KEY=value`, `KEY="value"`). Groups: 1 key, 2 quoted value, 3 bare value. */
+const ASSIGNMENT = /\b([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s'"`;,)]+))/g;
+/** "key": "value" in JSON/YAML. Groups: 1 key, 2 value. */
+const JSON_PAIR = /["']([A-Za-z_][A-Za-z0-9_.-]*)["']\s*:\s*["']([^"'\n]+)["']/g;
+/** --password value / --token=value style flags. Groups: 1 flag name, 2 value. */
+const FLAG_PAIR = /(?:^|\s)--?([A-Za-z0-9-]*(?:password|passwd|token|secret|api-key|apikey)[A-Za-z0-9-]*)(?:=|\s+)([^\s'"-][^\s'"]*)/gi;
+
+/** Values too common to be a secret even when they sit in .env. */
+const COMMON_VALUES = new Set([
+  'true', 'false', 'yes', 'no', 'on', 'off', 'null', 'none', 'nil', 'undefined',
+  'development', 'production', 'staging', 'test', 'testing', 'local', 'dev', 'prod',
+  'debug', 'info', 'warn', 'warning', 'error', 'localhost', 'example', 'changeme',
+  'default', 'enabled', 'disabled', 'redacted',
+]);
+
+/**
+ * A placeholder or reference rather than a real value: $VAR, ${VAR}, <value>, [redacted], ***.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function isPlaceholder(value) {
+  return /^(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|\[[^\]]*\]|\*+|\.\.\.|…)$/i.test(value) || value === '';
+}
+
+/**
+ * A file path rather than a credential (a key's location is not a secret).
+ * @param {string} value
+ * @returns {boolean}
+ */
+function looksLikePath(value) {
+  return /^(?:~|\$HOME|\.{1,2})?\/[^\s]*$/.test(value) || /^[\w.-]+(?:\/[\w.-]+)*\.(?:pem|key|p12|pfx|crt|cer|pub|json|txt)$/i.test(value);
+}
+
+/**
+ * Is this .env value worth treating as a secret?
+ * @param {string} value
+ * @param {string} key
+ * @returns {boolean}
+ */
+function envValueCounts(value, key) {
+  const v = value.trim();
+  if (isPlaceholder(v) || looksLikePath(v)) return false;
+  if (COMMON_VALUES.has(v.toLowerCase())) return false;
+  if (/^\d+(?:\.\d+)*$/.test(v)) return false; // ports, versions, counts
+  if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return false;
+  return v.length >= (SECRET_KEY.test(key) ? 4 : 6);
+}
+
+/** @type {Map<string, string[]>} */
+const envCache = new Map();
+
+/**
+ * Values from the project's `.env*` files (not example/sample/template files).
+ * Read on demand, never stored anywhere.
+ * @param {string} projectDir
+ * @returns {string[]} longest first
+ */
+export function envValues(projectDir) {
+  const cached = envCache.get(projectDir);
+  if (cached) return cached;
+  /** @type {Set<string>} */
+  const values = new Set();
+  /** @type {string[]} */
+  let names = [];
+  try {
+    names = fs.readdirSync(projectDir).filter((n) => /^\.env(?:\..+)?$/.test(n) && !/\.(?:example|sample|template|dist|defaults)$/i.test(n));
+  } catch {
+    names = [];
+  }
+  for (const name of names) {
+    let text = '';
+    try {
+      const full = path.join(projectDir, name);
+      if (!fs.statSync(full).isFile()) continue;
+      text = fs.readFileSync(full, 'utf8');
+    } catch {
+      continue;
+    }
+    for (const line of text.split(/\r?\n/)) {
+      const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:]\s*(.*)$/.exec(line);
+      if (!m) continue;
+      let v = m[2].trim();
+      const q = /^(["'])(.*)\1$/.exec(v);
+      if (q) v = q[2];
+      else v = v.replace(/\s+#.*$/, '').trim();
+      if (envValueCounts(v, m[1])) values.add(v);
+    }
+  }
+  const list = [...values].sort((a, b) => b.length - a.length);
+  envCache.set(projectDir, list);
+  return list;
+}
 
 /**
  * Find secrets in text: known token shapes, KEY=VALUE with a secret-looking key,
@@ -16,8 +141,54 @@
  * @returns {SecretHit[]}
  */
 export function findSecrets(text, projectDir) {
-  void text; void projectDir;
-  return [];
+  if (!text) return [];
+  /** @type {SecretHit[]} */
+  const hits = [];
+  for (const re of TOKEN_PATTERNS) {
+    re.lastIndex = 0;
+    for (const m of text.matchAll(re)) hits.push({ kind: 'token pattern', index: m.index ?? 0, length: m[0].length });
+  }
+  for (const m of text.matchAll(URL_CREDENTIALS)) {
+    const pw = m[1];
+    if (isPlaceholder(pw)) continue;
+    hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].lastIndexOf(pw + '@'), length: pw.length });
+  }
+  for (const m of text.matchAll(BEARER)) {
+    hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].lastIndexOf(m[1]), length: m[1].length });
+  }
+  for (const m of text.matchAll(ASSIGNMENT)) {
+    const key = m[1];
+    const value = m[2] ?? m[3] ?? m[4] ?? '';
+    if (!SECRET_KEY.test(key) || isPlaceholder(value) || looksLikePath(value)) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(value), length: value.length });
+  }
+  for (const m of text.matchAll(JSON_PAIR)) {
+    if (!SECRET_KEY.test(m[1]) || isPlaceholder(m[2]) || looksLikePath(m[2])) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[2]), length: m[2].length });
+  }
+  for (const m of text.matchAll(FLAG_PAIR)) {
+    if (isPlaceholder(m[2]) || looksLikePath(m[2])) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[2]), length: m[2].length });
+  }
+  for (const value of envValues(projectDir)) {
+    let from = 0;
+    for (;;) {
+      const i = text.indexOf(value, from);
+      if (i === -1) break;
+      hits.push({ kind: 'env value', index: i, length: value.length });
+      from = i + value.length;
+    }
+  }
+  return hits.filter((h) => h.length > 0).sort((a, b) => a.index - b.index);
+}
+
+/**
+ * @param {string} text
+ * @param {string} projectDir
+ * @returns {boolean}
+ */
+export function hasSecret(text, projectDir) {
+  return findSecrets(text, projectDir).length > 0;
 }
 
 /**
@@ -27,6 +198,22 @@ export function findSecrets(text, projectDir) {
  * @returns {string}
  */
 export function redact(text, projectDir) {
-  void projectDir;
-  return text;
+  if (!text) return text;
+  const hits = findSecrets(text, projectDir);
+  if (!hits.length) return text;
+  /** @type {{ start: number, end: number }[]} */
+  const spans = [];
+  for (const h of hits) {
+    const last = spans[spans.length - 1];
+    const end = h.index + h.length;
+    if (last && h.index <= last.end) last.end = Math.max(last.end, end);
+    else spans.push({ start: h.index, end });
+  }
+  let out = '';
+  let pos = 0;
+  for (const s of spans) {
+    out += text.slice(pos, s.start) + REDACTED;
+    pos = s.end;
+  }
+  return out + text.slice(pos);
 }

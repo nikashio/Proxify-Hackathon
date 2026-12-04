@@ -1,0 +1,89 @@
+// @ts-check
+// Session scratch: `$CLAUDE_PLUGIN_DATA/<session_id>/state.json`, never inside the
+// project. Everything stored here is redacted by the caller before it is written.
+// Deleted at SessionEnd.
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { writeAtomic } from './store.mjs';
+
+/**
+ * @typedef {object} FailureRecord
+ * @property {number} seq      tool-call counter value when it failed
+ * @property {string} command  redacted
+ * @property {string} error    redacted, short
+ * @property {boolean} [used]  a lesson was already asked for
+ */
+
+/**
+ * @typedef {object} PendingFlag
+ * @property {'decision' | 'lesson'} kind
+ * @property {string} detail   redacted, short
+ */
+
+/**
+ * @typedef {object} SessionState
+ * @property {number} seq             tool calls seen (PostToolUse + PostToolUseFailure)
+ * @property {string[]} injected      ids of scoped memories already injected this session
+ * @property {string[]} prompts       recent prompts, redacted
+ * @property {FailureRecord[]} failures
+ * @property {PendingFlag[]} pending  things worth recording this turn
+ * @property {boolean} recorded       `nsit remember` ran this session
+ */
+
+/** @returns {SessionState} */
+function emptyState() {
+  return { seq: 0, injected: [], prompts: [], failures: [], pending: [], recorded: false };
+}
+
+/**
+ * @param {string} dataDir
+ * @param {string} sessionId
+ * @returns {string}
+ */
+export function sessionDir(dataDir, sessionId) {
+  const safe = String(sessionId || 'unknown').replace(/[^A-Za-z0-9_.-]/g, '_').replace(/^\.+/, '_') || 'unknown';
+  return path.join(dataDir, safe);
+}
+
+/**
+ * @param {string} dataDir
+ * @param {string} sessionId
+ * @returns {SessionState}
+ */
+export function loadState(dataDir, sessionId) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(sessionDir(dataDir, sessionId), 'state.json'), 'utf8'));
+    const s = emptyState();
+    if (raw && typeof raw === 'object') {
+      if (typeof raw.seq === 'number') s.seq = raw.seq;
+      if (Array.isArray(raw.injected)) s.injected = raw.injected.filter((/** @type {unknown} */ x) => typeof x === 'string');
+      if (Array.isArray(raw.prompts)) s.prompts = raw.prompts.filter((/** @type {unknown} */ x) => typeof x === 'string');
+      if (Array.isArray(raw.failures)) s.failures = raw.failures;
+      if (Array.isArray(raw.pending)) s.pending = raw.pending;
+      s.recorded = raw.recorded === true;
+    }
+    return s;
+  } catch {
+    return emptyState();
+  }
+}
+
+/**
+ * @param {string} dataDir
+ * @param {string} sessionId
+ * @param {SessionState} state
+ * @returns {void}
+ */
+export function saveState(dataDir, sessionId, state) {
+  writeAtomic(path.join(sessionDir(dataDir, sessionId), 'state.json'), JSON.stringify(state));
+}
+
+/**
+ * @param {string} dataDir
+ * @param {string} sessionId
+ * @returns {void}
+ */
+export function deleteState(dataDir, sessionId) {
+  fs.rmSync(sessionDir(dataDir, sessionId), { recursive: true, force: true });
+}

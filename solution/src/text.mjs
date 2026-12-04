@@ -1,0 +1,222 @@
+// @ts-check
+// Plain-text heuristics: tokenizing with light stemming, topic similarity,
+// the "durable decision" prompt detector, the progress-note detector and the
+// "similar command" rule from docs/CONTRACT.md section 3.
+
+const STOPWORDS = new Set(
+  ('a an the and or but if then else of to in on at by for with without from into onto as is are was were be been being ' +
+    'it its this that these those there here we us our you your i me my he she they them their his her ' +
+    'do does did done doing have has had having will would should could can may might must shall ' +
+    'not no nor so than too very just only also all any some each every both either neither ' +
+    'what which who whom whose when where why how about over under up down out off again once ' +
+    'please use using used via per etc e g ie eg one').split(/\s+/),
+);
+
+/**
+ * Light stemmer: enough that "tests" ~ "test", "running" ~ "run", "deployed" ~ "deploy".
+ * @param {string} word lowercase
+ * @returns {string}
+ */
+export function stem(word) {
+  let w = word;
+  if (w.length > 5 && w.endsWith('ies')) w = w.slice(0, -3) + 'y';
+  else if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
+  else if (w.length > 4 && w.endsWith('ed')) w = w.slice(0, -2);
+  else if (w.length > 4 && /(?:ss|sh|ch|x)es$/.test(w)) w = w.slice(0, -2);
+  else if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss') && !w.endsWith('us')) w = w.slice(0, -1);
+  if (w.length > 3 && /([b-df-hj-np-tv-z])\1$/.test(w) && !/(?:ll|ss|zz)$/.test(w)) w = w.slice(0, -1);
+  return w;
+}
+
+/**
+ * Content tokens of a text, stemmed, stopwords dropped.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function tokens(text) {
+  return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !STOPWORDS.has(t) && (t.length > 1 || /\d/.test(t))).map(stem);
+}
+
+/**
+ * The numbers in a text, sorted and joined: two lines that differ only in a
+ * number ("module 2" vs "module 3") are not duplicates.
+ * @param {string} text
+ * @returns {string}
+ */
+export function numberKey(text) {
+  return (text.match(/\d+(?:\.\d+)?/g) ?? []).sort().join(',');
+}
+
+/**
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+export function tokenSet(text) {
+  return new Set(tokens(text));
+}
+
+/**
+ * Jaccard similarity of two token sets.
+ * @param {Set<string>} a
+ * @param {Set<string>} b
+ * @returns {number}
+ */
+export function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let inter = 0;
+  for (const t of a) if (b.has(t)) inter++;
+  return inter / (a.size + b.size - inter);
+}
+
+/**
+ * Number of shared tokens.
+ * @param {Set<string>} a
+ * @param {Set<string>} b
+ * @returns {number}
+ */
+export function shared(a, b) {
+  let n = 0;
+  for (const t of a) if (b.has(t)) n++;
+  return n;
+}
+
+/**
+ * Two rules say nearly the same thing.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function nearDuplicate(a, b) {
+  const sa = tokenSet(a);
+  const sb = tokenSet(b);
+  if (sa.size < 2 || sb.size < 2) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  return numberKey(a) === numberKey(b) && jaccard(sa, sb) >= 0.6;
+}
+
+// ---- durable decision detector -------------------------------------------------
+
+/** Phrases that on their own mark a durable decision, rule, correction or agreement. */
+const STRONG = [
+  /\bwe(?:'ve| have)?\s+(?:all\s+)?(?:decided|agreed|chose|settled on|standardi[sz]ed on)\b/i,
+  /\b(?:team|we)\s+(?:decision|agreement|convention|policy)\b/i,
+  /\b(?:decided|agreed)\s+(?:to|that|on)\b/i,
+  /\blet'?s (?:go with|stick with|switch to|standardi[sz]e on)\b/i,
+  /\b(?:from now on|going forward|from here on|henceforth|in future|in the future)\b/i,
+  /\b(?:remember|note|keep in mind)\s+(?:that|this)\b/i,
+  /\bthe (?:rule|convention|policy) (?:is|here is)\b/i,
+  /\b(?:our|the project's|this repo's) (?:convention|policy|rule)\b/i,
+  /^\s*(?:no|nope|wrong|actually)\s*[,.!:]/i,
+  /\bthat(?:'s| is) (?:wrong|not right|not how)\b/i,
+  /\b(?:stop|quit) (?:using|doing|adding|calling)\b/i,
+];
+
+/** Words that make a statement a standing instruction. */
+const DIRECTIVE = /\b(?:always|never|must|mustn't|don't|do not|shouldn't|should not|avoid|instead of|rather than|prefer|only ever|make sure|no longer)\b/i;
+const BECAUSE = /\b(?:because|since|so that|otherwise)\b/i;
+const QUESTION_START = /^\s*(?:what|why|how|where|when|who|whom|which|does|do|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has)\b/i;
+
+/**
+ * Does this prompt read like a durable decision, rule, correction or agreement?
+ * Ordinary questions and plain task requests are not flagged.
+ * @param {string} prompt
+ * @returns {boolean}
+ */
+export function looksDurable(prompt) {
+  const p = (prompt || '').trim();
+  if (!p) return false;
+  if (STRONG.some((re) => re.test(p))) return true;
+  const isQuestion = QUESTION_START.test(p) && /\?\s*$/.test(p);
+  if (isQuestion) return false;
+  const withoutHedges = p.replace(/\b(?:i|we)\s+(?:don't|do not)\s+(?:know|understand|see|get|think|remember|care)\b/gi, '');
+  if (DIRECTIVE.test(withoutHedges)) return true;
+  // "use X because Y" style: a reason attached to an imperative.
+  return BECAUSE.test(p) && /^\s*(?:use|keep|put|run|call|write|name|store|send|deploy|leave|let)\b/im.test(p);
+}
+
+// ---- progress note detector ----------------------------------------------------
+
+const PROGRESS = [
+  /\b(?:not|isn't|is not|hasn't|has not|haven't|have not|aren't|are not)\s+(?:yet\s+|been\s+)*(?:merged|deployed|released|reviewed|done|finished|landed|shipped|fixed|approved)\b/i,
+  /\bwaiting (?:on|for)\b/i,
+  /\b(?:in progress|work in progress|wip)\b/i,
+  /\b(?:is|are) (?:still )?(?:blocked|pending|in review|under review)\b/i,
+  /\bpending (?:review|approval|merge|deploy)\b/i,
+  /\b(?:for now|right now|at the moment|this week|today|tonight|tomorrow|until further notice)\b/i,
+  /\bstill (?:failing|broken|open|running|red)\b/i,
+  /\b(?:i'm|i am|we're|we are|currently) (?:working on|fixing|debugging|migrating)\b/i,
+];
+
+/**
+ * A pure progress or status note ("PR 12 is not merged yet", "waiting on review").
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function looksLikeProgress(text) {
+  return PROGRESS.some((re) => re.test(text || ''));
+}
+
+// ---- similar commands ----------------------------------------------------------
+
+const WRAPPERS = new Set(['env', 'sudo', 'npx', 'time', 'nice', 'nohup', 'command', 'exec']);
+
+/**
+ * Split a shell command into parts on && || ; |, then normalise each part:
+ * drop leading VAR=value assignments and wrappers (timeout N, env, sudo, npx, time).
+ * @param {string} command
+ * @returns {string[][]} each part as words
+ */
+export function commandParts(command) {
+  return (command || '')
+    .split(/&&|\|\||;|\||\n/)
+    .map((part) => {
+      const words = part.trim().split(/\s+/).filter(Boolean);
+      let i = 0;
+      for (;;) {
+        if (i < words.length && /^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) { i++; continue; }
+        if (i < words.length && words[i] === 'timeout') {
+          i++;
+          while (i < words.length && words[i].startsWith('-')) i += /^-[sk]$/.test(words[i]) ? 2 : 1;
+          if (i < words.length && /^\d+(?:\.\d+)?[smhd]?$/.test(words[i])) i++;
+          continue;
+        }
+        if (i < words.length && WRAPPERS.has(words[i])) {
+          i++;
+          while (i < words.length && words[i].startsWith('-')) i++;
+          continue;
+        }
+        break;
+      }
+      return words.slice(i);
+    })
+    .filter((w) => w.length > 0);
+}
+
+/**
+ * Two commands are similar when some pair of normalised parts is equal, or has
+ * the same arguments with a different program (`npm install` vs `yarn install`).
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function similarCommands(a, b) {
+  const pa = commandParts(a);
+  const pb = commandParts(b);
+  for (const x of pa) {
+    for (const y of pb) {
+      if (x.join(' ') === y.join(' ')) return true;
+      if (x.length > 1 && y.length > 1 && x.slice(1).join(' ') === y.slice(1).join(' ')) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Collapse whitespace and cut to n characters.
+ * @param {string} text
+ * @param {number} n
+ * @returns {string}
+ */
+export function clip(text, n) {
+  const t = (text || '').replace(/\s+/g, ' ').trim();
+  return t.length > n ? t.slice(0, n - 1) + '…' : t;
+}

@@ -60,6 +60,7 @@
  * @property {number} strikes
  * @property {string} [supersedes]
  * @property {string} [retiredReason]
+ * @property {Record<string, string>} [extra] unknown frontmatter lines, kept verbatim on rewrite
  * @property {string} rule          body text without the Why: line
  * @property {MemoryTier} tier      derived from the folder, not stored
  * @property {string} file          absolute path, derived, not stored

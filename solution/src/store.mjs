@@ -1,14 +1,37 @@
 // @ts-check
 // Memory store: read, write and update `.claude/memory/*.md` and `.claude/memory.local/*.md`.
-// Skeleton: every function is a typed stub that touches nothing.
+// Writes are atomic (temp file + rename) because hooks run in parallel.
+
+import fs from 'node:fs';
+import path from 'node:path';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').MemoryTier} MemoryTier */
+/** @typedef {import('./types.mjs').MemoryKind} MemoryKind */
+/** @typedef {import('./types.mjs').MemoryStatus} MemoryStatus */
+/** @typedef {import('./types.mjs').Scope} Scope */
+/** @typedef {import('./types.mjs').Until} Until */
+/** @typedef {import('./types.mjs').Guard} Guard */
+/** @typedef {import('./types.mjs').JsonValue} JsonValue */
 
 /** Shared, committed store folder, relative to the project. */
 export const SHARED_DIR = '.claude/memory';
 /** Private, machine-only store folder, relative to the project. */
 export const LOCAL_DIR = '.claude/memory.local';
+
+export const KINDS = /** @type {MemoryKind[]} */ (['decision', 'rule', 'lesson', 'fact']);
+const STATUSES = /** @type {MemoryStatus[]} */ (['active', 'retired', 'stale']);
+
+/** Frontmatter keys in the order they are written. */
+const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'strikes', 'supersedes', 'retiredReason'];
+
+/**
+ * @param {MemoryTier} tier
+ * @returns {string}
+ */
+export function tierDir(tier) {
+  return tier === 'local' ? LOCAL_DIR : SHARED_DIR;
+}
 
 /**
  * Load every memory in both tiers.
@@ -16,8 +39,123 @@ export const LOCAL_DIR = '.claude/memory.local';
  * @returns {Memory[]}
  */
 export function loadMemories(projectDir) {
-  void projectDir;
+  /** @type {Memory[]} */
+  const out = [];
+  for (const tier of /** @type {MemoryTier[]} */ (['shared', 'local'])) {
+    const dir = path.join(projectDir, tierDir(tier));
+    /** @type {string[]} */
+    let names = [];
+    try {
+      names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort();
+    } catch {
+      continue;
+    }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      try {
+        const m = parseMemory(fs.readFileSync(file, 'utf8'), file, tier);
+        if (m) out.push(m);
+      } catch {
+        // unreadable file: skip it, never crash
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * Parse a frontmatter value: JSON when it parses as JSON, else the raw string.
+ * @param {string} raw
+ * @returns {JsonValue}
+ */
+function parseValue(raw) {
+  const v = raw.trim();
+  if (/^[[{"]/.test(v) || /^-?\d+(?:\.\d+)?$/.test(v) || v === 'true' || v === 'false' || v === 'null') {
+    try {
+      return /** @type {JsonValue} */ (JSON.parse(v));
+    } catch {
+      return v;
+    }
+  }
+  return v;
+}
+
+/**
+ * @param {JsonValue | undefined} v
+ * @returns {string}
+ */
+function asString(v) {
+  if (v === undefined || v === null) return '';
+  return typeof v === 'string' ? v : JSON.stringify(v);
+}
+
+/**
+ * @param {JsonValue | undefined} v
+ * @returns {v is { [key: string]: JsonValue }}
+ */
+function isObject(v) {
+  return typeof v === 'object' && v !== null && !Array.isArray(v);
+}
+
+/**
+ * @param {JsonValue | undefined} v
+ * @returns {string[]}
+ */
+function asStringArray(v) {
+  if (Array.isArray(v)) return v.filter((x) => typeof x === 'string').map(String);
+  if (typeof v === 'string' && v) return v.split(',').map((s) => s.trim()).filter(Boolean);
   return [];
+}
+
+/**
+ * @param {JsonValue | undefined} v
+ * @returns {Scope}
+ */
+function asScope(v) {
+  if (!isObject(v)) return { global: true };
+  /** @type {Scope} */
+  const scope = {};
+  if (v.global === true) scope.global = true;
+  for (const key of /** @type {const} */ (['paths', 'commands', 'prompts'])) {
+    const list = asStringArray(v[key]);
+    if (list.length) scope[key] = list;
+  }
+  if (!scope.paths && !scope.commands && !scope.prompts) scope.global = true;
+  return scope;
+}
+
+/**
+ * @param {JsonValue | undefined} v
+ * @returns {Until | undefined}
+ */
+function asUntil(v) {
+  if (!isObject(v)) return undefined;
+  /** @type {Until} */
+  const until = {};
+  for (const key of /** @type {const} */ (['date', 'fileAbsent', 'fileExists', 'gitTag', 'gitBranchMerged', 'note'])) {
+    if (typeof v[key] === 'string') {
+      until[key] = /** @type {string} */ (v[key]);
+      return until;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * @param {JsonValue | undefined} v
+ * @returns {Guard | undefined}
+ */
+export function asGuard(v) {
+  if (!isObject(v)) return undefined;
+  const tool = v.tool;
+  if (tool !== 'Bash' && tool !== 'Edit' && tool !== 'Write') return undefined;
+  if (typeof v.pattern !== 'string' || !v.pattern) return undefined;
+  return {
+    tool,
+    pattern: v.pattern,
+    mode: v.mode === 'block' ? 'block' : 'watch',
+    instead: typeof v.instead === 'string' ? v.instead : '',
+  };
 }
 
 /**
@@ -28,8 +166,78 @@ export function loadMemories(projectDir) {
  * @returns {Memory | null} null when the file is not a valid memory
  */
 export function parseMemory(text, file, tier) {
-  void text; void file; void tier;
-  return null;
+  const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
+  if (!m) return null;
+  /** @type {Record<string, JsonValue>} */
+  const fm = {};
+  /** @type {Record<string, string>} */
+  const extra = {};
+  for (const line of m[1].split(/\r?\n/)) {
+    const kv = /^([A-Za-z][A-Za-z0-9_-]*):\s?(.*)$/.exec(line);
+    if (!kv) continue;
+    fm[kv[1]] = parseValue(kv[2]);
+    if (!FIELD_ORDER.includes(kv[1])) extra[kv[1]] = kv[2];
+  }
+  const bodyLines = m[2].split(/\r?\n/);
+  const ruleLines = bodyLines.filter((l) => !/^\s*Why:/i.test(l));
+  const rule = ruleLines.join('\n').trim();
+  const id = asString(fm.id) || path.basename(file, '.md');
+  const kind = /** @type {MemoryKind} */ (KINDS.includes(/** @type {MemoryKind} */ (fm.kind)) ? fm.kind : 'rule');
+  const status = /** @type {MemoryStatus} */ (STATUSES.includes(/** @type {MemoryStatus} */ (fm.status)) ? fm.status : 'active');
+  let why = asString(fm.why);
+  if (!why) {
+    const w = bodyLines.find((l) => /^\s*Why:/i.test(l));
+    if (w) why = w.replace(/^\s*Why:\s*/i, '').trim();
+  }
+  /** @type {Memory} */
+  const memory = {
+    id,
+    kind,
+    status,
+    who: asString(fm.who),
+    when: asString(fm.when),
+    why,
+    scope: asScope(fm.scope),
+    strikes: typeof fm.strikes === 'number' ? fm.strikes : Number(fm.strikes) || 0,
+    rule,
+    tier,
+    file,
+  };
+  if (fm.source !== undefined) memory.source = asString(fm.source);
+  const until = asUntil(fm.until);
+  if (until) memory.until = until;
+  const anchors = asStringArray(fm.anchors);
+  if (anchors.length) memory.anchors = anchors;
+  const guard = asGuard(fm.guard);
+  if (guard) memory.guard = guard;
+  if (fm.supersedes !== undefined && fm.supersedes !== '') memory.supersedes = asString(fm.supersedes);
+  if (fm.retiredReason !== undefined && fm.retiredReason !== '') memory.retiredReason = asString(fm.retiredReason);
+  if (Object.keys(extra).length) memory.extra = extra;
+  return memory;
+}
+
+/**
+ * One frontmatter value: plain strings stay plain unless they would read back as
+ * something else; everything else is compact JSON. Newlines are flattened.
+ * @param {JsonValue} v
+ * @returns {string}
+ */
+function formatValue(v) {
+  if (typeof v === 'string') {
+    const s = v.replace(/\s*\r?\n\s*/g, ' ').trim();
+    const ambiguous = /^[[{"]/.test(s) || /^-?\d+(?:\.\d+)?$/.test(s) || ['true', 'false', 'null'].includes(s) || s === '';
+    return ambiguous ? JSON.stringify(s) : s;
+  }
+  return JSON.stringify(v);
+}
+
+/**
+ * @param {string} s
+ * @returns {string}
+ */
+function sentence(s) {
+  const t = s.replace(/\s+/g, ' ').trim();
+  return /[.!?]$/.test(t) ? t : t + '.';
 }
 
 /**
@@ -38,16 +246,138 @@ export function parseMemory(text, file, tier) {
  * @returns {string}
  */
 export function formatMemory(memory) {
-  void memory;
-  return '';
+  /** @type {Record<string, JsonValue | undefined>} */
+  const fields = {
+    id: memory.id,
+    kind: memory.kind,
+    status: memory.status,
+    who: memory.who,
+    when: memory.when,
+    why: memory.why,
+    source: memory.source,
+    scope: /** @type {JsonValue} */ (/** @type {unknown} */ (memory.scope)),
+    until: /** @type {JsonValue | undefined} */ (/** @type {unknown} */ (memory.until)),
+    anchors: memory.anchors && memory.anchors.length ? memory.anchors : undefined,
+    guard: /** @type {JsonValue | undefined} */ (/** @type {unknown} */ (memory.guard)),
+    strikes: memory.strikes,
+    supersedes: memory.supersedes,
+    retiredReason: memory.retiredReason,
+  };
+  const lines = ['---'];
+  for (const key of FIELD_ORDER) {
+    const v = fields[key];
+    if (v === undefined) continue;
+    lines.push(`${key}: ${formatValue(v)}`);
+  }
+  for (const [k, raw] of Object.entries(memory.extra ?? {})) lines.push(`${k}: ${raw}`);
+  lines.push('---');
+  lines.push(memory.rule.trim());
+  if (memory.why) lines.push(`Why: ${sentence(memory.why)}`);
+  return lines.join('\n') + '\n';
 }
 
 /**
- * Write (create or overwrite) a memory file.
+ * Atomic write: temp file in the same folder, then rename over the target.
+ * @param {string} file
+ * @param {string} text
+ * @returns {void}
+ */
+export function writeAtomic(file, text) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+  fs.writeFileSync(tmp, text);
+  try {
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    throw err;
+  }
+}
+
+/**
+ * Write (create or overwrite) a memory file. Sets memory.file.
  * @param {string} projectDir
  * @param {Memory} memory
  * @returns {void}
  */
 export function saveMemory(projectDir, memory) {
-  void projectDir; void memory;
+  const file = memory.file || path.join(projectDir, tierDir(memory.tier), `${memory.id}.md`);
+  memory.file = file;
+  writeAtomic(file, formatMemory(memory));
+}
+
+/**
+ * Re-read a memory from disk, apply a change, write it back. Re-reading keeps a
+ * parallel hook's update (a strike, a retirement) from being overwritten with stale data.
+ * @param {Memory} memory
+ * @param {(m: Memory) => void} change
+ * @returns {Memory}
+ */
+export function updateMemory(memory, change) {
+  let fresh = memory;
+  try {
+    fresh = parseMemory(fs.readFileSync(memory.file, 'utf8'), memory.file, memory.tier) ?? memory;
+  } catch {
+    fresh = memory;
+  }
+  change(fresh);
+  writeAtomic(fresh.file, formatMemory(fresh));
+  return fresh;
+}
+
+/** Filler words left out of ids. Negations stay: "do-not-edit-..." must not read as "edit-...". */
+const SLUG_SKIP = new Set(['a', 'an', 'the', 'to', 'of', 'in', 'on', 'at', 'by', 'for', 'with', 'from', 'and', 'or', 'is', 'are', 'be', 'it', 'its', 'this', 'that', 'we', 'our', 'you', 'your', 'as', 'so', 'than', 'then', 'also', 'just', 's', 't']);
+
+/**
+ * Slug for a new memory id, unique across both tiers (retired files included).
+ * @param {string} projectDir
+ * @param {string} rule
+ * @returns {string}
+ */
+export function newId(projectDir, rule) {
+  const words = rule.toLowerCase().replace(/n't\b/g, ' not').match(/[a-z0-9]+/g) ?? [];
+  const significant = words.filter((w) => !SLUG_SKIP.has(w)).slice(0, 6);
+  let base = significant.join('-').slice(0, 48).replace(/-+$/, '') || 'memory';
+  base = base.replace(/^-+/, '') || 'memory';
+  const taken = (/** @type {string} */ id) =>
+    fs.existsSync(path.join(projectDir, SHARED_DIR, `${id}.md`)) || fs.existsSync(path.join(projectDir, LOCAL_DIR, `${id}.md`));
+  if (!taken(base)) return base;
+  for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
+}
+
+/**
+ * Today's local date as YYYY-MM-DD.
+ * @returns {string}
+ */
+export function today() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/**
+ * Add `/.claude/memory.local/` to .git/info/exclude once, when the project is a git repo.
+ * @param {string} projectDir
+ * @returns {void}
+ */
+export function ensureLocalExcluded(projectDir) {
+  try {
+    const dotGit = path.join(projectDir, '.git');
+    let gitDir = '';
+    const st = fs.statSync(dotGit);
+    if (st.isDirectory()) gitDir = dotGit;
+    else {
+      const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+      if (m) gitDir = path.resolve(projectDir, m[1].trim());
+    }
+    if (!gitDir) return;
+    const file = path.join(gitDir, 'info', 'exclude');
+    const line = `/${LOCAL_DIR}/`;
+    let text = '';
+    try { text = fs.readFileSync(file, 'utf8'); } catch { text = ''; }
+    if (text.split(/\r?\n/).some((l) => l.trim() === line)) return;
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text + (text && !text.endsWith('\n') ? '\n' : '') + line + '\n');
+  } catch {
+    // not a git repo: nothing to exclude
+  }
 }
