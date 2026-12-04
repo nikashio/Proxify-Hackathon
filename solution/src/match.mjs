@@ -104,19 +104,6 @@ export function memoriesForCommand(memories, command) {
 }
 
 /**
- * Memories whose scope applies to a file path (absolute, inside projectDir).
- * @param {Memory[]} memories
- * @param {string} absPath
- * @param {string} projectDir
- * @returns {Memory[]}
- */
-export function memoriesForPath(memories, absPath, projectDir) {
-  const rel = relativeToProject(absPath, projectDir);
-  if (rel === null) return [];
-  return memories.filter((m) => (m.scope.paths ?? []).some((g) => globMatch(rel, g)));
-}
-
-/**
  * Memories whose scope.prompts keywords appear in a prompt (case-insensitive, whole words).
  * @param {Memory[]} memories
  * @param {string} prompt

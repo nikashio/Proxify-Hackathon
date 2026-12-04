@@ -106,8 +106,8 @@ function denyReason(m) {
 const SESSION_START_MAX_CHARS = 800 * 4; // the contract allows 1,500 tokens; stay well under
 /** Stale and needs-review lines shown at session start, most recent first. */
 const MAX_REVIEW_LINES = 10;
-/** Memories injected by one PreToolUse or UserPromptSubmit call: at most 1,500 tokens. */
-const INJECT_MAX_CHARS = 1500 * 4;
+/** Memories injected by one PreToolUse or UserPromptSubmit call (the contract allows 1,500 tokens; stay well under). */
+const INJECT_MAX_CHARS = 800 * 4;
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and review lines (bounded). */
 export async function onSessionStart(input, ctx) {

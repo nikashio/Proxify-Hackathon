@@ -206,15 +206,6 @@ export function durableSignal(prompt) {
   return null;
 }
 
-/**
- * Back-compat helper: any durable signal at all.
- * @param {string} prompt
- * @returns {boolean}
- */
-export function looksDurable(prompt) {
-  return durableSignal(prompt) !== null;
-}
-
 // ---- progress note detector ----------------------------------------------------
 
 const PROGRESS = [

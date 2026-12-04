@@ -306,15 +306,6 @@ function scan(text, projectDir) {
 }
 
 /**
- * @param {string} text
- * @param {string} projectDir
- * @returns {boolean}
- */
-export function hasSecret(text, projectDir) {
-  return findSecrets(text, projectDir).length > 0;
-}
-
-/**
  * Replace every secret in text with `[redacted]`.
  * @param {string} text
  * @param {string} projectDir
