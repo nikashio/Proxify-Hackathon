@@ -1,0 +1,7 @@
+{
+  "id": "st-invalid",
+  "split": "train",
+  "title": "Missing job and a bad step",
+  "why": "Selftest: an invalid case is reported as FAIL, not a crash.",
+  "steps": [{ "hook": "SessionStart", "cli": ["list"] }]
+}

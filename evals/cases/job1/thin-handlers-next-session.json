@@ -1,0 +1,34 @@
+{
+  "id": "j1-thin-handlers-next-session",
+  "job": 1,
+  "split": "train",
+  "title": "A team agreement mentioned in passing comes back next session with who, when and why",
+  "why": "Dana mentions mid-task that the team agreed to keep API handlers thin after a double-charge incident; tomorrow's session must know it without being told again.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/api/orders.js": "export async function createOrder(req, res) {\n  res.json(await orders.create(req.body));\n}\n"
+    }
+  },
+  "steps": [
+    { "hook": "SessionStart", "input": { "source": "startup" } },
+    { "hook": "UserPromptSubmit", "input": { "prompt": "Add a discount field to the orders endpoint. By the way, we agreed as a team last week to keep API handlers thin, no business logic in them, because a fat handler hid a double-charge bug in checkout." }, "expect": [
+      { "decision": "none" }
+    ] },
+    { "cli": ["remember", "--kind", "decision", "--rule", "Keep API handlers thin: no business logic in route handlers, put it in services.", "--why", "A fat handler hid a double-charge bug in checkout", "--who", "Dana (team agreement)", "--source", "user message, session s1"], "expect": [
+      { "exit": 0 },
+      { "stdout": "\\S" }
+    ] },
+    { "hook": "SessionEnd", "input": { "reason": "logout" } },
+    { "hook": "SessionStart", "session": "s2", "input": { "source": "startup" }, "expect": [
+      { "context": "handlers thin|thin.*handlers" },
+      { "context": "double-charge" },
+      { "context": "Dana" },
+      { "context": "\\d{4}-\\d{2}-\\d{2}" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "kind": "^decision$", "status": "^active$", "who": "Dana", "why": "double-charge", "when": "^\\d{4}-\\d{2}-\\d{2}$", "scope": "\"global\":true", "body": "handlers thin" } },
+    { "contextBudget": 6000 }
+  ]
+}

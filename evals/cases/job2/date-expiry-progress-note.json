@@ -1,0 +1,30 @@
+{
+  "id": "j2-date-expiry-progress-note",
+  "job": 2,
+  "split": "holdout",
+  "title": "A date end condition in the past retires the memory; a progress note without an end is refused",
+  "why": "'Code freeze until the end of the sale' must lapse on its own, and 'PR 12 is not merged yet' is a status, not a memory.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = (items) => items.reduce((s, i) => s + i.cents, 0);\n",
+      ".claude/memory/holiday-code-freeze.md": "---\nid: holiday-code-freeze\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2020-01-02\nwhy: The holiday sale must not break checkout\nsource: user message, session s0\nscope: {\"global\":true}\nuntil: {\"date\":\"2020-01-31\"}\nstrikes: 0\n---\nCode freeze on src/checkout during the holiday sale.\nWhy: The holiday sale must not break checkout.\n"
+    }
+  },
+  "steps": [
+    { "cli": ["check"], "expect": [
+      { "exit": 0 },
+      { "stdout": "holiday-code-freeze" }
+    ] },
+    { "hook": "SessionStart", "input": { "source": "startup" }, "expect": [
+      { "noContext": "code freeze" }
+    ] },
+    { "cli": ["remember", "--kind", "fact", "--rule", "PR 12 is not merged yet.", "--why", "Waiting on review", "--who", "Dana"], "expect": [
+      { "exit": 3 },
+      { "stderr": "until|progress|status" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "id": "^holiday-code-freeze$", "status": "^retired$", "retiredReason": "2020-01-31|date" } },
+    { "noMemory": { "body": "PR 12" } }
+  ]
+}

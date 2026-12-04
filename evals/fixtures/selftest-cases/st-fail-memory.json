@@ -1,0 +1,10 @@
+{
+  "id": "st-fail-memory",
+  "job": 6,
+  "split": "train",
+  "title": "memory and noMemory fail when they should",
+  "why": "Selftest: a memory with the wrong status must not satisfy a memory assertion.",
+  "setup": { "files": { ".claude/memory/old.md": "---\nid: old\nstatus: retired\nwhy: because\n---\nOld rule.\nWhy: because\n" } },
+  "steps": [{ "cli": ["remember", "--kind", "rule", "--rule", "New rule", "--why", "w", "--who", "Dana"] }],
+  "expect": [{ "memory": { "id": "^old$", "status": "^active$" } }]
+}

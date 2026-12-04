@@ -1,0 +1,15 @@
+#!/usr/bin/env node
+// @ts-check
+// nsit: never-say-it-twice memory CLI. Kept as a CommonJS launcher (no file
+// extension, no package.json "type") so it runs on every Node >= 18; the code
+// lives in ../src/cli.mjs.
+'use strict';
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+import(pathToFileURL(path.join(__dirname, '..', 'src', 'cli.mjs')).href)
+  .then((cli) => { process.exitCode = cli.main(process.argv.slice(2)); })
+  .catch((err) => {
+    process.stderr.write(`nsit: ${err instanceof Error ? err.message : String(err)}\n`);
+    process.exitCode = 70;
+  });

@@ -1,0 +1,26 @@
+{
+  "id": "j5-supersedes",
+  "job": 5,
+  "split": "holdout",
+  "title": "--supersedes retires the old memory so exactly one active memory covers the topic",
+  "why": "The team moved deploy day; the old 'deploy on Friday' memory must be replaced, not left next to the new one.",
+  "setup": {
+    "files": {
+      ".claude/memory/deploy-friday.md": "---\nid: deploy-friday\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-03-01\nwhy: Traffic is lowest on Friday afternoons\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nDeploys happen on Friday afternoons.\nWhy: Traffic is lowest on Friday afternoons.\n"
+    }
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "decision", "--rule", "Deploy on Tuesday mornings, never on Fridays.", "--why", "Friday deploys left nobody around to fix weekend incidents", "--who", "Dana", "--supersedes", "deploy-friday"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "hook": "SessionStart", "input": { "source": "startup" }, "expect": [
+      { "context": "Tuesday" },
+      { "noContext": "Friday afternoons" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "id": "^deploy-friday$", "status": "^retired$" } },
+    { "memory": { "supersedes": "^deploy-friday$", "status": "^active$", "body": "Tuesday" } },
+    { "noMemory": { "status": "^active$", "body": "Friday afternoons" } }
+  ]
+}

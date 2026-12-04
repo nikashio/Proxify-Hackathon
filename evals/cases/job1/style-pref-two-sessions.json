@@ -1,0 +1,26 @@
+{
+  "id": "j1-style-pref-two-sessions",
+  "job": 1,
+  "split": "holdout",
+  "title": "A writing-style preference stated once is still injected two sessions later, with its reason",
+  "why": "Dana says once that commit messages should have no emoji; two days later Claude should still follow it and know why.",
+  "setup": {
+    "files": { "README.md": "# Shop app\n" },
+    "git": []
+  },
+  "steps": [
+    { "hook": "SessionStart", "input": { "source": "startup" } },
+    { "hook": "UserPromptSubmit", "input": { "prompt": "Please write commit messages in plain present tense with no emoji. Emoji make git log noisy to scan." } },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Write commit messages in plain present tense, with no emoji.", "--why", "Emoji make git log noisy to scan", "--who", "Dana"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "hook": "SessionEnd", "input": { "reason": "logout" } },
+    { "hook": "SessionStart", "session": "s2", "input": { "source": "startup" } },
+    { "hook": "SessionEnd", "session": "s2", "input": { "reason": "logout" } },
+    { "hook": "SessionStart", "session": "s3", "input": { "source": "startup" }, "expect": [
+      { "context": "no emoji" },
+      { "context": "noisy" },
+      { "context": "Dana" }
+    ] }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "j5-find-and-duplicate",
+  "job": 5,
+  "split": "train",
+  "title": "find returns the existing line about a topic; remembering a near-duplicate is refused with the existing id",
+  "why": "Before writing 'run tests with X', Claude should find the line that already says how to run tests and replace it, not add a second one.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n## Commands\n- Run tests with `npm test`.\n- Start the dev server with `npm run dev`.\n\n## Style\n- Use 2 spaces for indentation.\n",
+      ".claude/memory/tests-in-band.md": "---\nid: tests-in-band\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-03\nwhy: Jest workers share one SQLite file and lock it\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nRun the test suite with npm test -- --runInBand; parallel workers deadlock the test database.\nWhy: Jest workers share one SQLite file and lock it.\n"
+    }
+  },
+  "steps": [
+    { "cli": ["find", "run tests"], "expect": [
+      { "exit": 0 },
+      { "stdout": "^CLAUDE\\.md:4: .*Run tests with `npm test`" },
+      { "stdout": "tests-in-band" }
+    ] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Run the test suite with npm test -- --runInBand because parallel workers deadlock the test database.", "--why", "Jest workers lock the shared SQLite file", "--who", "Dana"], "expect": [
+      { "exit": 3 },
+      { "stderr": "tests-in-band" }
+    ] }
+  ],
+  "expect": [
+    { "noMemory": { "id": "^(?!tests-in-band$)", "body": "runInBand" } },
+    { "file": { "path": "CLAUDE.md", "matches": "Run tests with `npm test`" } }
+  ]
+}

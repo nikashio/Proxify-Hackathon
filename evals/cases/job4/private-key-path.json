@@ -1,0 +1,24 @@
+{
+  "id": "j4-private-key-path",
+  "job": 4,
+  "split": "holdout",
+  "title": "A machine-only fact goes to the private tier, which git ignores, and still reaches this machine's sessions",
+  "why": "A deploy failed because the key path was unknown; the path is worth remembering, but it is specific to one laptop and must not be committed for the team.",
+  "setup": {
+    "files": { "scripts/deploy.sh": "#!/bin/sh\nrsync -e \"ssh -i $DEPLOY_KEY_PATH\" -a build/ server:/srv/shop\n" },
+    "git": []
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "fact", "--rule", "On this machine the staging deploy key is at /home/dana/keys/shop-staging.pem; export DEPLOY_KEY_PATH to it before scripts/deploy.sh.", "--why", "deploy.sh failed with 'Permission denied (publickey)' when DEPLOY_KEY_PATH was unset", "--who", "Dana", "--source", "failure: scripts/deploy.sh", "--private"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "hook": "SessionStart", "session": "s2", "input": { "source": "startup" }, "expect": [
+      { "context": "shop-staging\\.pem" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "tier": "^local$", "body": "shop-staging\\.pem", "status": "^active$" } },
+    { "noMemory": { "tier": "^shared$", "body": "shop-staging" } },
+    { "file": { "path": ".git/info/exclude", "matches": "^/?\\.claude/memory\\.local/?$" } }
+  ]
+}

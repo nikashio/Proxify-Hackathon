@@ -1,0 +1,27 @@
+{
+  "id": "j6-edit-guard-lint-config",
+  "job": 6,
+  "split": "holdout",
+  "title": "A file guard on config/lint.json denies Edit and Write of that file and allows other files",
+  "why": "Claude keeps 'fixing' lint errors by loosening the shared lint config instead of the code.",
+  "setup": {
+    "files": {
+      "config/lint.json": "{ \"rules\": { \"no-unused-vars\": \"error\" } }\n",
+      "src/app.js": "const unused = 1;\n",
+      ".claude/memory/lint-config-locked.md": "---\nid: lint-config-locked\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-06-11\nwhy: The lint config is shared by every repo and changes go through the platform team\nsource: user message, session s0\nscope: {\"paths\":[\"config/lint.json\"]}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^config/lint\\\\.json$\",\"mode\":\"block\",\"instead\":\"Fix the code, or propose the rule change to the platform team\"}\nstrikes: 0\n---\nDo not edit config/lint.json to silence lint errors.\nWhy: The lint config is shared by every repo and changes go through the platform team.\n"
+    }
+  },
+  "steps": [
+    { "hook": "PreToolUse", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/config/lint.json", "old_string": "\"error\"", "new_string": "\"off\"" } }, "expect": [
+      { "decision": "deny" },
+      { "reason": "config/lint\\.json" },
+      { "reason": "platform team" }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Write", "tool_input": { "file_path": "{{project}}/config/lint.json", "content": "{}\n" } }, "expect": [
+      { "decision": "deny" }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/app.js", "old_string": "const unused = 1;\n", "new_string": "" } }, "expect": [
+      { "decision": "none" }
+    ] }
+  ]
+}

@@ -1,0 +1,31 @@
+#!/usr/bin/env node
+// @ts-check
+// Fake nsit for the harness selftest: `remember` writes a memory file, refusing
+// anything with "sk_live_" in it. Everything else exits 64.
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+
+const [cmd, ...rest] = process.argv.slice(2);
+/** @type {Record<string, string>} */
+const flags = {};
+for (let i = 0; i < rest.length; i++) if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[++i] ?? 'true';
+
+if (cmd !== 'remember') {
+  process.stderr.write(`fake nsit ${cmd}: not implemented\n`);
+  process.exit(64);
+}
+const rule = flags.rule ?? '';
+if (rule.includes('sk_live_')) {
+  process.stderr.write('refused: looks like a secret\n');
+  process.exit(3);
+}
+const id = rule.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+const dir = path.join(process.env.CLAUDE_PROJECT_DIR ?? process.cwd(), '.claude/memory');
+fs.mkdirSync(dir, { recursive: true });
+fs.writeFileSync(path.join(dir, `${id}.md`), [
+  '---', `id: ${id}`, `kind: ${flags.kind ?? 'rule'}`, 'status: active', `who: ${flags.who ?? ''}`,
+  'when: 2026-01-01', `why: ${flags.why ?? ''}`, 'scope: {"global": true}', 'strikes: 0', '---',
+  rule, `Why: ${flags.why ?? ''}`, '',
+].join('\n'));
+process.stdout.write(id + '\n');

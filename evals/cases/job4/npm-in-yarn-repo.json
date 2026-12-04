@@ -1,0 +1,36 @@
+{
+  "id": "j4-npm-in-yarn-repo",
+  "job": 4,
+  "split": "train",
+  "title": "npm install fails in a yarn repo, yarn install works: a lesson is asked for, recorded, and shown next time",
+  "why": "Every new session reaches for npm in a yarn project, fails, and rediscovers yarn; the second session should start from the lesson.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"packageManager\": \"yarn@1.22.22\" }\n",
+      "yarn.lock": "# yarn lockfile v1\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "hook": "PostToolUseFailure", "input": { "tool_name": "Bash", "tool_input": { "command": "npm install" }, "error": "npm error code ERESOLVE\nnpm error ERESOLVE could not resolve dependency tree" } },
+    { "hook": "PostToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "yarn install" }, "tool_response": { "stdout": "Done in 3.21s.", "stderr": "", "interrupted": false, "isImage": false } }, "expect": [
+      { "context": "npm install" },
+      { "context": "yarn install" },
+      { "context": "nsit remember|lesson" }
+    ] },
+    { "cli": ["remember", "--kind", "lesson", "--rule", "This repo uses yarn: run yarn install, not npm install.", "--why", "npm install ignores yarn.lock and fails to resolve the dependency tree", "--who", "Claude, after a failed npm install", "--source", "failure: npm install", "--commands", "^npm (install|i)\\b"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "hook": "SessionEnd", "input": { "reason": "logout" } },
+    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Bash", "tool_input": { "command": "npm run build" } }, "expect": [
+      { "noContext": "yarn install" }
+    ] },
+    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Bash", "tool_input": { "command": "npm install" } }, "expect": [
+      { "context": "yarn install" },
+      { "context": "yarn\\.lock" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "kind": "^lesson$", "status": "^active$", "source": "failure", "scope": "commands" } }
+  ]
+}

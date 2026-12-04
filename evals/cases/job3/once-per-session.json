@@ -1,0 +1,32 @@
+{
+  "id": "j3-once-per-session",
+  "job": 3,
+  "split": "holdout",
+  "title": "A scoped memory is injected once per session, not on every matching tool call",
+  "why": "Ten edits in checkout should not paste the same rule ten times; a new session should get it again.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      "src/checkout/tax.js": "export const tax = () => 0;\n",
+      "src/checkout/cart.js": "export const cart = [];\n",
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch with the payment provider\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout keep money as integer cents; never use floats for prices.\nWhy: Float rounding caused a one-cent mismatch with the payment provider.\n"
+    }
+  },
+  "steps": [
+    { "hook": "PreToolUse", "input": { "tool_name": "Read", "tool_input": { "file_path": "{{project}}/src/checkout/total.js" } }, "expect": [
+      { "context": "integer cents" }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/checkout/tax.js", "old_string": "0", "new_string": "1" } }, "expect": [
+      { "noContext": "integer cents" }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Write", "tool_input": { "file_path": "{{project}}/src/checkout/cart.js", "content": "export const cart = [1];\n" } }, "expect": [
+      { "noContext": "integer cents" }
+    ] },
+    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/checkout/total.js", "old_string": "0", "new_string": "1" } }, "expect": [
+      { "context": "integer cents" }
+    ] }
+  ],
+  "expect": [
+    { "contextBudget": 1500 }
+  ]
+}

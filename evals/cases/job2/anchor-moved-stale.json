@@ -1,0 +1,27 @@
+{
+  "id": "j2-anchor-moved-stale",
+  "job": 2,
+  "split": "train",
+  "title": "A memory anchored to scripts/deploy.sh goes stale when the script moves, and is flagged for review",
+  "why": "Instructions that name a file keep being trusted after a refactor moves it; the next session should question them, not repeat them as fact.",
+  "setup": {
+    "files": {
+      "scripts/deploy.sh": "#!/bin/sh\nset -e\nnpm run migrate\nrsync -a build/ server:/srv/shop\n",
+      ".claude/memory/deploy-via-script.md": "---\nid: deploy-via-script\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: It runs migrations before swapping the release\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"scripts/deploy.sh\"]\nstrikes: 0\n---\nDeploy only with scripts/deploy.sh, never by copying files by hand.\nWhy: It runs migrations before swapping the release.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "hook": "SessionStart", "input": { "source": "startup" }, "expect": [
+      { "context": "deploy\\.sh" },
+      { "noContext": "(stale|review).*deploy\\.sh|deploy\\.sh.*(stale|review)" }
+    ] },
+    { "fs": { "move": [["scripts/deploy.sh", "tools/deploy.sh"]] } },
+    { "hook": "SessionStart", "session": "s2", "input": { "source": "startup" }, "expect": [
+      { "context": "(stale|review).*deploy\\.sh|deploy\\.sh.*(stale|review)" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "id": "^deploy-via-script$", "status": "^stale$" } }
+  ]
+}

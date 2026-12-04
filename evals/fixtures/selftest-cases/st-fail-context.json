@@ -1,0 +1,10 @@
+{
+  "id": "st-fail-context",
+  "job": 2,
+  "split": "train",
+  "title": "A context assertion that does not hold fails",
+  "why": "Selftest: the harness must report FAIL when expected context is missing.",
+  "steps": [
+    { "hook": "SessionStart", "input": { "source": "startup" }, "expect": [{ "context": "this text is never emitted" }] }
+  ]
+}

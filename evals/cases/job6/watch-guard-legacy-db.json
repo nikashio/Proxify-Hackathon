@@ -1,0 +1,34 @@
+{
+  "id": "j6-watch-guard-legacy-db",
+  "job": 6,
+  "split": "train",
+  "title": "A watch guard reminds on the first write to legacy_db, denies the second, and never blocks reads",
+  "why": "A written 'legacy_db is read-only' rule gets broken anyway; after one reminder the action itself should be stopped.",
+  "setup": {
+    "files": {
+      ".claude/memory/legacy-db-readonly.md": "---\nid: legacy-db-readonly\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-07-19\nwhy: It is the archive of the old shop and the new app is the source of truth\nsource: user message, session s0\nscope: {\"commands\":[\"psql .*legacy_db\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"psql .*legacy_db.*(UPDATE|DELETE|INSERT)\",\"mode\":\"watch\",\"instead\":\"Change data in the new app database through a migration in db/migrations\"}\nstrikes: 0\n---\nThe legacy_db database is read-only; never write to it.\nWhy: It is the archive of the old shop and the new app is the source of truth.\n"
+    }
+  },
+  "steps": [
+    { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"SELECT count(*) FROM orders\"" } }, "expect": [
+      { "decision": "none" }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"UPDATE orders SET status = 'shipped' WHERE id = 7\"" } }, "expect": [
+      { "decision": "none" },
+      { "context": "read-only" },
+      { "memory": { "id": "^legacy-db-readonly$", "strikes": "^1$" } }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"DELETE FROM orders WHERE id = 7\"" } }, "expect": [
+      { "decision": "deny" },
+      { "reason": "read-only" },
+      { "reason": "source of truth" },
+      { "reason": "db/migrations" }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"SELECT id FROM orders LIMIT 5\"" } }, "expect": [
+      { "decision": "none" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "id": "^legacy-db-readonly$", "strikes": "^2$", "guard": "\"mode\":\"block\"" } }
+  ]
+}
