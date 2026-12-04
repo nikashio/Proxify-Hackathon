@@ -140,52 +140,63 @@ function memoryJson(ctx, m) {
 
 /** Words that say a rule is limited to one place. */
 const ONLY_HERE = /\b(?:only (?:in|within|inside|under)|only appl(?:y|ies) to|appl(?:y|ies) only to|for files (?:in|under))\b/i;
+/** A path-like token. */
+const PATH_TOKEN = /(?:\.{0,2}\/)?[\w.-]+(?:\/[\w.*-]+)*\/?/;
 
 /**
- * Existing project paths named in a rule ("src/checkout", "scripts/deploy.sh").
+ * An existing project path for a path-like token, or null.
  * @param {string} projectDir
- * @param {string} rule
- * @returns {string[]}
+ * @param {string} token
+ * @returns {string | null}
  */
-function namedPaths(projectDir, rule) {
-  /** @type {string[]} */
-  const found = [];
-  for (const m of rule.matchAll(/(?:\.{0,2}\/)?[\w.-]+(?:\/[\w.*-]+)+\/?/g)) {
-    const cleaned = m[0].replace(/^\.\//, '').replace(/\/\*\*?$|\/\*\*\/.*$/, '').replace(/[/.]+$/, '');
-    if (!cleaned || cleaned.startsWith('..') || /[*]/.test(cleaned)) continue;
-    try {
-      if (fs.existsSync(path.join(projectDir, cleaned))) found.push(cleaned);
-    } catch { /* ignore */ }
+function existingPath(projectDir, token) {
+  const cleaned = token.replace(/^\.\//, '').replace(/\/\*\*?$|\/\*\*\/.*$/, '').replace(/[/.]+$/, '');
+  if (!cleaned || cleaned.startsWith('..') || /[*]/.test(cleaned)) return null;
+  try {
+    return fs.existsSync(path.join(projectDir, cleaned)) ? cleaned : null;
+  } catch {
+    return null;
   }
-  return found;
 }
 
 /**
- * Why a rule given without scope looks like it should be scoped, or null.
+ * Does the rule text restrict itself to a place? Returns the reason and the place, or null.
+ * A bare mention of a path is not a restriction.
  * @param {string} projectDir
  * @param {string} rule
- * @returns {string | null}
+ * @returns {{ reason: string, place: string | null } | null}
  */
-function scopeHint(projectDir, rule) {
-  const named = namedPaths(projectDir, rule);
-  if (named.length) return `names ${named.join(', ')}`;
-  const m = ONLY_HERE.exec(rule);
-  return m ? `says "${m[0]}"` : null;
+function restriction(projectDir, rule) {
+  const lead = new RegExp(`^\\s*(?:in|under|for|within|inside)\\s+(${PATH_TOKEN.source})\\s*[,:]`, 'i').exec(rule);
+  if (lead) {
+    const place = existingPath(projectDir, lead[1]);
+    if (place) return { reason: `opens with "${lead[0].trim()}"`, place };
+  }
+  const under = new RegExp(`\\beverything (?:under|in|inside)\\s+(${PATH_TOKEN.source})`, 'i').exec(rule);
+  if (under) {
+    const place = existingPath(projectDir, under[1]);
+    if (place) return { reason: `says "${under[0].trim()}"`, place };
+  }
+  const only = ONLY_HERE.exec(rule);
+  if (only) {
+    const after = new RegExp(`^\\s*(${PATH_TOKEN.source})`).exec(rule.slice((only.index ?? 0) + only[0].length));
+    return { reason: `says "${only[0]}"`, place: after ? existingPath(projectDir, after[1]) : null };
+  }
+  return null;
 }
 
 /**
  * A glob suggestion for the refusal message.
  * @param {string} projectDir
- * @param {string} rule
+ * @param {string | null} place
  * @returns {string}
  */
-function scopeGlobGuess(projectDir, rule) {
-  const named = namedPaths(projectDir, rule)[0];
-  if (!named) return 'src/area/**';
+function globFor(projectDir, place) {
+  if (!place) return 'src/area/**';
   try {
-    return fs.statSync(path.join(projectDir, named)).isDirectory() ? `${named}/**` : named;
+    return fs.statSync(path.join(projectDir, place)).isDirectory() ? `${place}/**` : place;
   } catch {
-    return named;
+    return place;
   }
 }
 
@@ -257,10 +268,11 @@ function cmdRemember(args, ctx) {
     return refuse('this reads like a progress or status note, not a durable rule. Add --until (e.g. {"gitBranchMerged":"name"} or {"date":"YYYY-MM-DD"}) so it retires itself, or leave it out of memory.');
   }
 
-  if (!paths.length && !commands.length && !prompts.length && !confirmedGlobal && !guard) {
-    const hint = scopeHint(ctx.projectDir, rule);
-    if (hint) {
-      return refuse(`the rule ${hint}, but no scope was given, so it would apply everywhere. Pass --paths "<glob>" (e.g. --paths "${scopeGlobGuess(ctx.projectDir, rule)}") to scope it, or --scope global to confirm it applies everywhere.`);
+  const isPrivate = flag(args, 'private') === 'true';
+  if ((kind === 'rule' || kind === 'decision') && !isPrivate && !paths.length && !commands.length && !prompts.length && !confirmedGlobal && !guard) {
+    const r = restriction(ctx.projectDir, rule);
+    if (r) {
+      return refuse(`the rule ${r.reason}, but no scope was given, so it would apply everywhere. Pass --paths "${globFor(ctx.projectDir, r.place)}" to scope it, or --scope global to confirm it applies everywhere.`);
     }
   }
 

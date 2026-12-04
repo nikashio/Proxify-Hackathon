@@ -24,7 +24,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
      [--source "user message" | --source "failure: <command>"]
    ```
 3. Fill the flags that apply:
-   - Scope, so it shows up only where it matters: `--paths "src/checkout/**"`, `--commands "^git commit"` (regex, repeat the flag instead of using commas inside a regex), `--prompts deploy,release`. No scope means global (shown at every session start); a rule that names a project path or says "only in ..." is refused without a scope, so pass `--paths`, or `--scope global` to confirm. Unknown flags are refused (exit 2).
+   - Scope, so it shows up only where it matters: `--paths "src/checkout/**"`, `--commands "^git commit"` (regex, repeat the flag instead of using commas inside a regex), `--prompts deploy,release`. No scope means global (shown at every session start); a rule or decision that opens with "In <path>," or says "only in ..." is refused without a scope, so pass `--paths`, or `--scope global` to confirm. Unknown flags are refused (exit 2).
    - `--until` for anything temporary: `{"date":"YYYY-MM-DD"}`, `{"gitTag":"v2.0"}`, `{"gitBranchMerged":"redesign"}`, `{"fileExists":"path"}`, `{"fileAbsent":"path"}`, `{"note":"when X ships"}`.
    - `--anchors scripts/deploy.sh,src/api.ts#createOrder` for files or symbols the rule depends on; it is flagged stale when they move.
    - `--guard` when a rule must not be broken: `{"tool":"Bash","pattern":"regex","mode":"watch","instead":"what to do instead"}`. `watch` warns once then blocks; use `block` for rules too costly to break even once. `Edit`/`Write` guards match the project-relative file path.

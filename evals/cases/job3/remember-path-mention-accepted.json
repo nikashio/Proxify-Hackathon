@@ -1,0 +1,35 @@
+{
+  "id": "j3-remember-path-mention-accepted",
+  "job": 3,
+  "split": "train",
+  "title": "A global fact or lesson that merely mentions an existing script is accepted; a rule restricted to a place is refused",
+  "why": "Mentioning a file is not restricting a rule to it; only location lead-ins and 'only applies to' should demand a scope.",
+  "setup": {
+    "files": {
+      "scripts/deploy.sh": "#!/bin/sh\nrsync -a build/ server:/srv/shop\n",
+      "src/checkout/total.js": "export const total = () => 0;\n"
+    }
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "fact", "--rule", "scripts/deploy.sh needs rsync 3 on this machine.", "--why", "The bundled rsync 2 lacks the flags it uses", "--who", "Dana"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "cli": ["remember", "--kind", "lesson", "--rule", "Run scripts/deploy.sh from the repo root, not from scripts/.", "--why", "It uses relative paths to build/", "--who", "Claude, after a failed deploy", "--source", "failure: cd scripts && ./deploy.sh"], "expect": [
+      { "exit": 0 }
+    ] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "In src/checkout, money amounts are integer cents, never floats.", "--why", "Float rounding caused a one-cent mismatch", "--who", "Dana"], "expect": [
+      { "exit": 3 },
+      { "stderr": "--paths" },
+      { "stderr": "src/checkout" }
+    ] },
+    { "cli": ["remember", "--kind", "decision", "--rule", "Prices are stored as integer cents; this only applies to src/checkout.", "--why", "Float rounding caused a one-cent mismatch", "--who", "Dana"], "expect": [
+      { "exit": 3 },
+      { "stderr": "--scope global" }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "kind": "^fact$", "scope": "\"global\":true", "body": "rsync 3" } },
+    { "memory": { "kind": "^lesson$", "body": "repo root" } },
+    { "noMemory": { "body": "integer cents" } }
+  ]
+}

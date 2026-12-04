@@ -101,7 +101,7 @@ nsit remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT]
   - rule, why, who or source holds a secret (section 5); stderr contains the word `secret` and never the value;
   - an active memory says nearly the same thing; stderr names the existing id so the caller can update or supersede it;
   - it is a pure progress or status note ("PR 12 is not merged yet", "waiting on review") and has no `--until`; stderr suggests adding `--until`;
-  - **(fixed here)** the scope would be global, no `--guard` and no `--scope global` was given, and the rule names an existing project path containing `/` (`src/checkout`, `scripts/deploy.sh`) or says it applies only somewhere ("only in", "only applies to", "for files in"); stderr suggests `--paths` or `--scope global`.
+  - **(fixed here)** the kind is `rule` or `decision`, the scope would be global, and none of `--guard`, `--private` or `--scope global` was given, and the rule text restricts itself to a place: it opens with a location lead-in naming an existing project path ("In src/checkout, ...", "Under src/api, ...", "For scripts/deploy.sh: ..."), says "everything under <existing path>", or says "only in", "only applies to", "applies only to", "for files in". A bare mention of a path elsewhere in the sentence is not a restriction; `lesson` and `fact` are never refused for this. stderr suggests `--paths` or `--scope global`.
 - `--private` writes to the local tier (section 1).
 - `--supersedes ID` skips the near-duplicate check against `ID`, sets `supersedes: ID` on the new memory, and retires `ID` with `retiredReason: superseded by <new id>`.
 
