@@ -193,11 +193,9 @@ export function bashGuardMatches(pattern, command, depth = 0) {
 export function bashWrites(command, projectDir, cwd) {
   /** @type {string[]} */
   const out = [];
-  for (const p of parseCommand(command).parts) {
-    for (const t of writeTargets(p)) {
-      const rel = relativeToProject(path.resolve(cwd || projectDir, t), projectDir);
-      if (rel !== null && rel !== '') out.push(rel);
-    }
+  for (const abs of bashWritesAnywhere(command, projectDir, cwd)) {
+    const rel = relativeToProject(abs, projectDir);
+    if (rel !== null && rel !== '') out.push(rel);
   }
   return out;
 }
