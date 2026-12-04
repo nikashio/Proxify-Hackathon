@@ -2,12 +2,13 @@
 // One handler per hook event. Each returns the JSON to print, or undefined for
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
-import { runCheck, brokenAnchor } from './check.mjs';
+import path from 'node:path';
+import { runCheck, brokenAnchor, stillActive } from './check.mjs';
 import { conflictsFor } from './lint.mjs';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForPath, memoriesForPrompt, firingGuard, relativeToProject } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashPaths } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
-import { redact } from './secrets.mjs';
+import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, clip } from './text.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
@@ -113,53 +114,109 @@ export function onUserPromptSubmit(input, ctx) {
   return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
 }
 
-/** @type {Handler} Inject command/path-scoped memories once per session; enforce guards. */
+const FILE_TOOLS = ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
+/** Files kept between sessions: the store, CLAUDE.md / CLAUDE.local.md / AGENTS.md at any depth, .claude/rules. */
+const KEPT_FILE = /(?:^|\/)(?:CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md)$|(?:^|\/)\.claude\/(?:memory|memory\.local|rules)\//;
+const RUNS_NSIT = /(?:^|[^\w.-])nsit(?:\s|$)/;
+
+/**
+ * @param {string} p a path, absolute or relative
+ * @returns {boolean}
+ */
+function isKeptFile(p) {
+  return KEPT_FILE.test(p.split(path.sep).join('/'));
+}
+
+/**
+ * Deny output for the secret write guard, or undefined (docs/CONTRACT.md section 3).
+ * @param {string} tool
+ * @param {import('./types.mjs').ToolInput} ti
+ * @param {RunContext} ctx
+ * @returns {HookOutput | undefined}
+ */
+function secretWriteDenial(tool, ti, ctx) {
+  /** @type {string} */
+  let text = '';
+  let where = '';
+  if (tool === 'Bash' && typeof ti.command === 'string') {
+    const kept = bashWrites(ti.command, ctx.projectDir).filter(isKeptFile);
+    if (RUNS_NSIT.test(ti.command)) { text = ti.command; where = 'an nsit command'; }
+    else if (kept.length) { text = ti.command; where = kept[0]; }
+  } else if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
+    const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
+    const rel = file ? relativeToProject(file, ctx.projectDir) ?? file : '';
+    if (rel && isKeptFile(rel)) {
+      const edits = Array.isArray(ti.edits) ? ti.edits.map((e) => (e && typeof e.new_string === 'string' ? e.new_string : '')) : [];
+      text = [ti.content, ti.new_string, ti.new_source, ...edits].filter((x) => typeof x === 'string').join('\n');
+      where = rel;
+    }
+  }
+  if (!text) return undefined;
+  const hits = findSecrets(text, ctx.projectDir);
+  if (!hits.length) return undefined;
+  const reason = `Denied: a secret (${hits[0].kind}) would be kept in ${where}. Instead: name the variable or the file where the value lives (for example STRIPE_KEY in .env), never the value.`;
+  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
+}
+
+/** @type {Handler} Secret write guard; inject command/path-scoped memories once per session; enforce guards. */
 export function onPreToolUse(input, ctx) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
+  const denied = secretWriteDenial(tool, ti, ctx);
+  if (denied) return denied;
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   if (!active.length) return undefined;
   /** @type {Memory[]} */
   let scoped = [];
-  /** @type {Memory | null} */
-  let guarded = null;
+  /** @type {Memory[]} */
+  let guarded = [];
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    scoped = memoriesForCommand(active, ti.command);
-    guarded = firingGuard(active, tool, ti.command);
-  } else if (typeof ti.file_path === 'string' && ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(tool)) {
-    scoped = memoriesForPath(active, ti.file_path, ctx.projectDir);
-    if (tool !== 'Read') {
-      const rel = relativeToProject(ti.file_path, ctx.projectDir);
-      if (rel !== null) guarded = firingGuard(active, tool, rel);
+    const writes = bashWrites(ti.command, ctx.projectDir);
+    scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir))])];
+    guarded = firingGuards(active, tool, { command: ti.command, writes });
+  } else if (FILE_TOOLS.includes(tool)) {
+    const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
+    const rel = file ? relativeToProject(file, ctx.projectDir) : null;
+    if (rel !== null) {
+      scoped = memoriesForRelPaths(active, [rel]);
+      if (tool !== 'Read') guarded = firingGuards(active, tool, { rel });
     }
   }
-  if (guarded) {
-    guarded = updateMemory(guarded, (m) => {
-      m.strikes = (m.strikes || 0) + 1;
-      if (m.guard && m.guard.mode === 'watch' && m.strikes >= 2) m.guard.mode = 'block';
-    });
-    if (guarded.guard?.mode === 'block') {
-      return {
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'deny',
-          permissionDecisionReason: redact(denyReason(guarded), ctx.projectDir),
-        },
-      };
-    }
+  // point of use: a met until or a broken anchor takes the memory out right now
+  const checked = new Map();
+  /** @param {Memory} m */
+  const live = (m) => {
+    if (!checked.has(m.id)) checked.set(m.id, stillActive(m, ctx.projectDir));
+    return checked.get(m.id);
+  };
+  guarded = guarded.filter(live);
+  guarded = guarded.map((g) => updateMemory(g, (m) => {
+    m.strikes = (m.strikes || 0) + 1;
+    if (m.guard && m.guard.mode === 'watch' && m.strikes >= 2) m.guard.mode = 'block';
+  }));
+  const blocking = guarded.filter((g) => g.guard?.mode === 'block');
+  if (blocking.length) {
+    return {
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: redact(blocking.map(denyReason).join('\n'), ctx.projectDir),
+      },
+    };
   }
   const state = loadState(ctx.dataDir, input.session_id);
+  const guardIds = guarded.map((g) => g.id);
   const lines = [];
   for (const m of scoped) {
-    if (guarded && m.id === guarded.id) continue; // the guard reminder below covers it
-    if (state.injected.includes(m.id) || m.scope.global) continue;
+    if (guardIds.includes(m.id) || state.injected.includes(m.id) || m.scope.global) continue;
+    if (!live(m)) continue;
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }
   if (lines.length) lines.unshift('Project memories for this step:');
-  if (guarded) {
-    lines.push(`Guard warning (strike ${guarded.strikes} of 2, the next attempt is blocked): ${denyReason(guarded)}`);
-    if (!state.injected.includes(guarded.id)) state.injected.push(guarded.id);
+  for (const g of guarded) {
+    lines.push(`Guard warning (strike ${g.strikes} of 2, the next attempt is blocked): ${denyReason(g)}`);
+    if (!state.injected.includes(g.id)) state.injected.push(g.id);
   }
   if (!lines.length) return undefined;
   saveState(ctx.dataDir, input.session_id, state);

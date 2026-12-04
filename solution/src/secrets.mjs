@@ -36,16 +36,16 @@ const TOKEN_PATTERNS = [
 /** URL userinfo password (the part between the colon and the at sign). Group 1 is the password. */
 const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:([^\s/@'"]+)@/gi;
 /** Authorization headers: group 1 is the credential. */
-const BEARER = /\b(?:Bearer|Basic)\s+([A-Za-z0-9._~+/=-]{12,})/g;
+const BEARER = /\b(?:Bearer|Basic)(?:\s|\\\r?\n)+([A-Za-z0-9._~+/=-]{12,})/g;
 
 /** Key names that make the assigned value a secret. */
 const SECRET_KEY = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL)/i;
 /** KEY=value (also `export KEY=value`, `KEY="value"`). Groups: 1 key, 2 quoted value, 3 bare value. */
-const ASSIGNMENT = /\b([A-Za-z_][A-Za-z0-9_.-]*)\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s'"`;,)]+))/g;
+const ASSIGNMENT = /\b([A-Za-z_][A-Za-z0-9_.-]*)\s*=(?:[ \t]|\\\r?\n)*(?:"([^"\n]*)"|'([^'\n]*)'|([^\s'"`;,)]+))/g;
 /** "key": "value" in JSON/YAML. Groups: 1 key, 2 value. */
-const JSON_PAIR = /["']([A-Za-z_][A-Za-z0-9_.-]*)["']\s*:\s*["']([^"'\n]+)["']/g;
+const JSON_PAIR = /\\?["']([A-Za-z_][A-Za-z0-9_.-]*)\\?["']\s*:\s*\\?["']([^"'\\\n]+)\\?["']/g;
 /** --password value / --token=value style flags. Groups: 1 flag name, 2 value. */
-const FLAG_PAIR = /(?:^|\s)--?([A-Za-z0-9-]*(?:password|passwd|token|secret|api-key|apikey)[A-Za-z0-9-]*)(?:=|\s+)([^\s'"-][^\s'"]*)/gi;
+const FLAG_PAIR = /(?:^|\s)--?([A-Za-z0-9-]*(?:password|passwd|token|secret|api-key|apikey)[A-Za-z0-9-]*)(?:=|(?:\s|\\\r?\n)+)['"]?([^\s'"\\-][^\s'"]*)/gi;
 
 /** Values too common to be a secret even when they sit in .env. */
 const COMMON_VALUES = new Set([
@@ -61,7 +61,9 @@ const COMMON_VALUES = new Set([
  * @returns {boolean}
  */
 function isPlaceholder(value) {
-  return /^(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|\[[^\]]*\]|\*+|\.\.\.|…)$/i.test(value) || value === '';
+  return /^(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|\[[^\]]*\]|\*+|\.\.\.|…)$/i.test(value) || value === ''
+    || /^(?:x{3,}|changeme|change[-_]me|replace[-_]?me|placeholder|dummy|example|todo|tbd|none|null|secret|password|redacted)$/i.test(value)
+    || /^(?:your|my|insert|enter|put)[-_].*|.*[-_](?:here|goes[-_]here)$/i.test(value);
 }
 
 /**

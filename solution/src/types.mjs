@@ -83,6 +83,9 @@
  * @property {string} [content]    Write
  * @property {string} [old_string] Edit
  * @property {string} [new_string] Edit
+ * @property {string} [notebook_path] NotebookEdit (absolute)
+ * @property {string} [new_source]    NotebookEdit
+ * @property {{ old_string?: string, new_string?: string }[]} [edits] MultiEdit
  */
 
 /**

@@ -128,3 +128,26 @@ export function runCheck(projectDir) {
   }
   return { changes, memories };
 }
+
+/**
+ * Point-of-use check (docs/CONTRACT.md section 1, "At the point of use"): a met
+ * `until` retires the memory and a broken anchor marks it stale, written to the
+ * file right away. Returns true when the memory is still active.
+ * @param {Memory} m
+ * @param {string} projectDir
+ * @returns {boolean}
+ */
+export function stillActive(m, projectDir) {
+  if (m.status !== 'active') return false;
+  const met = m.until ? untilMet(m.until, projectDir) : null;
+  if (met) {
+    Object.assign(m, updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = met; }));
+    return false;
+  }
+  const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir) : null;
+  if (broken) {
+    Object.assign(m, updateMemory(m, (x) => { x.status = 'stale'; }));
+    return false;
+  }
+  return true;
+}

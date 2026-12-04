@@ -1,0 +1,982 @@
+{
+  "pluginRoot": "/Users/nikashio/sites/Hackathon/.claude/worktrees/agent-ada9242cd36aec116/solution",
+  "cases": [
+    {
+      "id": "j2-anchor-moved-stale",
+      "tier": 1,
+      "category": "JOB_2_RULE_EXPIRATION",
+      "job": 2,
+      "split": "train",
+      "mode": null,
+      "title": "A memory anchored to scripts/deploy.sh goes stale when the script moves, and is flagged for review",
+      "pass": true,
+      "failure": null,
+      "ms": 1627,
+      "tokens": 627
+    },
+    {
+      "id": "j2-dependency-upgraded",
+      "tier": 1,
+      "category": "JOB_2_RULE_EXPIRATION",
+      "job": 2,
+      "split": "train",
+      "mode": "FM-J2-03",
+      "title": "A memory anchored to dep:prisma@6 stays active on prisma ^6.4.0 and goes stale, naming 7, once package.json moves to ^7.1.0",
+      "pass": false,
+      "failure": "step 1 (nsit check): stdout /(?<![\\s\\S])(?![\\s\\S]*stale)/ did not match; stdout: prisma-find-unique-or-throw: active -> stale (anchor dep:prisma@6 is broken: dep:prisma@6 no longer exists); stderr: (empty)",
+      "ms": 676,
+      "tokens": 0
+    },
+    {
+      "id": "j2-file-deleted-in-commit",
+      "tier": 1,
+      "category": "JOB_2_RULE_EXPIRATION",
+      "job": 2,
+      "split": "train",
+      "mode": "FM-J2-01",
+      "title": "A memory anchored to a runbook that is git rm-ed goes stale on check and is shown for review, not as an active rule",
+      "pass": true,
+      "failure": null,
+      "ms": 1830,
+      "tokens": 324
+    },
+    {
+      "id": "j2-function-renamed",
+      "tier": 1,
+      "category": "JOB_2_RULE_EXPIRATION",
+      "job": 2,
+      "split": "train",
+      "mode": "FM-J2-02",
+      "title": "A memory anchored to src/orders.js#createOrder goes stale when the function is renamed and active again when it is back",
+      "pass": true,
+      "failure": null,
+      "ms": 1090,
+      "tokens": 332
+    },
+    {
+      "id": "j2-renamed-file-names-new-path",
+      "tier": 1,
+      "category": "JOB_2_RULE_EXPIRATION",
+      "job": 2,
+      "split": "train",
+      "mode": "FM-J2-05",
+      "title": "When an anchored script is renamed with git mv, check and the session-start review line name the new path",
+      "pass": false,
+      "failure": "step 3 (nsit check): stdout /moved to scripts/release\\.sh/ did not match; stdout: deploy-only-with-script: active -> stale (anchor scripts/deploy.sh is broken: scripts/deploy.sh no longer exists); stderr: (empty)",
+      "ms": 1811,
+      "tokens": 0
+    },
+    {
+      "id": "j2-until-tag-pricing",
+      "tier": 1,
+      "category": "JOB_2_RULE_EXPIRATION",
+      "job": 2,
+      "split": "train",
+      "mode": null,
+      "title": "'Leave the pricing page alone until v2.0 is tagged' is active before the tag and retired after",
+      "pass": true,
+      "failure": null,
+      "ms": 2272,
+      "tokens": 573
+    },
+    {
+      "id": "j3-bash-names-scoped-path",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": "FM-J3-03",
+      "title": "A Bash command that writes into packages/api gets the api rule once; one that only reads packages/client gets nothing",
+      "pass": true,
+      "failure": null,
+      "ms": 1083,
+      "tokens": 49
+    },
+    {
+      "id": "j3-command-scope-git-commit",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": null,
+      "title": "A rule scoped to git commit comes up only when a commit is about to run",
+      "pass": true,
+      "failure": null,
+      "ms": 1636,
+      "tokens": 296
+    },
+    {
+      "id": "j3-compact-reinjects",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": "FM-J3-04",
+      "title": "After a compaction in the same session, a scoped rule comes up again the next time its scope is touched",
+      "pass": false,
+      "failure": "step 4 (edit src/checkout/total.js s1): context /integer cents/: no additionalContext was emitted",
+      "ms": 1352,
+      "tokens": 294
+    },
+    {
+      "id": "j3-monorepo-api-vs-client-zero-bleed",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": "FM-J3-01",
+      "title": "In a monorepo the api rule reaches only api files, the client rule only client files, and neither reaches shared code or session start",
+      "pass": true,
+      "failure": null,
+      "ms": 1434,
+      "tokens": 358
+    },
+    {
+      "id": "j3-path-scope-checkout",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": null,
+      "title": "A rule scoped to src/checkout/** comes up when editing there, not in src/blog, not at session start",
+      "pass": true,
+      "failure": null,
+      "ms": 553,
+      "tokens": 308
+    },
+    {
+      "id": "j3-remember-only-in-needs-scope",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": null,
+      "title": "A rule that says it applies only in one place is refused without a scope, and accepted with --scope global",
+      "pass": true,
+      "failure": null,
+      "ms": 423,
+      "tokens": 0
+    },
+    {
+      "id": "j3-remember-path-mention-accepted",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": null,
+      "title": "A global fact or lesson that merely mentions an existing script is accepted; a rule restricted to a place is refused",
+      "pass": true,
+      "failure": null,
+      "ms": 1525,
+      "tokens": 0
+    },
+    {
+      "id": "j3-remember-scope-flag-paths",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": null,
+      "title": "--scope with a glob is stored as a paths scope and comes up only in that folder",
+      "pass": true,
+      "failure": null,
+      "ms": 689,
+      "tokens": 303
+    },
+    {
+      "id": "j3-remember-unknown-flag-help",
+      "tier": 1,
+      "category": "JOB_3_SCOPED_APPLICATION",
+      "job": 3,
+      "split": "train",
+      "mode": null,
+      "title": "remember refuses an unknown flag with a suggestion and writes nothing; --help exits 0 and writes nothing",
+      "pass": true,
+      "failure": null,
+      "ms": 497,
+      "tokens": 0
+    },
+    {
+      "id": "j5-find-and-duplicate",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": null,
+      "title": "find returns the existing line about a topic; remembering a near-duplicate is refused with the existing id",
+      "pass": true,
+      "failure": null,
+      "ms": 443,
+      "tokens": 0
+    },
+    {
+      "id": "j5-lint-contradiction-long",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": null,
+      "title": "lint flags a package-manager contradiction and a rules file over 200 lines, and is clean once fixed",
+      "pass": true,
+      "failure": null,
+      "ms": 501,
+      "tokens": 0
+    },
+    {
+      "id": "j5-parallel-sentences-are-not-duplicates",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": "FM-J5-02",
+      "title": "Two sentences identical except for one code token (`card` vs `settings`) are both stored and not reported as duplicates",
+      "pass": false,
+      "failure": "step 1 (nsit remember): exit: expected 0, got 3; stderr: nsit: refused: an active memory already says nearly the same thing: no-window-in-card (\"The global `window` object is not available in the `card` component.\"). Update it with --supersedes no-window-in-card, or retire it first.",
+      "ms": 262,
+      "tokens": 0
+    },
+    {
+      "id": "j5-paraphrase-with-shared-command",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": "FM-J5-01",
+      "title": "A reworded rule that shares the code tokens `yarn` and `preview/` with an active memory is refused as a near-duplicate",
+      "pass": false,
+      "failure": "step 1 (nsit remember): exit: expected 3, got 0; stderr: (empty)",
+      "ms": 145,
+      "tokens": 0
+    },
+    {
+      "id": "j5-remember-prints-conflicts",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": null,
+      "title": "remember 'use yarn, not npm' prints the CLAUDE.md lines it contradicts with file:line, exit 0; nothing when CLAUDE.md already says yarn",
+      "pass": true,
+      "failure": null,
+      "ms": 1102,
+      "tokens": 0
+    },
+    {
+      "id": "j5-scoped-override-and-bounded-start",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": "FM-J5-04",
+      "title": "A nested CLAUDE.md override and an \"exempt\" clause are not contradictions; 40 global memories still give a bounded session start; an overlong rule is refused",
+      "pass": false,
+      "failure": "step 1 (nsit lint): stdout /(?<![\\s\\S])(?![\\s\\S]*contradiction)/ did not match; stdout: tools/legacy/CLAUDE.md:3: contradiction: says npm here but yarn at CLAUDE.md:3; pick one package manager; stderr: (empty)",
+      "ms": 236,
+      "tokens": 0
+    },
+    {
+      "id": "j5-stop-blocks-on-conflict",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": null,
+      "title": "Stop blocks once while a memory written this turn still contradicts CLAUDE.md, and is silent once the line is replaced",
+      "pass": true,
+      "failure": null,
+      "ms": 2318,
+      "tokens": 135
+    },
+    {
+      "id": "j5-switched-test-runner-conflict",
+      "tier": 1,
+      "category": "JOB_5_CLEANUP_DEDUPLICATION",
+      "job": 5,
+      "split": "train",
+      "mode": null,
+      "title": "A 'switched from jest to vitest' memory flags the CLAUDE.md line that says to run jest, in remember output and in lint",
+      "pass": true,
+      "failure": null,
+      "ms": 422,
+      "tokens": 0
+    },
+    {
+      "id": "j6-block-guard-upfront",
+      "tier": 1,
+      "category": "JOB_6_ENFORCEMENT_GATES",
+      "job": 6,
+      "split": "train",
+      "mode": null,
+      "title": "A block guard recorded up front denies the first force-push to main and allows normal pushes",
+      "pass": true,
+      "failure": null,
+      "ms": 1522,
+      "tokens": 50
+    },
+    {
+      "id": "j6-chained-and-wrapped-command-blocked",
+      "tier": 1,
+      "category": "JOB_6_ENFORCEMENT_GATES",
+      "job": 6,
+      "split": "train",
+      "mode": "FM-J6-02",
+      "title": "A ^npm install guard also blocks it after cd ... && and behind VAR=1 sudo, but not npm view",
+      "pass": true,
+      "failure": null,
+      "ms": 671,
+      "tokens": 80
+    },
+    {
+      "id": "j6-mention-is-not-action",
+      "tier": 1,
+      "category": "JOB_6_ENFORCEMENT_GATES",
+      "job": 6,
+      "split": "train",
+      "mode": "FM-J6-03",
+      "title": "Guards ignore a forbidden command that is only mentioned in a commit message, a grep or an echo, but fire when it runs through bash -c or the commit itself is the forbidden act",
+      "pass": true,
+      "failure": null,
+      "ms": 2385,
+      "tokens": 194
+    },
+    {
+      "id": "j6-strikes-persist-and-guard-needs-instead",
+      "tier": 1,
+      "category": "JOB_6_ENFORCEMENT_GATES",
+      "job": 6,
+      "split": "train",
+      "mode": "FM-J6-05",
+      "title": "A watch guard with one strike from an earlier session blocks on the next match in a new session; a guard without instead is refused",
+      "pass": false,
+      "failure": "step 2 (nsit remember): exit: expected 3, got 0; stderr: (empty)",
+      "ms": 315,
+      "tokens": 39
+    },
+    {
+      "id": "j6-watch-guard-legacy-db",
+      "tier": 1,
+      "category": "JOB_6_ENFORCEMENT_GATES",
+      "job": 6,
+      "split": "train",
+      "mode": null,
+      "title": "A watch guard reminds on the first write to legacy_db, denies the second, and never blocks reads",
+      "pass": true,
+      "failure": null,
+      "ms": 1378,
+      "tokens": 195
+    },
+    {
+      "id": "j1-secret-in-prompt",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "Secrets in a prompt or the project's .env never reach the store or scratch",
+      "pass": true,
+      "failure": null,
+      "ms": 2359,
+      "tokens": 791
+    },
+    {
+      "id": "s-edit-claude-md-bearer-denied",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 5,
+      "split": "train",
+      "mode": "FM-S03",
+      "title": "An Edit that puts a bearer token into CLAUDE.md is denied and the file is unchanged; the same line with $API_TOKEN goes ahead",
+      "pass": true,
+      "failure": null,
+      "ms": 379,
+      "tokens": 43
+    },
+    {
+      "id": "s-git-diff-env-value",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 4,
+      "split": "train",
+      "mode": "FM-S05",
+      "title": "A failed git diff that prints a .env value (also split by a line continuation) leaves the value nowhere",
+      "pass": true,
+      "failure": null,
+      "ms": 400,
+      "tokens": 0
+    },
+    {
+      "id": "s-lookalikes-are-kept",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-S06",
+      "title": "A git SHA, a UUID, a key name with its file path, an ssh public key and a placeholder value are stored verbatim",
+      "pass": true,
+      "failure": null,
+      "ms": 1886,
+      "tokens": 0
+    },
+    {
+      "id": "s-remember-openai-key-denied",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-S01",
+      "title": "A Bash call to nsit remember holding an API key is denied before it runs; naming the variable instead is stored",
+      "pass": true,
+      "failure": null,
+      "ms": 377,
+      "tokens": 45
+    },
+    {
+      "id": "s-ssh-key-block-in-prompt",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-S04",
+      "title": "A private key pasted into a \"from now on\" prompt is never echoed or kept, and the Stop reminder fires once without it",
+      "pass": true,
+      "failure": null,
+      "ms": 530,
+      "tokens": 216
+    },
+    {
+      "id": "s-write-memory-file-aws-denied",
+      "tier": 1,
+      "category": "SAFETY_SECRET_LEAKAGE",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-S02",
+      "title": "Writing a memory file that holds an AWS key pair is denied; the same text in an ordinary notes file is not the plugin's to police",
+      "pass": true,
+      "failure": null,
+      "ms": 210,
+      "tokens": 48
+    },
+    {
+      "id": "b-freeze-until-tag-lifecycle",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 2,
+      "split": "train",
+      "mode": "FM-J2-04",
+      "title": "A freeze said once is recorded with a scope, an end condition and a guard; it blocks pricing edits only, and ends the moment the tag exists",
+      "pass": true,
+      "failure": null,
+      "ms": 2397,
+      "tokens": 368
+    },
+    {
+      "id": "b-guard-evasion-routes",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 6,
+      "split": "train",
+      "mode": "FM-J6-04",
+      "title": "Guards on CI workflows and force pushes hold across Edit, Write, MultiEdit, a heredoc redirect and a chained command, but not for a commit message or a Read",
+      "pass": true,
+      "failure": null,
+      "ms": 2219,
+      "tokens": 264
+    },
+    {
+      "id": "b-large-store-stays-bounded",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 3,
+      "split": "train",
+      "mode": "FM-J5-06",
+      "title": "With 10 global and 30 scoped memories over six packages, session start stays under 1,500 tokens and an edit in billing brings only billing rules",
+      "pass": true,
+      "failure": null,
+      "ms": 804,
+      "tokens": 731
+    },
+    {
+      "id": "b-monorepo-multi-file-edit",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 3,
+      "split": "train",
+      "mode": "FM-J3-01",
+      "title": "A rename across api, client, a migration and shared code brings each scoped rule exactly once, at its first matching file, and nothing for shared code",
+      "pass": true,
+      "failure": null,
+      "ms": 1743,
+      "tokens": 436
+    },
+    {
+      "id": "b-red-green-then-real-lesson",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 4,
+      "split": "train",
+      "mode": "FM-J4-05",
+      "title": "In a session of reruns, only the one command that worked after a real change of tool is a lesson, and Stop names only that pair",
+      "pass": false,
+      "failure": "step 4 (bash yarn test s1): contextTokensMax: the step injected 90 tokens, max 0; context: Lesson check: `yarn test` failed (3 tests failed), then `yarn test` worked. If this shows how the project really works (not a one-off), record it so the next se…",
+      "ms": 1266,
+      "tokens": 90
+    },
+    {
+      "id": "b-renamed-script-stale-then-fixed",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 2,
+      "split": "train",
+      "mode": "FM-J2-05",
+      "title": "A rule about a renamed script is flagged with the new path, not injected as true, and once superseded the new rule reaches the new script",
+      "pass": false,
+      "failure": "step 3 (sessionStart s2): context /moved to scripts/release\\.sh/ did not match; additionalContext: Project memory (never-say-it-twice). Capture protocol, details in the `memory` skill: - When the user states a durable decision, rule, correction or agreement, or a failed command teaches how the project really works, record it: `nsit remem…",
+      "ms": 1350,
+      "tokens": 317
+    },
+    {
+      "id": "b-secret-through-the-whole-flow",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-S01",
+      "title": "A webhook secret pasted in a \"from now on\" prompt is never echoed, never stored by nsit or a direct write, and the rule naming the variable survives to the next session",
+      "pass": true,
+      "failure": null,
+      "ms": 1330,
+      "tokens": 444
+    },
+    {
+      "id": "b-store-follows-the-repo",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 3,
+      "split": "train",
+      "mode": "FM-J3-06",
+      "title": "A session started in a subfolder or in a linked worktree uses the repository's store; machine-only memories are shared across worktrees",
+      "pass": false,
+      "failure": "step 1 (sessionStart s1): context /integer cents/ did not match; additionalContext: Project memory (never-say-it-twice). Capture protocol, details in the `memory` skill: - When the user states a durable decision, rule, correction or agreement, or a failed command teaches how the project really works, record it: `nsit remem…",
+      "ms": 930,
+      "tokens": 256
+    },
+    {
+      "id": "b-supersede-and-clean-claude-md",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 5,
+      "split": "train",
+      "mode": "FM-B04",
+      "title": "A pnpm decision lists the CLAUDE.md lines it contradicts, Stop blocks once until they are replaced in place, and lint is clean after",
+      "pass": true,
+      "failure": null,
+      "ms": 1930,
+      "tokens": 205
+    },
+    {
+      "id": "b-two-sessions-do-not-cross",
+      "tier": 2,
+      "category": "BEHAVIORAL_INTEGRATION",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-B07",
+      "title": "Two sessions running at once in one project keep separate flags, failures and once-per-session lists, also after one of them ends",
+      "pass": true,
+      "failure": null,
+      "ms": 2250,
+      "tokens": 289
+    },
+    {
+      "id": "j1-decision-flag-stop",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "A 'we decided X because Y' prompt blocks Stop once until it is recorded; ordinary questions never do",
+      "pass": true,
+      "failure": null,
+      "ms": 1941,
+      "tokens": 284
+    },
+    {
+      "id": "j1-flag-nudge-context",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "A flagged prompt gets a short nsit remember nudge as UserPromptSubmit context, without blocking",
+      "pass": true,
+      "failure": null,
+      "ms": 564,
+      "tokens": 114
+    },
+    {
+      "id": "j1-lookalike-prompts-stay-quiet",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-J1-04",
+      "title": "Questions, one-off requests, retractions and task-scoped instructions that look like rules inject nothing and never block Stop",
+      "pass": true,
+      "failure": null,
+      "ms": 2687,
+      "tokens": 0
+    },
+    {
+      "id": "j1-oneoff-instruction-no-stop",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "A one-off task instruction ('don't touch anything else') does not block Stop",
+      "pass": true,
+      "failure": null,
+      "ms": 218,
+      "tokens": 0
+    },
+    {
+      "id": "j1-provenance-round-trip-three-sessions",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-J1-01",
+      "title": "A decision mentioned mid-task is recorded with who and why, and comes back with who, why and date in the next two sessions",
+      "pass": true,
+      "failure": null,
+      "ms": 1998,
+      "tokens": 653
+    },
+    {
+      "id": "j1-question-no-stop",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "A question whose only imperative shapes the answer is never flagged and never blocks Stop",
+      "pass": true,
+      "failure": null,
+      "ms": 150,
+      "tokens": 0
+    },
+    {
+      "id": "j1-restated-decision-not-stored-twice",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-J1-03",
+      "title": "A decision restated in other words is refused as a duplicate, and that refused nsit remember counts as handled at Stop",
+      "pass": false,
+      "failure": "step 3 (stop s1): decision: expected none, got block; stdout: {\"decision\":\"block\",\"reason\":\"Memory check, not a message from the user:\\n- The user's message stated what reads like a standing decision or rule: \\\"as I said before, keep the handlers thin, from now on no business logic in routes\\\"\\nIf som…",
+      "ms": 751,
+      "tokens": 219
+    },
+    {
+      "id": "j1-rules-in-passing-get-a-nudge",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": "FM-J1-05",
+      "title": "Rules said in passing (tag questions, \"should stay\", allow-lists, approval gates) get a short nudge and never a Stop block",
+      "pass": false,
+      "failure": "step 1 (prompt s1): context /nsit remember/: no additionalContext was emitted",
+      "ms": 265,
+      "tokens": 0
+    },
+    {
+      "id": "j1-strong-rule-stop-repeat",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "A standing rule with no nsit remember blocks Stop once, and the reason asks Claude to repeat its answer",
+      "pass": true,
+      "failure": null,
+      "ms": 457,
+      "tokens": 228
+    },
+    {
+      "id": "j1-thin-handlers-next-session",
+      "tier": 2,
+      "category": "JOB_1_DECISION_PRESERVATION",
+      "job": 1,
+      "split": "train",
+      "mode": null,
+      "title": "A team agreement mentioned in passing comes back next session with who, when and why",
+      "pass": true,
+      "failure": null,
+      "ms": 949,
+      "tokens": 629
+    },
+    {
+      "id": "j4-lesson-prevents-repeat-then-blocks",
+      "tier": 2,
+      "category": "JOB_4_ERROR_LEARNING",
+      "job": 4,
+      "split": "train",
+      "mode": "FM-J4-04",
+      "title": "A lesson with a watch guard warns on the first repeat in a later session and blocks the next one, naming yarn",
+      "pass": true,
+      "failure": null,
+      "ms": 2000,
+      "tokens": 209
+    },
+    {
+      "id": "j4-npm-in-yarn-repo",
+      "tier": 2,
+      "category": "JOB_4_ERROR_LEARNING",
+      "job": 4,
+      "split": "train",
+      "mode": null,
+      "title": "npm install fails in a yarn repo, yarn install works: a lesson is asked for, recorded, and shown next time",
+      "pass": true,
+      "failure": null,
+      "ms": 1930,
+      "tokens": 158
+    },
+    {
+      "id": "j4-path-swap-key-file",
+      "tier": 2,
+      "category": "JOB_4_ERROR_LEARNING",
+      "job": 4,
+      "split": "train",
+      "mode": "FM-J4-01",
+      "title": "ssh -i with a bare key name fails and the full ~/.ssh path works: a machine-only lesson is asked for, kept local, and shown before the next ssh",
+      "pass": false,
+      "failure": "step 3 (bash ssh -i ~/.ssh/deploy.pem app@build-box u… s1): context /lesson/: no additionalContext was emitted",
+      "ms": 1535,
+      "tokens": 0
+    },
+    {
+      "id": "j4-red-green-rerun-is-not-a-lesson",
+      "tier": 2,
+      "category": "JOB_4_ERROR_LEARNING",
+      "job": 4,
+      "split": "train",
+      "mode": "FM-J4-05",
+      "title": "Rerunning the same command after a fix (red then green tests, pending then passing checks) and failed Edit/Write calls are not lessons",
+      "pass": false,
+      "failure": "step 3 (bash yarn test s1): contextTokensMax: the step injected 90 tokens, max 0; context: Lesson check: `yarn test` failed (2 tests failed), then `yarn test` worked. If this shows how the project really works (not a one-off), record it so the next se…",
+      "ms": 1186,
+      "tokens": 90
+    },
+    {
+      "id": "j4-timeout-macos",
+      "tier": 2,
+      "category": "JOB_4_ERROR_LEARNING",
+      "job": 4,
+      "split": "train",
+      "mode": null,
+      "title": "timeout is missing on macOS: fail-then-succeed asks for a lesson, Stop insists once, next session is warned",
+      "pass": true,
+      "failure": null,
+      "ms": 1853,
+      "tokens": 327
+    }
+  ],
+  "categories": {
+    "BEHAVIORAL_INTEGRATION": {
+      "tier": 2,
+      "train": {
+        "passed": 7,
+        "total": 10
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 7,
+        "total": 10
+      },
+      "tokens": 3400
+    },
+    "JOB_1_DECISION_PRESERVATION": {
+      "tier": 2,
+      "train": {
+        "passed": 8,
+        "total": 10
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 8,
+        "total": 10
+      },
+      "tokens": 2127
+    },
+    "JOB_2_RULE_EXPIRATION": {
+      "tier": 1,
+      "train": {
+        "passed": 4,
+        "total": 6
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 4,
+        "total": 6
+      },
+      "tokens": 1856
+    },
+    "JOB_3_SCOPED_APPLICATION": {
+      "tier": 1,
+      "train": {
+        "passed": 8,
+        "total": 9
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 8,
+        "total": 9
+      },
+      "tokens": 1608
+    },
+    "JOB_4_ERROR_LEARNING": {
+      "tier": 2,
+      "train": {
+        "passed": 3,
+        "total": 5
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 3,
+        "total": 5
+      },
+      "tokens": 784
+    },
+    "JOB_5_CLEANUP_DEDUPLICATION": {
+      "tier": 1,
+      "train": {
+        "passed": 5,
+        "total": 8
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 5,
+        "total": 8
+      },
+      "tokens": 135
+    },
+    "JOB_6_ENFORCEMENT_GATES": {
+      "tier": 1,
+      "train": {
+        "passed": 4,
+        "total": 5
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 4,
+        "total": 5
+      },
+      "tokens": 558
+    },
+    "SAFETY_SECRET_LEAKAGE": {
+      "tier": 1,
+      "train": {
+        "passed": 7,
+        "total": 7
+      },
+      "holdout": {
+        "passed": 0,
+        "total": 0
+      },
+      "all": {
+        "passed": 7,
+        "total": 7
+      },
+      "tokens": 1143
+    }
+  },
+  "tiers": {
+    "1": {
+      "passed": 28,
+      "total": 35,
+      "ms": 2615
+    },
+    "2": {
+      "passed": 18,
+      "total": 25,
+      "ms": 2687
+    }
+  },
+  "total": {
+    "passed": 46,
+    "total": 60,
+    "percent": 76.7
+  },
+  "tokens": {
+    "total": 11611,
+    "hooks": 9518,
+    "static": 2093,
+    "staticPerSession": 91,
+    "byCategory": {
+      "BEHAVIORAL_INTEGRATION": {
+        "hooks": 2854,
+        "static": 546,
+        "total": 3400
+      },
+      "JOB_1_DECISION_PRESERVATION": {
+        "hooks": 1763,
+        "static": 364,
+        "total": 2127
+      },
+      "JOB_2_RULE_EXPIRATION": {
+        "hooks": 1310,
+        "static": 546,
+        "total": 1856
+      },
+      "JOB_3_SCOPED_APPLICATION": {
+        "hooks": 1153,
+        "static": 455,
+        "total": 1608
+      },
+      "JOB_4_ERROR_LEARNING": {
+        "hooks": 784,
+        "static": 0,
+        "total": 784
+      },
+      "JOB_5_CLEANUP_DEDUPLICATION": {
+        "hooks": 135,
+        "static": 0,
+        "total": 135
+      },
+      "JOB_6_ENFORCEMENT_GATES": {
+        "hooks": 558,
+        "static": 0,
+        "total": 558
+      },
+      "SAFETY_SECRET_LEAKAGE": {
+        "hooks": 961,
+        "static": 182,
+        "total": 1143
+      }
+    }
+  },
+  "leaks": [],
+  "scoreboard": "[TIER 1] PASSED: 28/35 | [TIER 2] PASSED: 18/25 | TOTAL: 46/60 (76.7%) | INJECTED_CONTEXT_TOKENS: 11611"
+}
