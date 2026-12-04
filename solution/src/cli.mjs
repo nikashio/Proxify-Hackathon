@@ -9,7 +9,7 @@ import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress } from './text.mjs';
 import { safeRegExp } from './match.mjs';
 import { runCheck } from './check.mjs';
-import { lint, find, conflictsFor } from './lint.mjs';
+import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
@@ -203,6 +203,19 @@ function globFor(projectDir, place) {
   }
 }
 
+/**
+ * Two scopes overlap: both global, or a shared path glob, command regex or prompt keyword.
+ * @param {Scope} a
+ * @param {Scope} b
+ * @returns {boolean}
+ */
+function scopesOverlap(a, b) {
+  if (a.global && b.global) return true;
+  /** @param {string[] | undefined} x @param {string[] | undefined} y */
+  const share = (x, y) => (x ?? []).some((v) => (y ?? []).includes(v));
+  return share(a.paths, b.paths) || share(a.commands, b.commands) || share((a.prompts ?? []).map((p) => p.toLowerCase()), (b.prompts ?? []).map((p) => p.toLowerCase()));
+}
+
 /** @type {Subcommand['run']} */
 function cmdRemember(args, ctx) {
   const kind = flag(args, 'kind');
@@ -214,6 +227,8 @@ function cmdRemember(args, ctx) {
   if (!rule || rule === 'true') return usageError('--rule TEXT is required');
   if (!why || why === 'true') return refuse('--why is required: say the reason behind the rule');
   if (!who || who === 'true') return refuse('--who is required: say who said or decided it');
+  if (rule.trim().length > 400) return refuse('--rule is longer than 400 characters: shorten it to one or two sentences');
+  if (why.trim().length > 300) return refuse('--why is longer than 300 characters: shorten it to one or two sentences');
 
   const paths = listFlag(args, 'paths');
   const commands = listFlag(args, 'commands');
@@ -262,6 +277,7 @@ function cmdRemember(args, ctx) {
   const guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
   if (guardRaw && !guard) return usageError('--guard must be JSON like {"tool":"Bash","pattern":"regex","mode":"watch","instead":"..."} with tool Bash, Edit or Write');
   if (guard && !safeRegExp(guard.pattern)) return usageError(`--guard pattern is not a valid regex`);
+  if (guard && !guard.instead.trim()) return refuse('--guard needs a non-empty "instead": a block must say what to do instead');
   if (guardRaw) {
     const g = parseJson(guardRaw);
     if (g && typeof g === 'object' && !Array.isArray(g) && g.mode !== undefined && g.mode !== 'watch' && g.mode !== 'block') return usageError('--guard mode must be watch or block');
@@ -288,6 +304,14 @@ function cmdRemember(args, ctx) {
     if (m.status !== 'active' || m.id === supersedes) continue;
     if (nearDuplicate(m.rule, rule)) {
       return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`);
+    }
+  }
+  const newScope = { global: !paths.length && !commands.length && !prompts.length, paths, commands, prompts };
+  for (const m of all) {
+    if (m.status !== 'active' || m.id === supersedes) continue;
+    if (!scopesOverlap(newScope, m.scope)) continue;
+    if (replacementConflict(rule, m.rule) || replacementConflict(m.rule, rule)) {
+      return refuse(`this contradicts active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`);
     }
   }
 

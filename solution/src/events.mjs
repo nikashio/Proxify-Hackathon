@@ -67,26 +67,41 @@ function denyReason(m) {
   return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} (never-say-it-twice guard ${m.id})`;
 }
 
-/** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags. */
+const SESSION_START_MAX_CHARS = 1500 * 4;
+
+/** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags (bounded). */
 export function onSessionStart(input, ctx) {
-  void input;
-  const { memories } = runCheck(ctx.projectDir);
-  const globals = memories.filter((m) => m.status === 'active' && m.scope.global);
-  const stale = memories.filter((m) => m.status === 'stale');
-  const lines = [PROTOCOL];
-  if (globals.length) {
-    lines.push('', 'Project memories (active):');
-    for (const m of globals) lines.push(memoryLine(m, true));
-  }
-  if (stale.length) {
-    lines.push('', 'Needs review, do not treat as true:');
-    for (const m of stale) {
-      const broken = m.anchors ? brokenAnchor(m.anchors, ctx.projectDir) : null;
-      const what = broken ? broken.reason : 'an anchor is broken';
-      lines.push(`- [${m.id}] stale, needs review: ${what}. It said: "${clip(m.rule, 160)}" Verify, then supersede or retire it.`);
+  if (input.source === 'compact' || input.source === 'clear') {
+    const state = loadState(ctx.dataDir, input.session_id);
+    if (state.injected.length) {
+      state.injected = [];
+      saveState(ctx.dataDir, input.session_id, state);
     }
   }
-  return context('SessionStart', redact(lines.join('\n'), ctx.projectDir));
+  const { memories } = runCheck(ctx.projectDir);
+  const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort((x, y) => (y.when || '').localeCompare(x.when || ''));
+  const stale = memories.filter((m) => m.status === 'stale');
+  const staleLines = stale.map((m) => {
+    const broken = m.anchors ? brokenAnchor(m.anchors, ctx.projectDir, true) : null;
+    const what = broken ? broken.reason : 'an anchor is broken';
+    return redact(`- [${m.id}] stale, needs review: ${what}. It said: "${clip(m.rule, 120)}" Verify, then supersede or retire it.`, ctx.projectDir);
+  });
+  const head = [PROTOCOL];
+  const tail = staleLines.length ? ['', 'Needs review, do not treat as true:', ...staleLines] : [];
+  let used = head.join('\n').length + tail.join('\n').length + 120;
+  /** @type {string[]} */
+  const memLines = [];
+  for (const m of globals) {
+    const line = redact(memoryLine(m, true), ctx.projectDir);
+    if (used + line.length + 1 > SESSION_START_MAX_CHARS) break;
+    memLines.push(line);
+    used += line.length + 1;
+  }
+  const lines = [...head];
+  if (memLines.length) lines.push('', 'Project memories (active):', ...memLines);
+  if (memLines.length < globals.length) lines.push(`- ${globals.length - memLines.length} more active memories not shown; run \`nsit list\` to see them.`);
+  lines.push(...tail);
+  return context('SessionStart', lines.join('\n'));
 }
 
 /** @type {Handler} Inject prompt-scoped memories; record the redacted prompt; flag durable decisions. */

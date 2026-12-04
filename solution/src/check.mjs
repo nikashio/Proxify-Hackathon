@@ -78,18 +78,75 @@ export function untilMet(until, projectDir) {
 }
 
 /**
- * The first broken anchor, or null.
+ * Reason a `dep:<name>@<major>` anchor is broken, or null.
+ * @param {string} anchor
+ * @param {string} projectDir
+ * @returns {string | null}
+ */
+function brokenDep(anchor, projectDir) {
+  const m = /^dep:(.+)@(\d+)$/.exec(anchor);
+  if (!m) return `anchor ${anchor} is broken: not of the form dep:<package>@<major>`;
+  const [, name, major] = m;
+  /** @type {Record<string, unknown>} */
+  let pkg = {};
+  try { pkg = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8')); } catch { pkg = {}; }
+  let version = '';
+  for (const key of ['dependencies', 'devDependencies', 'peerDependencies']) {
+    const deps = pkg[key];
+    if (deps && typeof deps === 'object' && typeof (/** @type {Record<string, unknown>} */ (deps))[name] === 'string') {
+      version = String((/** @type {Record<string, unknown>} */ (deps))[name]);
+      break;
+    }
+  }
+  if (!version) return `anchor ${anchor} is broken: package.json has no ${name}`;
+  const found = /^\s*(?:\^|~|>=|=|v)*\s*(\d+)/.exec(version);
+  if (found && found[1] === major) return null;
+  return `anchor ${anchor} is broken: package.json has ${name} ${version}`;
+}
+
+/**
+ * New path of a file renamed in git (the latest commit that removed it records a rename), or null.
+ * @param {string} projectDir
+ * @param {string} rel
+ * @returns {string | null}
+ */
+function renamedTo(projectDir, rel) {
+  const last = git(projectDir, ['log', '-1', '--format=%H', '--diff-filter=D', '--', rel]);
+  const sha = last && last.status === 0 ? last.stdout.trim() : '';
+  if (!/^[0-9a-f]{7,64}$/.test(sha)) return null;
+  const show = git(projectDir, ['show', '-M', '--name-status', '--format=', sha]);
+  if (!show || show.status !== 0) return null;
+  const want = rel.replace(/^\.\//, '');
+  for (const line of show.stdout.split('\n')) {
+    const cols = line.split('\t');
+    if (/^R\d*$/.test(cols[0]) && cols[1] === want && cols[2]) return cols[2];
+  }
+  return null;
+}
+
+/**
+ * The first broken anchor, or null. With withRenames, a missing file's new path
+ * is looked up in git.
  * @param {string[]} anchors
  * @param {string} projectDir
+ * @param {boolean} [withRenames]
  * @returns {{ anchor: string, reason: string } | null}
  */
-export function brokenAnchor(anchors, projectDir) {
+export function brokenAnchor(anchors, projectDir, withRenames = false) {
   for (const anchor of anchors) {
+    if (anchor.startsWith('dep:')) {
+      const broken = brokenDep(anchor, projectDir);
+      if (broken) return { anchor, reason: broken };
+      continue;
+    }
     const hash = anchor.indexOf('#');
     const rel = hash === -1 ? anchor : anchor.slice(0, hash);
     const symbol = hash === -1 ? '' : anchor.slice(hash + 1);
     const abs = inProject(projectDir, rel);
-    if (!abs || !fs.existsSync(abs)) return { anchor, reason: `anchor ${anchor} is broken: ${rel} no longer exists` };
+    if (!abs || !fs.existsSync(abs)) {
+      const moved = withRenames && abs ? renamedTo(projectDir, rel) : null;
+      return { anchor, reason: `anchor ${anchor} is broken: ${rel} no longer exists${moved ? `, moved to ${moved}` : ''}` };
+    }
     if (symbol) {
       let text = '';
       try { text = fs.readFileSync(abs, 'utf8'); } catch { text = ''; }
@@ -117,7 +174,7 @@ export function runCheck(projectDir) {
       changes.push({ id: m.id, from, to: 'retired', reason: met });
       continue;
     }
-    const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir) : null;
+    const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir, from === 'active') : null;
     if (broken && from === 'active') {
       Object.assign(m, updateMemory(m, (x) => { x.status = 'stale'; }));
       changes.push({ id: m.id, from, to: 'stale', reason: broken.reason });

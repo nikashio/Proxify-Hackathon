@@ -81,16 +81,43 @@ export function shared(a, b) {
 }
 
 /**
- * Two rules say nearly the same thing.
+ * Code tokens of a rule, in order: text inside backticks, and words outside
+ * backticks (trailing punctuation removed) that contain `/`, `.`, `_` or `--`.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function codeTokens(text) {
+  /** @type {string[]} */
+  const out = [];
+  const re = /`([^`]+)`|[^\s`]+/g;
+  for (const m of (text || '').matchAll(re)) {
+    if (m[1] !== undefined) { out.push(m[1].trim().toLowerCase()); continue; }
+    const w = m[0].replace(/[.,;:!?)\]}'"]+$/, '').replace(/^[('"[{]+/, '');
+    if (/[/._]|--/.test(w)) out.push(w.toLowerCase());
+  }
+  return out;
+}
+
+/**
+ * Two rules say nearly the same thing (docs/CONTRACT.md, near-duplicates): the
+ * same numbers, no differing code token at a shared position, and either word
+ * overlap >= 0.6, or overlap >= 0.35 with at least one shared code token.
  * @param {string} a
  * @param {string} b
  * @returns {boolean}
  */
 export function nearDuplicate(a, b) {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  if (numberKey(a) !== numberKey(b)) return false;
   const sa = tokenSet(a);
   const sb = tokenSet(b);
-  if (sa.size < 2 || sb.size < 2) return a.trim().toLowerCase() === b.trim().toLowerCase();
-  return numberKey(a) === numberKey(b) && jaccard(sa, sb) >= 0.6;
+  if (sa.size < 2 || sb.size < 2) return false;
+  const ca = codeTokens(a);
+  const cb = codeTokens(b);
+  for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
+  const j = jaccard(sa, sb);
+  if (j >= 0.6) return true;
+  return j >= 0.35 && ca.some((t) => cb.includes(t));
 }
 
 // ---- durable decision detector -------------------------------------------------
