@@ -114,7 +114,7 @@ export function onUserPromptSubmit(input, ctx) {
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   for (const m of memoriesForPrompt(active, prompt)) {
-    if (state.injected.includes(m.id)) continue;
+    if (state.injected.includes(m.id) || !stillActive(m, ctx.projectDir)) continue;
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }

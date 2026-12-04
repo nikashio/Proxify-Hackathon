@@ -285,10 +285,29 @@ export function innerCommands(part) {
     return c !== -1 && args[c + 1] ? [args[c + 1].text] : [];
   }
   if (prog === 'eval') return [args.map((x) => x.text).join(' ')];
-  if (prog === 'ssh' || prog === 'xargs' || (prog === 'docker' && args[0]?.text === 'exec')) {
-    const rest = args.filter((x) => !x.text.startsWith('-'));
-    return rest.length ? [rest.map((x) => x.text).join(' ')] : [];
-  }
+  /**
+   * The words after the leading flags (skipping the values of flags that take one)
+   * and `skip` positional words (the ssh host, the docker container).
+   * @param {Word[]} list
+   * @param {RegExp} valued flags that take a value
+   * @param {number} skip
+   * @returns {string[]}
+   */
+  const after = (list, valued, skip) => {
+    let k = 0;
+    let left = skip;
+    while (k < list.length) {
+      const t = list[k].text;
+      if (t.startsWith('-')) { k += valued.test(t) ? 2 : 1; continue; }
+      if (left > 0) { left--; k++; continue; }
+      break;
+    }
+    const rest = list.slice(k).map((x) => x.text);
+    return rest.length ? [rest.join(' ')] : [];
+  };
+  if (prog === 'ssh') return after(args, /^-[iplobcDEFIJLmOQRSWw]$/, 1);
+  if (prog === 'xargs') return after(args, /^-[IndPEsLa]$/, 0);
+  if (prog === 'docker' && args[0]?.text === 'exec') return after(args.slice(1), /^-(?:e|u|w|-env|-user|-workdir)$/, 1);
   return [];
 }
 
