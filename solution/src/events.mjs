@@ -20,10 +20,7 @@ import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
 const RECENT_TOOL_CALLS = 20;
 const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
 
-const PROTOCOL = [
-  'Project memory (never-say-it-twice, see the `memory` skill): when the user states a durable rule or decision, or a failed command shows how the project works, record it with `nsit remember --kind decision|rule|lesson|fact --rule "..." --why "..." --who "..."` (scope, --until, --guard with instead as needed; --supersedes ID to replace one).',
-  'If it contradicts a line in CLAUDE.md or .claude/rules, edit that line in place in the same turn. Never record secrets.',
-].join('\n');
+const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
 
 /**
  * @param {string} event
@@ -121,8 +118,10 @@ export function onUserPromptSubmit(input, ctx) {
   if (lines.length) lines.unshift('Project memories for this request:');
   const signal = durableSignal(prompt);
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
-  if (signal) {
-    lines.push('If this message states a durable project rule or decision, record it with `nsit remember` before you finish; otherwise ignore this note silently.');
+  if (signal === 'strong') {
+    lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.');
+  } else if (signal) {
+    lines.push('If this states a lasting project rule or decision, record it with `nsit remember`; otherwise ignore this note.');
   }
   saveState(ctx.dataDir, input.session_id, state);
   return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
