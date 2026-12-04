@@ -178,6 +178,7 @@ export function bashGuardMatches(pattern, command, depth = 0) {
     if (anyAction(command.slice(start, p.end).replace(/[\s;&|]+$/, ''), start)) return true;
     if (depth < 2) for (const inner of innerCommands(p)) if (bashGuardMatches(pattern, inner, depth + 1)) return true;
   }
+  if (depth < 3) for (const sub of parsed.subs) if (bashGuardMatches(pattern, sub, depth + 1)) return true;
   return false;
 }
 
@@ -197,6 +198,27 @@ export function bashWrites(command, projectDir, cwd) {
       const rel = relativeToProject(path.resolve(cwd || projectDir, t), projectDir);
       if (rel !== null && rel !== '') out.push(rel);
     }
+  }
+  return out;
+}
+
+/**
+ * Every path a Bash command writes to, absolute (`~` expanded), inside the project or not.
+ * Used to find kept files (CLAUDE.md, .claude/rules ...) wherever they are.
+ * @param {string} command
+ * @param {string} projectDir
+ * @param {string} [cwd]
+ * @returns {string[]}
+ */
+export function bashWritesAnywhere(command, projectDir, cwd) {
+  const home = process.env.HOME || '';
+  /** @type {string[]} */
+  const out = [];
+  const parsed = parseCommand(command);
+  const all = [...parsed.parts.flatMap(writeTargets), ...parsed.subs.flatMap((s) => parseCommand(s).parts.flatMap(writeTargets))];
+  for (const t of all) {
+    const expanded = t === '~' || t.startsWith('~/') ? path.join(home, t.slice(1)) : t.replace(/^\$HOME(?=\/|$)/, home).replace(/^\$\{HOME\}(?=\/|$)/, home);
+    out.push(path.resolve(cwd || projectDir, expanded));
   }
   return out;
 }

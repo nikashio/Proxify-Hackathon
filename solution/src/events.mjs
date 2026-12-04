@@ -4,7 +4,7 @@
 
 import path from 'node:path';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashPaths, bashGuardMatches } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
@@ -160,7 +160,7 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
   let text = '';
   let where = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    const kept = bashWrites(ti.command, ctx.projectDir, cwd).filter(isKeptFile);
+    const kept = bashWritesAnywhere(ti.command, ctx.projectDir, cwd).filter(isKeptFile).map((f) => relativeToProject(f, ctx.projectDir) ?? f);
     if (RUNS_NSIT.test(ti.command)) { text = ti.command; where = 'an nsit command'; }
     else if (kept.length) { text = ti.command; where = kept[0]; }
   } else if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
