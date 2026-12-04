@@ -99,13 +99,16 @@ function strongWord(value) {
 }
 
 /**
- * A number, a boolean or an everyday word: never a secret value.
+ * A number or one of a fixed list of setting words: never a secret value.
+ * Nothing else is exempt for being short or word-like (real passwords are often plain words).
  * @param {string} value
  * @returns {boolean}
  */
 function everyday(value) {
-  return /^-?\d+(?:\.\d+)?$/.test(value) || /^(?:true|false)$/i.test(value) || COMMON_VALUES.has(value.toLowerCase()) || /^[a-z]{1,10}$/.test(value);
+  return /^-?\d+(?:\.\d+)?$/.test(value) || SETTING_WORDS.has(value.toLowerCase());
 }
+
+const SETTING_WORDS = new Set(['true', 'false', 'yes', 'no', 'on', 'off', 'null', 'none', 'development', 'production', 'staging', 'test', 'local', 'debug', 'info', 'localhost']);
 
 /** Key names that say where a secret lives, not what it is. */
 const LOCATION_KEY = /_(?:FILE|PATH|DIR|NAME|HINT)$/i;
