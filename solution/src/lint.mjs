@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories } from './store.mjs';
-import { tokenSet, jaccard, shared, numberKey } from './text.mjs';
+import { tokenSet, jaccard, shared, nearDuplicate } from './text.mjs';
 
 /**
  * @typedef {object} InstructionLine
@@ -18,6 +18,7 @@ import { tokenSet, jaccard, shared, numberKey } from './text.mjs';
  * @property {string} file       project-relative
  * @property {string[]} lines
  * @property {boolean} memory    a memory store file
+ * @property {string} [scope]    for a memory: "global" or "scoped"
  */
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'vendor', '.next', 'coverage', 'target', '.venv', 'venv', '__pycache__', '.cache']);
@@ -89,7 +90,7 @@ export function instructionFiles(projectDir) {
   for (const m of loadMemories(projectDir)) {
     if (m.status === 'retired') continue;
     try {
-      files.push({ file: rel(projectDir, m.file), lines: fs.readFileSync(m.file, 'utf8').split(/\r?\n/), memory: true });
+      files.push({ file: rel(projectDir, m.file), lines: fs.readFileSync(m.file, 'utf8').split(/\r?\n/), memory: true, scope: m.scope.global ? 'global' : 'scoped' });
     } catch { /* unreadable */ }
   }
   return files;
@@ -281,6 +282,38 @@ export function conflictsFor(projectDir, rule) {
 }
 
 /**
+ * Does a line contradict a memory rule as a replacement conflict ("use X, not Y"
+ * in the rule, Y prescribed by the line without naming X)?
+ * @param {string} rule
+ * @param {string} line
+ * @returns {boolean}
+ */
+export function replacementConflict(rule, line) {
+  return replacements(rule).some((r) => {
+    const usesNew = new RegExp(`(?<![\\w@./-])${esc(r.use)}(?![\\w@/-])`, 'i').test(line);
+    return !usesNew && tellsToUse(line, r.avoid);
+  });
+}
+
+/** @typedef {InstructionLine & { scope?: string }} ScopedLine */
+
+/**
+ * Pairs that are never contradictions: the root CLAUDE.md against a nested one
+ * (a scoped override), a global memory against a narrower one, and two halves of one line.
+ * @param {ScopedLine} a
+ * @param {ScopedLine} b
+ * @returns {boolean}
+ */
+function exempt(a, b) {
+  if (a.file === b.file && a.line === b.line) return true;
+  const root = (/** @type {string} */ f) => f === 'CLAUDE.md' || f === 'CLAUDE.local.md';
+  const nested = (/** @type {string} */ f) => /\/CLAUDE(?:\.local)?\.md$/.test(f);
+  if ((root(a.file) && nested(b.file)) || (root(b.file) && nested(a.file))) return true;
+  if (a.scope && b.scope && (a.scope === 'global') !== (b.scope === 'global')) return true;
+  return false;
+}
+
+/**
  * `nsit lint` findings, one string per finding.
  * @param {string} projectDir
  * @returns {string[]}
@@ -293,7 +326,7 @@ export function lint(projectDir) {
     const count = f.lines[f.lines.length - 1] === '' ? f.lines.length - 1 : f.lines.length;
     if (!f.memory && count > 200) findings.push(`${f.file}: too-long: ${count} lines (over 200); split it or move scoped rules into memories`);
   }
-  const lines = files.flatMap(instructionLines).map((l) => ({ ...l, body: stripBullet(l.text), set: tokenSet(stripBullet(l.text)) }));
+  const lines = files.flatMap((f) => instructionLines(f).map((l) => ({ ...l, scope: f.scope }))).map((l) => ({ ...l, body: stripBullet(l.text), set: tokenSet(stripBullet(l.text)) }));
   const where = (/** @type {InstructionLine} */ l) => `${l.file}:${l.line}`;
 
   // duplicates
@@ -301,7 +334,7 @@ export function lint(projectDir) {
     for (let j = 0; j < i; j++) {
       const a = lines[j];
       const b = lines[i];
-      const same = a.body.toLowerCase() === b.body.toLowerCase() || (a.set.size >= 4 && b.set.size >= 4 && numberKey(a.body) === numberKey(b.body) && jaccard(a.set, b.set) >= 0.8);
+      const same = nearDuplicate(a.body, b.body);
       if (same) {
         findings.push(`${where(b)}: duplicate: same instruction as ${where(a)}: "${b.body.slice(0, 100)}"`);
         break;
@@ -309,15 +342,19 @@ export function lint(projectDir) {
     }
   }
 
-  // package manager contradiction
-  /** @type {Map<string, InstructionLine>} */
-  const firstUse = new Map();
-  for (const l of lines) for (const mgr of managersUsed(l.body)) if (!firstUse.has(mgr)) firstUse.set(mgr, l);
-  if (firstUse.size > 1) {
-    const [[firstMgr, firstLine], ...others] = [...firstUse.entries()];
-    for (const [mgr, l] of others) {
-      findings.push(`${where(l)}: contradiction: says ${mgr} here but ${firstMgr} at ${where(firstLine)}; pick one package manager`);
+  // package manager contradiction (a nested CLAUDE.md is a scoped override, not a contradiction)
+  /** @type {{ mgr: string, l: ScopedLine }[]} */
+  const uses = [];
+  for (const l of lines) {
+    const mine = managersUsed(l.body);
+    for (const mgr of mine) {
+      const other = uses.find((u) => u.mgr !== mgr && !mine.includes(u.mgr) && !exempt(u.l, l));
+      if (other) {
+        findings.push(`${where(l)}: contradiction: says ${mgr} here but ${other.mgr} at ${where(other.l)}; pick one package manager`);
+        break;
+      }
     }
+    for (const mgr of mine) uses.push({ mgr, l });
   }
 
   // active memories that replace a tool an instruction line still prescribes
@@ -334,7 +371,7 @@ export function lint(projectDir) {
     for (let j = 0; j < i; j++) {
       const a = polar[j];
       const b = polar[i];
-      if (!a.p || !b.p || a.p.polarity === b.p.polarity) continue;
+      if (!a.p || !b.p || a.p.polarity === b.p.polarity || exempt(a.l, b.l)) continue;
       if (jaccard(a.p.rest, b.p.rest) >= 0.6) {
         findings.push(`${where(b.l)}: contradiction: "${b.l.body.slice(0, 80)}" conflicts with ${where(a.l)}: "${a.l.body.slice(0, 80)}"`);
       }

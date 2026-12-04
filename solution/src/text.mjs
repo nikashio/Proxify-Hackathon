@@ -81,16 +81,43 @@ export function shared(a, b) {
 }
 
 /**
- * Two rules say nearly the same thing.
+ * Code tokens of a rule, in order: text inside backticks, and words outside
+ * backticks (trailing punctuation removed) that contain `/`, `.`, `_` or `--`.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function codeTokens(text) {
+  /** @type {string[]} */
+  const out = [];
+  const re = /`([^`]+)`|[^\s`]+/g;
+  for (const m of (text || '').matchAll(re)) {
+    if (m[1] !== undefined) { out.push(m[1].trim().toLowerCase()); continue; }
+    const w = m[0].replace(/[.,;:!?)\]}'"]+$/, '').replace(/^[('"[{]+/, '');
+    if (/[/._]|--/.test(w)) out.push(w.toLowerCase());
+  }
+  return out;
+}
+
+/**
+ * Two rules say nearly the same thing (docs/CONTRACT.md, near-duplicates): the
+ * same numbers, no differing code token at a shared position, and either word
+ * overlap >= 0.6, or overlap >= 0.35 with at least one shared code token.
  * @param {string} a
  * @param {string} b
  * @returns {boolean}
  */
 export function nearDuplicate(a, b) {
+  if (a.trim().toLowerCase() === b.trim().toLowerCase()) return true;
+  if (numberKey(a) !== numberKey(b)) return false;
   const sa = tokenSet(a);
   const sb = tokenSet(b);
-  if (sa.size < 2 || sb.size < 2) return a.trim().toLowerCase() === b.trim().toLowerCase();
-  return numberKey(a) === numberKey(b) && jaccard(sa, sb) >= 0.6;
+  if (sa.size < 2 || sb.size < 2) return false;
+  const ca = codeTokens(a);
+  const cb = codeTokens(b);
+  for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
+  const j = jaccard(sa, sb);
+  if (j >= 0.6) return true;
+  return j >= 0.35 && ca.some((t) => cb.includes(t));
 }
 
 // ---- durable decision detector -------------------------------------------------
@@ -118,7 +145,19 @@ const WEAK = [
   /\bthat(?:'s| is) (?:wrong|not right|not how)\b/i,
   /\b(?:stop|quit) (?:using|doing|adding|calling)\b/i,
   /\b(?:because|since|so that)\b/i,
+  /\bshould (?:not|always|never|stay|only)\b|\bshouldn't\b/i, // a principle said in passing
+  /\b(?:keep(?:ing)? in mind|do not forget|don't forget)\b/i,
+  /\bonly (?:the|use)\b/i, // an allow-list
+  /\b(?:do not|don't)\s+\w+[^.!?]*?\buntil (?:i|we)\b/i, // an approval gate
 ];
+
+/** A statement closed by a confirmation tag: a rule said in passing, weak even though it ends in "?". */
+const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\s*(?:didn'?t|did not) we (?:agree|decide|say)\b/i;
+
+/** One-off requests, retractions and loop bounds: never a rule. */
+const ONE_OFF = /^\s*(?:(?:ok(?:ay)?|so|and|alright)[, ]+)?(?:can we|can you|could you|give me|show me|write me|explain|teach me|let'?s(?! (?:go with|stick with|switch to|standardi[sz]e on|always|never)))\b/i;
+const RETRACTION = /\b(?:never ?mind|wrong chat|another chat|start (?:again|over))\b/i;
+const LOOP_BOUND = /\b(?:iterate|run|keep going|loop|continue|repeat)\s+until\b/i;
 
 /** Sentences about the current task or the shape of the answer. */
 const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|just|keep it short|be brief)\b/i;
@@ -143,15 +182,21 @@ function isQuestion(sentence) {
 export function durableSignal(prompt) {
   const p = (prompt || '').trim();
   if (!p) return null;
-  const sentences = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
-  const statements = sentences.filter((x) => !isQuestion(x));
+  if (RETRACTION.test(p) && !STRONG.some((re) => re.test(p))) return null;
+  const all = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+  const tagged = all.filter((x) => CONFIRMATION_TAG.test(x));
+  const sentences = all.filter((x) => !CONFIRMATION_TAG.test(x) && !LOOP_BOUND.test(x));
+  if (!sentences.length) return tagged.length ? 'weak' : null;
+  if (sentences.every((x) => ONE_OFF.test(x) || /^\s*should (?:we|i)\b/i.test(x))) return tagged.length ? 'weak' : null;
+  const statements = sentences.filter((x) => !isQuestion(x) && !ONE_OFF.test(x));
   const hedgeless = (/** @type {string} */ x) =>
     x.replace(/\b(?:i|we)\s+(?:don't|do not)\s+(?:know|understand|see|get|think|remember|care)\b/gi, '').replace(/\bnever ?mind\b/gi, '');
   for (const x of statements) {
     if (STRONG.some((re) => re.test(x))) return 'strong';
     if (!TASK_SCOPED.test(x) && STANDING.test(hedgeless(x))) return 'strong';
   }
-  if (statements.length < sentences.length) return null; // a question; the rest shapes the answer
+  if (statements.length < sentences.length) return tagged.length ? 'weak' : null; // a question; the rest shapes the answer
+  if (tagged.length) return 'weak';
   for (const x of statements) {
     if (TASK_SCOPED.test(x)) continue;
     if (WEAK.some((re) => re.test(hedgeless(x)))) return 'weak';
@@ -240,6 +285,14 @@ export function similarCommands(a, b) {
     for (const y of pb) {
       if (x.join(' ') === y.join(' ')) return true;
       if (x.length > 1 && y.length > 1 && x.slice(1).join(' ') === y.slice(1).join(' ')) return true;
+      if (x[0] !== y[0]) continue;
+      if (x.length === y.length && x.length > 1 && x.filter((w, i) => w !== y[i]).length === 1) return true;
+      const [long, short] = x.length > y.length ? [x, y] : [y, x];
+      if (long.length === short.length + 1) {
+        const extra = long.findIndex((w, i) => w !== short[i]);
+        const at = extra === -1 ? long.length - 1 : extra;
+        if (long[at].startsWith('-') && [...long.slice(0, at), ...long.slice(at + 1)].join(' ') === short.join(' ')) return true;
+      }
     }
   }
   return false;

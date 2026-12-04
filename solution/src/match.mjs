@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseCommand, programIndex, isCdOnly, carriesTextOnly, innerCommands, writeTargets, pathWords } from './shell.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').Guard} Guard */
@@ -130,21 +131,128 @@ export function memoriesForPrompt(memories, prompt) {
 }
 
 /**
- * The guard that fires for a tool call, if any. A file guard (Edit or Write)
- * applies to both the Edit and the Write tool.
+ * Does a Bash guard pattern match a command as an action? Tested against the full
+ * command and each part (leading assignments, wrappers and `cd` parts dropped).
+ * A match lying wholly inside quotes or a heredoc body of a program that only
+ * carries text (echo, grep, git commit ...) is a mention and does not count; the
+ * quoted argument of a program that runs it (bash -c, ssh, eval ...) is tested too.
+ * @param {string} pattern
+ * @param {string} command
+ * @param {number} [depth]
+ * @returns {boolean}
+ */
+export function bashGuardMatches(pattern, command, depth = 0) {
+  const re = safeRegExp(pattern);
+  if (!re || !command) return false;
+  const parsed = parseCommand(command);
+  const g = new RegExp(re.source, re.flags + 'g');
+  /** @param {number} pos */
+  const partAt = (pos) => parsed.parts.find((p) => pos >= p.start && pos < p.end);
+  /**
+   * @param {number} s
+   * @param {number} e
+   */
+  const isMention = (s, e) => {
+    const end = Math.max(e, s + 1);
+    for (let k = s; k < end; k++) if (!parsed.masked[k]) return false;
+    const p = partAt(s);
+    return !!p && carriesTextOnly(p);
+  };
+  /**
+   * @param {string} slice
+   * @param {number} offset
+   */
+  const anyAction = (slice, offset) => {
+    for (const m of slice.matchAll(g)) {
+      const s = offset + (m.index ?? 0);
+      if (!isMention(s, s + m[0].length)) return true;
+    }
+    return false;
+  };
+  if (anyAction(command, 0)) return true;
+  for (const p of parsed.parts) {
+    if (isCdOnly(p)) continue;
+    const i = programIndex(p.words);
+    if (i === -1) continue;
+    const start = p.words[i].start;
+    if (anyAction(command.slice(start, p.end).replace(/[\s;&|]+$/, ''), start)) return true;
+    if (depth < 2) for (const inner of innerCommands(p)) if (bashGuardMatches(pattern, inner, depth + 1)) return true;
+  }
+  return false;
+}
+
+/**
+ * Project-relative paths a Bash command writes to (redirects, tee, sed -i, mv/cp
+ * destination, rm, truncate, git checkout --, git restore). Paths outside the project are dropped.
+ * @param {string} command
+ * @param {string} projectDir
+ * @param {string} [cwd] folder the command runs in (default the project)
+ * @returns {string[]}
+ */
+export function bashWrites(command, projectDir, cwd) {
+  /** @type {string[]} */
+  const out = [];
+  for (const p of parseCommand(command).parts) {
+    for (const t of writeTargets(p)) {
+      const rel = relativeToProject(path.resolve(cwd || projectDir, t), projectDir);
+      if (rel !== null && rel !== '') out.push(rel);
+    }
+  }
+  return out;
+}
+
+/**
+ * Project-relative paths a Bash command names: words with `/`, or naming an existing file.
+ * @param {string} command
+ * @param {string} projectDir
+ * @param {string} [cwd]
+ * @returns {string[]}
+ */
+export function bashPaths(command, projectDir, cwd) {
+  /** @type {string[]} */
+  const out = [];
+  for (const w of pathWords(parseCommand(command))) {
+    if (w.startsWith('~') || /^[a-z][a-z0-9+.-]*:\/\//i.test(w)) continue;
+    const abs = path.resolve(cwd || projectDir, w);
+    if (!w.includes('/')) {
+      try { if (!fs.statSync(abs).isFile()) continue; } catch { continue; }
+    }
+    const rel = relativeToProject(abs, projectDir);
+    if (rel !== null && rel !== '' && !out.includes(rel)) out.push(rel);
+  }
+  return out;
+}
+
+/**
+ * Memories whose scope.paths match any of these project-relative paths.
+ * @param {Memory[]} memories
+ * @param {string[]} rels
+ * @returns {Memory[]}
+ */
+export function memoriesForRelPaths(memories, rels) {
+  if (!rels.length) return [];
+  return memories.filter((m) => (m.scope.paths ?? []).some((g) => rels.some((r) => globMatch(r, g))));
+}
+
+/**
+ * Every guard that fires for a tool call. A Bash guard tests the command; a file
+ * guard (tool Edit or Write) applies to every tool that changes the file: Edit,
+ * Write, MultiEdit, NotebookEdit, and a Bash command that writes to it.
  * @param {Memory[]} memories
  * @param {string} toolName
- * @param {string} subject command for Bash, project-relative path for Edit/Write
- * @returns {Memory | null}
+ * @param {{ command?: string, rel?: string | null, writes?: string[] }} subject
+ * @returns {Memory[]}
  */
-export function firingGuard(memories, toolName, subject) {
-  const isFileTool = toolName === 'Edit' || toolName === 'Write' || toolName === 'MultiEdit' || toolName === 'NotebookEdit';
-  for (const m of memories) {
+export function firingGuards(memories, toolName, subject) {
+  const isFileTool = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName);
+  return memories.filter((m) => {
     const g = m.guard;
-    if (!g || m.status !== 'active') continue;
-    const applies = g.tool === 'Bash' ? toolName === 'Bash' : isFileTool;
-    if (!applies) continue;
-    if (safeRegExp(g.pattern)?.test(subject)) return m;
-  }
-  return null;
+    if (!g || m.status !== 'active') return false;
+    if (g.tool === 'Bash') return toolName === 'Bash' && bashGuardMatches(g.pattern, subject.command ?? '');
+    const re = safeRegExp(g.pattern);
+    if (!re) return false;
+    if (isFileTool) return subject.rel != null && re.test(subject.rel);
+    if (toolName === 'Bash') return (subject.writes ?? []).some((r) => re.test(r));
+    return false;
+  });
 }
