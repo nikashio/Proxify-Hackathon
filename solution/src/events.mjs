@@ -21,9 +21,8 @@ const RECENT_TOOL_CALLS = 20;
 const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
 
 const PROTOCOL = [
-  'Project memory (never-say-it-twice). Capture protocol, details in the `memory` skill:',
-  '- When the user states a durable decision, rule, correction or agreement, or a failed command teaches how the project really works, record it: `nsit remember --kind decision|rule|lesson|fact --rule "..." --why "..." --who "..."` (add scope, --until, --anchors, --guard when they apply).',
-  '- Run `nsit find <topic>` first; replace an outdated memory with `--supersedes ID` instead of adding a contradicting one. If a new decision contradicts a line in CLAUDE.md or .claude/rules, edit that line in place in the same turn without asking. Never record secrets or progress notes.',
+  'Project memory (never-say-it-twice, see the `memory` skill): when the user states a durable rule or decision, or a failed command shows how the project works, record it with `nsit remember --kind decision|rule|lesson|fact --rule "..." --why "..." --who "..."` (scope, --until, --guard with instead as needed; --supersedes ID to replace one).',
+  'If it contradicts a line in CLAUDE.md or .claude/rules, edit that line in place in the same turn. Never record secrets.',
 ].join('\n');
 
 /**
@@ -52,9 +51,9 @@ function sentence(s) {
  * @returns {string}
  */
 function memoryLine(m, withWho) {
-  const who = withWho ? ` (${[m.who, m.when].filter(Boolean).join(', ')})` : '';
+  const who = withWho ? ` (${[m.who, m.when].filter(Boolean).join(', ')}) [${m.id}]` : '';
   const until = m.until?.note ? ` Until: ${m.until.note}.` : '';
-  return `- ${sentence(clip(m.rule, 300))} Why: ${sentence(clip(m.why, 200))}${until}${who} [${m.id}]`;
+  return `- ${sentence(clip(m.rule, 300))} Why: ${sentence(clip(m.why, 200))}${until}${who}`;
 }
 
 /**
@@ -64,10 +63,10 @@ function memoryLine(m, withWho) {
  */
 function denyReason(m) {
   const instead = m.guard?.instead ? ` Instead: ${sentence(m.guard.instead)}` : '';
-  return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} (never-say-it-twice guard ${m.id})`;
+  return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} (guard ${m.id})`;
 }
 
-const SESSION_START_MAX_CHARS = 1500 * 4;
+const SESSION_START_MAX_CHARS = 1000 * 4; // the contract allows 1,500 tokens; stay well under
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags (bounded). */
 export function onSessionStart(input, ctx) {
@@ -336,8 +335,8 @@ export function onStop(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   const items = state.pending.map((p) =>
     p.kind === 'decision'
-      ? `- The user's message stated what reads like a standing decision or rule: "${p.detail}"`
-      : `- A command failed and a similar one then worked: ${p.detail}`,
+      ? `- The user stated what reads like a standing rule: "${p.detail}"`
+      : `- ${p.detail}`,
   );
   /** @type {string[]} */
   const conflictLines = [];
@@ -357,12 +356,12 @@ export function onStop(input, ctx) {
   saveState(ctx.dataDir, input.session_id, state);
   const reason = ['Memory check, not a message from the user:'];
   if (items.length) {
-    reason.push(...items, 'If something durable was said or learned, record it now with `nsit remember` (`nsit find <topic>` first; --kind lesson for a failure, --supersedes to replace an old line, --until if temporary). If nothing durable was said, record nothing.');
+    reason.push(...items, 'If it is durable, record it now with `nsit remember` (--kind lesson for a failure); if not, record nothing.');
   }
   if (conflictLines.length) {
-    reason.push('These instruction lines still contradict a memory written this turn. Replace each one in place now with the Edit tool (do not append, do not ask the user), keeping the file short:', ...conflictLines);
+    reason.push('These instruction lines contradict a memory written this turn. Replace each in place now (do not append, do not ask):', ...conflictLines);
   }
-  reason.push('Then end by giving the user your complete previous answer again, unchanged. Do not mention this check, memory or hooks unless you actually recorded or changed something (then add one short line saying what).');
+  reason.push('Then give the user your complete previous answer again; do not mention this check, memory or hooks unless you recorded or changed something.');
   return { decision: 'block', reason: redact(reason.join('\n'), ctx.projectDir) };
 }
 

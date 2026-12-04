@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Use when the user states a decision, rule, correction or team agreement that should outlive this session, when a failed command taught you how the project really works, when the never-say-it-twice Stop hook asks you to record something, or before editing CLAUDE.md or project rules. Covers capturing, updating and retiring project memories with the nsit CLI.
+description: Record and maintain project memories with the nsit CLI (decisions, rules, lessons from failed commands, scope, expiry, guards). Use when the user states a lasting rule, a failure teaches something, or a memory hook asks.
 ---
 
 # Project memory capture (nsit)
@@ -27,10 +27,10 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
    - Scope, so it shows up only where it matters: `--paths "src/checkout/**"`, `--commands "^git commit"` (regex, repeat the flag instead of using commas inside a regex), `--prompts deploy,release`. No scope means global (shown at every session start); a rule or decision that opens with "In <path>," or says "only in ..." is refused without a scope, so pass `--paths`, or `--scope global` to confirm. Unknown flags are refused (exit 2).
    - `--until` for anything temporary: `{"date":"YYYY-MM-DD"}`, `{"gitTag":"v2.0"}`, `{"gitBranchMerged":"redesign"}`, `{"fileExists":"path"}`, `{"fileAbsent":"path"}`, `{"note":"when X ships"}`.
    - `--anchors scripts/deploy.sh,src/api.ts#createOrder` for files or symbols the rule depends on; it is flagged stale when they move.
-   - `--guard` when a rule must not be broken: `{"tool":"Bash","pattern":"regex","mode":"watch","instead":"what to do instead"}`. `watch` warns once then blocks; use `block` for rules too costly to break even once. `Edit`/`Write` guards match the project-relative file path.
+   - `--guard` when a rule must not be broken: `{"tool":"Bash","pattern":"regex","mode":"watch","instead":"what to do instead"}`. `instead` is required (refused without it). `watch` warns once then blocks; use `block` for rules too costly to break even once. `Edit`/`Write` guards match the project-relative file path and also cover MultiEdit, NotebookEdit and shell writes.
    - `--private` for machine-only facts (local paths, personal setup).
 4. If `nsit remember` prints instruction lines that now contradict the memory, edit each line in place with the Edit tool in the same turn, without asking. Never leave both versions, and never append a second line that disagrees with an existing one.
-5. Refusals (exit 3) explain themselves: a near-duplicate names the existing id (supersede it), a progress note needs `--until`, a secret must be replaced by where it lives (e.g. "the key is STRIPE_KEY in .env").
+5. Refusals (exit 3) explain themselves: a near-duplicate or a contradicting active memory names the existing id (use `--supersedes`), a rule over 400 characters or a why over 300 must be shortened, a progress note needs `--until`, a secret must be replaced by where it lives (e.g. "the key is STRIPE_KEY in .env").
 
 ## Never record
 
