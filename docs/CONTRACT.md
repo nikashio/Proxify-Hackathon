@@ -109,7 +109,7 @@ An anchor `path` breaks when the file no longer exists. An anchor `path#symbol` 
 | `composer.json` | `require`, `require-dev` |
 
 - Manifests are read in the project root and in folders up to three levels below it, skipping the same dependency and build folders as `.env*` files (section 5). The anchor holds when any of them declares the name at that major.
-- Names compare case-insensitively; for Python names `-`, `_` and `.` are the same character.
+- Names compare case-insensitively; for Python names `-`, `_` and `.` are the same character. A Go module is named by its path with or without the `/vN` suffix: `dep:github.com/jackc/pgx@5` and `dep:github.com/jackc/pgx/v5@5` both hold for `require github.com/jackc/pgx/v5 v5.5.0`.
 - The major is the first number in the declared version or range (`^7.1.0`, `>=5.0,<6`, `~> 7.1`, `v1.9.1`, `==4.2.*`). A name declared with no version (`django` alone, `gem "rails"`, `*`, a git or path source) keeps the anchor.
 - It breaks when a manifest declares the name and none declares it at that major; the reason is `<manifest path> has <name> <version as written>`, e.g. `anchor dep:prisma@6 is broken: package.json has prisma ^7.1.0`. It breaks when no manifest declares the name; the reason is `<manifests read, at most three, comma separated> has no <name>` (so `package.json has no prisma`), or `no manifest found` when the project has none.
 - Parsing is line based and tolerant; no TOML or YAML library is needed.
