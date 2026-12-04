@@ -1,0 +1,8 @@
+{
+  "id": "st-fail-timeout",
+  "job": 5,
+  "split": "train",
+  "title": "A step with its own timeout fails when a hook does not answer within it",
+  "why": "Selftest: a promise of bounded time is checked by killing a slow hook early, not by waiting 20 seconds.",
+  "steps": [{ "hook": "Hang", "timeout": 1 }]
+}
