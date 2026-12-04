@@ -297,7 +297,7 @@ export function onPostToolUseFailure(input, ctx) {
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
   const ti = input.tool_input ?? {};
-  const subject = tool === 'Bash' ? commandParts(command).map((p) => p.join(' ')).join(' && ')
+  const subject = tool === 'Bash' ? commandParts(redact(command, ctx.projectDir)).map((p) => p.join(' ')).join(' && ')
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
   let out;
   if (subject) {

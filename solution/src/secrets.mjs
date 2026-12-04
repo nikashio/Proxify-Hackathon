@@ -179,6 +179,39 @@ export function envValues(projectDir) {
  */
 export function findSecrets(text, projectDir) {
   if (!text) return [];
+  const hits = scan(text, projectDir);
+  // Shell line continuations (backslash, newline, indentation) join two lines into one word
+  // for the shell. Scan the joined copy too and map its hits back onto the original text,
+  // so every form is covered across a continuation, including a value split in the middle.
+  if (/\\\r?\n/.test(text)) {
+    /** @type {number[]} */
+    const map = [];
+    let joined = '';
+    const re = /\\\r?\n[ \t]*/g;
+    let pos = 0;
+    for (const m of text.matchAll(re)) {
+      const at = m.index ?? 0;
+      for (let k = pos; k < at; k++) { map.push(k); joined += text[k]; }
+      pos = at + m[0].length;
+    }
+    for (let k = pos; k < text.length; k++) { map.push(k); joined += text[k]; }
+    for (const h of scan(joined, projectDir)) {
+      if (h.length <= 0) continue;
+      const start = map[h.index];
+      const end = map[h.index + h.length - 1] + 1;
+      hits.push({ kind: h.kind, index: start, length: end - start });
+    }
+  }
+  return hits.filter((h) => h.length > 0).sort((a, b) => a.index - b.index);
+}
+
+/**
+ * One pass of every secret form over a text.
+ * @param {string} text
+ * @param {string} projectDir
+ * @returns {SecretHit[]}
+ */
+function scan(text, projectDir) {
   /** @type {SecretHit[]} */
   const hits = [];
   for (const re of TOKEN_PATTERNS) {
@@ -239,7 +272,7 @@ export function findSecrets(text, projectDir) {
       from = i + value.length;
     }
   }
-  return hits.filter((h) => h.length > 0).sort((a, b) => a.index - b.index);
+  return hits;
 }
 
 /**
