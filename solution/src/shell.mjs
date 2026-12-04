@@ -26,7 +26,31 @@
  * @property {string} text
  * @property {Part[]} parts
  * @property {Uint8Array} masked  1 where a character is inside quotes or a heredoc body
+ * @property {string[]} subs       contents of $(...) and backticks: commands of their own
  */
+
+/**
+ * Index of the `)` that closes the `$(` at i (or of the closing backtick), or the end.
+ * @param {string} text
+ * @param {number} i index of `$` (for `$(`) or of the opening backtick
+ * @returns {number}
+ */
+function closeOf(text, i) {
+  if (text[i] === '`') {
+    let j = i + 1;
+    while (j < text.length && text[j] !== '`') j += text[j] === '\\' ? 2 : 1;
+    return Math.min(j, text.length);
+  }
+  let depth = 0;
+  for (let j = i + 1; j < text.length; j++) {
+    const c = text[j];
+    if (c === '\\') { j++; continue; }
+    if (c === "'") { const k = text.indexOf("'", j + 1); j = k === -1 ? text.length : k; continue; }
+    if (c === '(') depth++;
+    else if (c === ')') { depth--; if (depth === 0) return j; }
+  }
+  return text.length;
+}
 
 /**
  * Read a command into parts and words.
@@ -37,6 +61,17 @@ export function parseCommand(command) {
   const text = command || '';
   const n = text.length;
   const masked = new Uint8Array(n);
+  /** @type {string[]} */
+  const subs = [];
+  /**
+   * Record a substitution starting at i; returns the index of its last character.
+   * @param {number} i
+   */
+  const takeSub = (i) => {
+    const close = closeOf(text, i);
+    subs.push(text.slice(i + (text[i] === '`' ? 1 : 2), close));
+    return Math.min(close, n - 1);
+  };
   /** @type {Part[]} */
   const parts = [];
   /** @type {Part} */
@@ -113,6 +148,13 @@ export function parseCommand(command) {
       quoted = true;
       let j = i + 1;
       while (j < n && text[j] !== c) {
+        if (c === '"' && ((text[j] === '$' && text[j + 1] === '(') || text[j] === '`')) {
+          // a command substitution runs, even inside double quotes: not masked
+          const end = takeSub(j);
+          buf += text.slice(j, end + 1);
+          j = end + 1;
+          continue;
+        }
         if (c === '"' && text[j] === '\\' && j + 1 < n) { masked[j] = 1; j++; }
         masked[j] = 1;
         buf += text[j];
@@ -130,6 +172,14 @@ export function parseCommand(command) {
       } else endPart(i + 1);
       continue;
     }
+    if ((c === '$' && text[i + 1] === '(') || c === '`') {
+      if (wordStart === -1) wordStart = i;
+      const end = takeSub(i);
+      buf += text.slice(i, end + 1);
+      i = end;
+      continue;
+    }
+    if (c === '(' || c === ')') { endPart(i + 1); continue; }
     if (c === ' ' || c === '\t') { endWord(); continue; }
     if (c === ';') { endPart(i + 1); continue; }
     if (c === '&' && text[i + 1] === '&') { endPart(i + 2); i++; continue; }
@@ -137,7 +187,7 @@ export function parseCommand(command) {
     if (c === '|') { endPart(i + 1); continue; }
     if (c === '&' && text[i + 1] === '>') {
       const op = text[i + 2] === '>' ? '>>' : '>';
-      pushOp(op, i);
+      pushOp(op, i); // &> file
       i += op.length;
       continue;
     }
@@ -165,10 +215,19 @@ export function parseCommand(command) {
     buf += c;
   }
   endPart(n);
-  return { text, parts, masked };
+  return { text, parts, masked, subs };
 }
 
 const WRAPPERS = new Set(['sudo', 'env', 'time', 'nice', 'nohup', 'command', 'exec', 'npx']);
+/** Wrapper options that take a value (the value goes with the wrapper). */
+const WRAPPER_VALUED = /** @type {Record<string, RegExp>} */ ({
+  sudo: /^-[ugUCDhprT]$/,
+  env: /^-[uSC]$/,
+  nice: /^-n$/,
+  exec: /^-a$/,
+});
+/** Shell keywords and group markers after which a part's command starts. */
+const KEYWORDS = new Set(['{', '}', '!', 'then', 'do', 'else', 'elif', 'if', 'while', 'until', 'fi', 'done']);
 
 /**
  * Index of the first word of a part that is the program, after leading
@@ -184,6 +243,7 @@ export function programIndex(words, withNpx = false) {
     const w = words[i];
     if (!w) return -1;
     if (w.op) return -1;
+    if (!w.quoted && KEYWORDS.has(w.text)) { i++; continue; }
     if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w.text)) { i++; continue; }
     if (w.text === 'timeout') {
       i++;
@@ -194,9 +254,10 @@ export function programIndex(words, withNpx = false) {
     if (WRAPPERS.has(w.text) && (withNpx || w.text !== 'npx')) {
       const name = w.text;
       i++;
-      while (words[i] && words[i].text.startsWith('-')) {
-        i += name === 'nice' && words[i].text === '-n' ? 2 : 1;
+      while (words[i] && words[i].text.startsWith('-') && words[i].text !== '--') {
+        i += WRAPPER_VALUED[name]?.test(words[i].text) ? 2 : 1;
       }
+      if (words[i] && words[i].text === '--') i++;
       continue;
     }
     return i;
@@ -232,6 +293,21 @@ export function isCdOnly(part) {
 }
 
 /**
+ * git's subcommand after its global options (-C dir, -c name=value, --git-dir=..., ...).
+ * @param {string[]} args the words after `git`
+ * @returns {{ word: string, at: number } | null}
+ */
+export function gitSubcommand(args) {
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (/^-[Cc]$|^--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix)$/.test(a)) { k++; continue; }
+    if (a.startsWith('-')) continue;
+    return { word: a, at: k };
+  }
+  return null;
+}
+
+/**
  * Program name of a part, with the subcommand for git ("git commit").
  * @param {Part} part
  * @returns {string}
@@ -241,8 +317,8 @@ function programName(part) {
   if (!w.length) return '';
   const prog = w[0].text.replace(/^.*\//, '');
   if (prog === 'git') {
-    const sub = w.slice(1).find((x) => !x.text.startsWith('-'));
-    return sub ? `git ${sub.text}` : 'git';
+    const sub = gitSubcommand(w.slice(1).map((x) => x.text));
+    return sub ? `git ${sub.word}` : 'git';
   }
   return prog;
 }
@@ -312,6 +388,27 @@ export function innerCommands(part) {
 }
 
 /**
+ * File arguments of `sed -i` / `perl -i`: never the script, which is the value of
+ * -e/-f (sed) or -e (perl), or else the first non-option argument.
+ * @param {string[]} args
+ * @param {RegExp} scriptFlag an option whose value is a script
+ * @returns {string[]}
+ */
+function inPlaceFiles(args, scriptFlag) {
+  /** @type {string[]} */
+  const files = [];
+  let sawScriptFlag = false;
+  for (let k = 0; k < args.length; k++) {
+    const a = args[k];
+    if (scriptFlag.test(a)) { sawScriptFlag = true; k++; continue; }
+    if (a === '-i' && args[k + 1] === '') { k++; continue; } // BSD sed -i ''
+    if (a.startsWith('-')) continue;
+    files.push(a);
+  }
+  return sawScriptFlag ? files : files.slice(1);
+}
+
+/**
  * The files a part writes to: redirect targets, tee, sed -i, perl -i, the
  * destination of mv or cp, rm, truncate, git checkout -- and git restore.
  * @param {Part} part
@@ -322,7 +419,10 @@ export function writeTargets(part) {
   const out = [];
   const ws = part.words;
   for (let k = 0; k < ws.length; k++) {
-    if (ws[k].op && (ws[k].text === '>' || ws[k].text === '>>') && ws[k + 1] && !ws[k + 1].op) out.push(ws[k + 1].text);
+    const next = ws[k + 1];
+    if (!ws[k].op || !next || next.op) continue;
+    if (ws[k].text === '>' || ws[k].text === '>>') out.push(next.text);
+    else if (ws[k].text === '>&' && !/^(?:\d+|-)$/.test(next.text)) out.push(next.text); // >& file
   }
   const w = programWords(part);
   if (!w.length) return out;
@@ -330,8 +430,8 @@ export function writeTargets(part) {
   const args = w.slice(1).map((x) => x.text);
   const plain = args.filter((a) => !a.startsWith('-'));
   if (prog === 'tee') out.push(...plain);
-  else if (prog === 'sed' && args.some((a) => /^-[a-zA-Z]*i/.test(a) || a.startsWith('--in-place'))) out.push(...plain);
-  else if (prog === 'perl' && args.some((a) => /^-[a-zA-Z]*i/.test(a))) out.push(...plain);
+  else if (prog === 'sed' && args.some((a) => /^-[a-zA-Z]*i/.test(a) || a.startsWith('--in-place'))) out.push(...inPlaceFiles(args, /^-[a-zA-Z]*[ef]$|^--(?:expression|file)$/));
+  else if (prog === 'perl' && args.some((a) => /^-[a-zA-Z]*i/.test(a))) out.push(...inPlaceFiles(args, /^-[a-zA-Z]*e$|^-[a-zA-Z]*E$/));
   else if ((prog === 'mv' || prog === 'cp') && plain.length >= 2) {
     const t = args.findIndex((a) => a === '-t' || a === '--target-directory');
     out.push(t !== -1 && args[t + 1] ? args[t + 1] : plain[plain.length - 1]);
@@ -341,11 +441,11 @@ export function writeTargets(part) {
       if (args[k] === '-s' || args[k] === '-r') { k++; continue; }
       if (!args[k].startsWith('-')) out.push(args[k]);
     }
-  } else if (prog === 'git' && args[0] === 'checkout') {
+  } else if (prog === 'git' && gitSubcommand(args)?.word === 'checkout') {
     const dd = args.indexOf('--');
     if (dd !== -1) out.push(...args.slice(dd + 1));
-  } else if (prog === 'git' && args[0] === 'restore') {
-    for (let k = 1; k < args.length; k++) {
+  } else if (prog === 'git' && gitSubcommand(args)?.word === 'restore') {
+    for (let k = (gitSubcommand(args)?.at ?? 0) + 1; k < args.length; k++) {
       if (args[k] === '-s' || args[k] === '--source') { k++; continue; }
       if (!args[k].startsWith('-')) out.push(args[k]);
     }

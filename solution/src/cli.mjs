@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runContext } from './context.mjs';
-import { loadMemories, saveMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS } from './store.mjs';
+import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress } from './text.mjs';
 import { safeRegExp } from './match.mjs';
@@ -299,6 +299,9 @@ function cmdRemember(args, ctx) {
   const all = loadMemories(ctx.projectDir);
   const old = supersedes ? all.find((m) => m.id === supersedes) : undefined;
   if (supersedes && !old) return refuse(`--supersedes ${supersedes}: no memory with that id (see nsit list --all)`);
+  if (old && old.status === 'retired') {
+    return refuse(`--supersedes ${old.id}: that memory is already retired (${old.retiredReason || 'no reason recorded'}). Supersede the memory that replaced it, or record this one without --supersedes.`);
+  }
 
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
@@ -344,7 +347,7 @@ function cmdRemember(args, ctx) {
   if (guard) memory.guard = guard;
   if (old) memory.supersedes = old.id;
 
-  saveMemory(ctx.projectDir, memory);
+  createMemory(ctx.projectDir, memory);
   if (tier === 'local') ensureLocalExcluded(ctx.projectDir);
   if (old) updateMemory(old, (m) => { m.status = 'retired'; m.retiredReason = `superseded by ${memory.id}`; });
 

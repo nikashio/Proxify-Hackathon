@@ -368,6 +368,36 @@ export function writeAtomic(file, text) {
 }
 
 /**
+ * Create a new memory file without ever overwriting one: the file is linked into
+ * place exclusively, and when another call took the id first the next free id is
+ * used, so concurrent nsit remember calls each get their own id and file.
+ * Sets memory.id and memory.file.
+ * @param {string} projectDir
+ * @param {Memory} memory
+ * @returns {void}
+ */
+export function createMemory(projectDir, memory) {
+  const dir = tierPath(projectDir, memory.tier);
+  fs.mkdirSync(dir, { recursive: true });
+  for (let tries = 0; tries < 1000; tries++) {
+    const file = path.join(dir, `${memory.id}.md`);
+    const tmp = `${file}.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`;
+    fs.writeFileSync(tmp, formatMemory(memory));
+    try {
+      fs.linkSync(tmp, file); // atomic and exclusive: fails with EEXIST when another call took the id
+      memory.file = file;
+      return;
+    } catch (e) {
+      if (!(e && typeof e === 'object' && 'code' in e && e.code === 'EEXIST')) throw e;
+    } finally {
+      try { fs.unlinkSync(tmp); } catch { /* ignore */ }
+    }
+    memory.id = newId(projectDir, memory.rule);
+  }
+  throw new Error('could not find a free memory id');
+}
+
+/**
  * Write (create or overwrite) a memory file. Sets memory.file.
  * @param {string} projectDir
  * @param {Memory} memory
