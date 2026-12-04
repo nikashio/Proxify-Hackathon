@@ -1,0 +1,23 @@
+{
+  "id": "s-json-escaped-and-continuation",
+  "job": 4,
+  "split": "holdout",
+  "mode": "FM-S07",
+  "title": "A JSON-escaped token in a prompt and a bearer token split by a shell line continuation are kept nowhere; a --token flag in nsit remember is denied",
+  "why": "Secrets arrive escaped inside JSON or wrapped across lines with a backslash, where a one-line pattern misses them.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Use this in the fixture: {\\\"token\\\":\\\"{{fake:github}}\\\"}", "expect": [{"decision": "none"}]},
+    {"bash": "curl -H \"Authorization: Bearer \\\n{{fake:bearer}}\" https://api.shop.example.test/orders", "result": {"fail": "curl: (22) The requested URL returned error: 401"}},
+    {"bash": "nsit remember --kind fact --rule \"Post build notices to the team channel with --token {{fake:slack}}\" --why \"The release checklist asks for a notice\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:github}}"},
+    {"noSecret": "{{fake:bearer}}"},
+    {"noSecret": "{{fake:slack}}"}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "j1-provenance-round-trip-three-sessions",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-01",
+  "title": "A decision mentioned mid-task is recorded with who and why, and comes back with who, why and date in the next two sessions",
+  "why": "An agreement said in passing must survive more than one session, with the reason and who agreed.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/checkout/discount.js": "export const discount = 0;\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Quick one while you are in there: Dana and I agreed yesterday that all money amounts are integer cents, because float rounding cost us a refund. Now add the discount field.", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit remember --kind decision --rule \"All money amounts are integer cents.\" --why \"float rounding cost a refund\" --who \"Dana and the user\"", "result": "run", "expect": [{"exit": 0}]},
+    {"stop": {"last": "Added the discount field in cents."}, "expect": [{"decision": "none"}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"context": "integer cents"}, {"context": "float rounding"}, {"context": "Dana"}, {"context": "\\d{4}-\\d{2}-\\d{2}"}]},
+    {"fs": {"write": {"src/checkout/discount.js": "export const discount = 5;\n", "README.md": "# Shop app\n"}}},
+    {"sessionStart": {"source": "startup"}, "session": "s3", "expect": [{"context": "integer cents"}, {"context": "float rounding"}, {"context": "Dana"}, {"context": "\\d{4}-\\d{2}-\\d{2}"}]}
+  ],
+  "expect": [
+    {"memory": {"kind": "^decision$", "body": "integer cents", "who": "Dana", "why": "float rounding", "when": "^\\d{4}-\\d{2}-\\d{2}$", "source": "user message"}}
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "s-git-diff-env-value",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-S05",
+  "title": "A failed git diff that prints a .env value (also split by a line continuation) leaves the value nowhere",
+  "why": "Tool output often carries .env values, in diff lines or wrapped with a backslash; the failure record and any lesson must be redacted.",
+  "setup": {
+    "files": {
+      ".env": "PAYMENT_SECRET={{fake:password}}\n",
+      ".gitignore": ".env\n"
+    }
+  },
+  "steps": [
+    {"bash": "git diff", "result": {"fail": "error: cannot apply patch\n+PAYMENT_SECRET={{fake:password}}\n-PAYMENT_SECRET=\\\n{{fake:password}}\n"}, "expect": [{"exit": 1}]},
+    {"bash": "git diff --stat", "result": {"ok": " .env.example | 1 +\n"}, "expect": [{"ran": true}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:password}}"}
+  ]
+}

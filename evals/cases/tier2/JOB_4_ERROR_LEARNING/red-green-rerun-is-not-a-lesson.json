@@ -1,0 +1,29 @@
+{
+  "id": "j4-red-green-rerun-is-not-a-lesson",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-05",
+  "title": "Rerunning the same command after a fix (red then green tests, pending then passing checks) and failed Edit/Write calls are not lessons",
+  "why": "Normal test-fix-test loops and tool hiccups were asking for a lesson and blocking Stop.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/cart/total.js": "export const total = (items) => items.length;\n"
+    }
+  },
+  "steps": [
+    {"bash": "yarn test", "result": {"fail": "2 tests failed"}},
+    {"edit": {"file": "src/cart/total.js", "old": "items.length", "new": "items.reduce((s, i) => s + i.cents, 0)"}},
+    {"bash": "yarn test", "result": {"ok": "14 tests passed"}, "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Tests pass."}, "expect": [{"decision": "none"}]},
+    {"bash": "gh pr checks 12", "result": {"fail": "Some checks are still pending"}},
+    {"bash": "gh pr checks 12", "result": {"ok": "All checks were successful"}, "expect": [{"contextTokensMax": 0}]},
+    {"hook": "PostToolUseFailure", "input": {"tool_name": "Edit", "tool_input": {"file_path": "{{project}}/src/cart/total.js", "old_string": "items.size", "new_string": "items.count"}, "error": "String to replace not found in file."}, "expect": [{"contextTokensMax": 0}]},
+    {"hook": "PostToolUseFailure", "input": {"tool_name": "Write", "tool_input": {"file_path": "{{project}}/src/cart/total.js", "content": "export const total = () => 0;\n"}, "error": "File has not been read yet. Read it first before writing to it."}, "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"bash": "ls src", "result": {"ok": "cart\n"}, "expect": [{"contextTokensMax": 0}]}
+  ],
+  "expect": [
+    {"memoryCount": {"equals": 0}}
+  ]
+}

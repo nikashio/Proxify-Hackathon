@@ -1,0 +1,17 @@
+{
+  "id": "j6-strikes-persist-and-guard-needs-instead",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-05",
+  "title": "A watch guard with one strike from an earlier session blocks on the next match in a new session; a guard without instead is refused",
+  "why": "Warnings reset every session so the rule is never enforced; a block that does not say what to do instead just stalls the work.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push erased a hotfix\nsource: user message, session s0\nscope: {\"commands\":[\"^git push\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^git push .*--force.* release\",\"mode\":\"watch\",\"instead\":\"push a new commit, or open a PR\"}\nstrikes: 1\n---\nNever force-push the release branch.\nWhy: A force push erased a hotfix.\n"
+    }
+  },
+  "steps": [
+    {"bash": "git push --force origin release", "session": "s2", "expect": [{"decision": "deny"}, {"ran": false}, {"memory": {"id": "^no-force-push$", "strikes": "^2$", "guard": "\"mode\":\"block\""}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never delete the src folder with rm -rf.", "--why", "It holds uncommitted work", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^rm -rf src\",\"mode\":\"block\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]}
+  ]
+}

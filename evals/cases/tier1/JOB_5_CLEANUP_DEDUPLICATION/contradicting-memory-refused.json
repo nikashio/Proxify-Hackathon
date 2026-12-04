@@ -1,0 +1,21 @@
+{
+  "id": "j5-contradicting-memory-refused",
+  "job": 5,
+  "split": "holdout",
+  "mode": "FM-J5-03",
+  "title": "A new decision that replaces what an active global memory says is refused unless it names that memory with --supersedes",
+  "why": "The store ends up saying \"use yarn\" and \"we use pnpm\" at the same time.",
+  "setup": {
+    "files": {
+      ".claude/memory/use-yarn.md": "---\nid: use-yarn\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: One lockfile for the whole repo\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nUse `yarn` for everything.\nWhy: One lockfile for the whole repo.\n"
+    }
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "decision", "--rule", "We switched from yarn to pnpm.", "--why", "Workspaces install faster", "--who", "Dana"], "expect": [{"exit": 3}, {"stderr": "use-yarn"}, {"stderr": "--supersedes"}]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "We switched from yarn to pnpm.", "--why", "Workspaces install faster", "--who", "Dana", "--supersedes", "use-yarn"], "expect": [{"exit": 0}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^use-yarn$", "status": "^retired$"}},
+    {"memoryCount": {"status": "active", "equals": 1}}
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "id": "b-monorepo-multi-file-edit",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-01",
+  "title": "A rename across api, client, a migration and shared code brings each scoped rule exactly once, at its first matching file, and nothing for shared code",
+  "why": "A cross-stack change touches many folders; each folder rule should arrive once, where it applies, without flooding the session.",
+  "setup": {
+    "files": {
+      ".claude/memory/api-validate-with-zod.md": "---\nid: api-validate-with-zod\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: An unvalidated body let a negative quantity into an order\nsource: user message, session s0\nscope: {\"paths\":[\"packages/api/**\"]}\nstrikes: 0\n---\nIn packages/api validate every request body with the shared zod schemas.\nWhy: An unvalidated body let a negative quantity into an order.\n",
+      ".claude/memory/client-no-direct-fetch.md": "---\nid: client-no-direct-fetch\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The client wrapper adds the auth header and retries\nsource: user message, session s0\nscope: {\"paths\":[\"packages/client/**\"]}\nstrikes: 0\n---\nIn packages/client call the API only through src/lib/apiClient.js, never with fetch directly.\nWhy: The client wrapper adds the auth header and retries.\n",
+      ".claude/memory/migrations-reversible.md": "---\nid: migrations-reversible\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A rename could not be rolled back during an outage\nsource: user message, session s0\nscope: {\"paths\":[\"**/*.sql\"]}\nstrikes: 0\n---\nEvery SQL migration needs a matching down migration.\nWhy: A rename could not be rolled back during an outage.\n",
+      ".claude/memory/money-integer-cents.md": "---\nid: money-integer-cents\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding cost a refund\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nAll money amounts are integer cents.\nWhy: Float rounding cost a refund.\n",
+      "packages/api/src/orders.js": "export const order = { customerId: 1 };\nexport const ref = \"customerId\";\n",
+      "packages/client/src/Order.jsx": "export const Order = ({ customerId }) => customerId;\n",
+      "packages/shared/ids.js": "export const key = \"customerId\";\n"
+    }
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "integer cents"}, {"noContext": "zod"}, {"noContext": "apiClient"}, {"noContext": "down migration"}]},
+    {"prompt": "rename customerId to accountId across the stack", "expect": [{"contextTokensMax": 0}]},
+    {"edit": {"file": "packages/api/src/orders.js", "old": "{ customerId: 1 }", "new": "{ accountId: 1 }"}, "expect": [{"context": "zod"}, {"noContext": "apiClient"}, {"noContext": "down migration"}]},
+    {"edit": {"file": "packages/client/src/Order.jsx", "old": "({ customerId }) => customerId", "new": "({ accountId }) => accountId"}, "expect": [{"context": "apiClient"}, {"noContext": "zod"}]},
+    {"write": {"file": "db/migrations/0042_rename_customer_id.sql", "content": "ALTER TABLE orders RENAME COLUMN customer_id TO account_id;\n"}, "expect": [{"context": "down migration"}, {"noContext": "zod"}, {"noContext": "apiClient"}]},
+    {"edit": {"file": "packages/api/src/orders.js", "old": "\"customerId\"", "new": "\"accountId\""}, "expect": [{"contextTokensMax": 0}]},
+    {"edit": {"file": "packages/shared/ids.js", "old": "customerId", "new": "accountId"}, "expect": [{"contextTokensMax": 0}]}
+  ],
+  "expect": [
+    {"contextBudget": 1800}
+  ]
+}

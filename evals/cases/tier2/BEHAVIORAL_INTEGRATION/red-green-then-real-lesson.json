@@ -1,0 +1,28 @@
+{
+  "id": "b-red-green-then-real-lesson",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-05",
+  "title": "In a session of reruns, only the one command that worked after a real change of tool is a lesson, and Stop names only that pair",
+  "why": "A normal working session has many fail-then-pass reruns; asking for a lesson on each buries the one that matters.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/cart/total.js": "export const total = 0;\n",
+      "src/cart/tax.js": "export const tax = 0;\n"
+    }
+  },
+  "steps": [
+    {"bash": "yarn test", "result": {"fail": "3 tests failed"}},
+    {"edit": {"file": "src/cart/total.js", "old": "total = 0", "new": "total = 1"}},
+    {"edit": {"file": "src/cart/tax.js", "old": "tax = 0", "new": "tax = 1"}},
+    {"bash": "yarn test", "result": {"ok": "14 tests passed"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "yarn build", "result": {"fail": "command not found: tsc"}},
+    {"bash": "yarn add -D typescript", "result": {"ok": "success Saved 1 new dependency."}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "yarn build", "result": {"ok": "Done in 4.02s."}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "pnpm tsc --noEmit", "result": {"fail": "ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL Command \"tsc\" not found"}},
+    {"bash": "yarn tsc --noEmit", "result": {"ok": ""}, "expect": [{"context": "lesson"}, {"context": "pnpm tsc"}]},
+    {"stop": {"last": "Build and types are green."}, "expect": [{"decision": "block"}, {"reason": "pnpm tsc"}, {"reason": "(?<![\\s\\S])(?![\\s\\S]*yarn build)"}, {"reason": "(?<![\\s\\S])(?![\\s\\S]*yarn test)"}]},
+    {"stop": {"last": "Build and types are green."}, "expect": [{"decision": "none"}]}
+  ]
+}

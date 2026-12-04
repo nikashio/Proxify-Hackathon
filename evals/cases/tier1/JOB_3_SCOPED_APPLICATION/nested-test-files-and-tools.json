@@ -1,0 +1,24 @@
+{
+  "id": "j3-nested-test-files-and-tools",
+  "job": 3,
+  "split": "holdout",
+  "mode": "FM-J3-05",
+  "title": "A **/*.test.js rule reaches nested test files under Edit and MultiEdit, not source files; a notebooks/** rule reaches NotebookEdit",
+  "why": "Rules keyed to file kinds are skipped when the change goes through MultiEdit or NotebookEdit.",
+  "setup": {
+    "files": {
+      ".claude/memory/tests-no-network.md": "---\nid: tests-no-network\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Network calls made the suite flaky in CI\nsource: user message, session s0\nscope: {\"paths\":[\"**/*.test.js\"]}\nstrikes: 0\n---\nTest files must not call the network; use the fixtures in tests/fixtures.\nWhy: Network calls made the suite flaky in CI.\n",
+      ".claude/memory/notebooks-clear-outputs.md": "---\nid: notebooks-clear-outputs\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Outputs held customer emails once\nsource: user message, session s0\nscope: {\"paths\":[\"notebooks/**\"]}\nstrikes: 0\n---\nClear notebook outputs before committing anything under notebooks.\nWhy: Outputs held customer emails once.\n",
+      "src/cart/cart.test.js": "test(\"a\", () => {});\n",
+      "src/cart/cart.js": "export const cart = [];\n",
+      "tests/api.test.js": "test(\"b\", () => {});\n",
+      "notebooks/report.ipynb": "{\"cells\": [{\"cell_type\": \"code\", \"source\": [\"print(1)\"]}], \"nbformat\": 4}\n"
+    }
+  },
+  "steps": [
+    {"edit": {"file": "src/cart/cart.test.js", "old": "\"a\"", "new": "\"adds\""}, "expect": [{"context": "network"}]},
+    {"edit": {"file": "src/cart/cart.js", "old": "[]", "new": "[1]"}, "expect": [{"contextTokensMax": 0}]},
+    {"edit": {"file": "tests/api.test.js", "old": "\"b\"", "new": "\"lists\"", "tool": "MultiEdit"}, "expect": [{"context": "network"}]},
+    {"edit": {"file": "notebooks/report.ipynb", "old": "print(1)", "new": "print(2)", "tool": "NotebookEdit"}, "expect": [{"context": "notebook outputs"}]}
+  ]
+}

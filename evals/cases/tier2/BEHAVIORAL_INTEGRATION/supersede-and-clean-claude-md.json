@@ -1,0 +1,26 @@
+{
+  "id": "b-supersede-and-clean-claude-md",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-B04",
+  "title": "A pnpm decision lists the CLAUDE.md lines it contradicts, Stop blocks once until they are replaced in place, and lint is clean after",
+  "why": "The decision was recorded but CLAUDE.md kept saying npm, so the next session followed the stale file.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Run tests with `npm test`.\n- Use npm for installs.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "we moved to pnpm last week, team decision, npm is gone", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit remember --kind decision --rule \"Use pnpm, not npm.\" --why \"team decision, pnpm workspaces install faster\" --who \"the team\"", "result": "run", "expect": [{"exit": 0}, {"stdout": "CLAUDE\\.md:3"}, {"stdout": "CLAUDE\\.md:4"}]},
+    {"stop": {"last": "Recorded the pnpm decision."}, "expect": [{"decision": "block"}, {"reason": "CLAUDE\\.md:3"}]},
+    {"edit": {"file": "CLAUDE.md", "old": "`npm test`", "new": "`pnpm test`"}},
+    {"edit": {"file": "CLAUDE.md", "old": "Use npm for installs.", "new": "Use pnpm for installs."}},
+    {"stop": {"last": "Recorded the pnpm decision and updated CLAUDE.md."}, "expect": [{"decision": "none"}]},
+    {"cli": ["lint"], "expect": [{"exit": 0}]}
+  ],
+  "expect": [
+    {"file": {"path": "CLAUDE.md", "notMatches": "\\bnpm test|Use npm", "maxLines": 4}}
+  ]
+}

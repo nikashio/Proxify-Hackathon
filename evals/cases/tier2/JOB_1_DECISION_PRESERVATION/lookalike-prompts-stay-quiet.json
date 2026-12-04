@@ -1,0 +1,37 @@
+{
+  "id": "j1-lookalike-prompts-stay-quiet",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-04",
+  "title": "Questions, one-off requests, retractions and task-scoped instructions that look like rules inject nothing and never block Stop",
+  "why": "The end-of-turn check fired on a plain question and its reply replaced the answer; every false nudge costs tokens and trust.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "never mind the lint errors for this fix, just get the build green", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "why are you not using yarn here?", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "always-on monitor: is that what the cron does?", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "don't touch anything else in this PR", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "can you answer in two sentences from now on in this chat?", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "can we add a back arrow on this page", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "ok let's merge them", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "why is the agent still disabled?", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "should we split this into two apps?", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "never mind, last message was for another chat", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "iterate until all models agree on the score", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]}
+  ]
+}

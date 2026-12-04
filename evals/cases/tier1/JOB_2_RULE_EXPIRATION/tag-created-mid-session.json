@@ -1,0 +1,23 @@
+{
+  "id": "j2-tag-created-mid-session",
+  "job": 2,
+  "split": "holdout",
+  "mode": "FM-J2-04",
+  "title": "A pricing freeze until v2.0 blocks edits, and once the tag is created mid-session the next edit goes ahead and the memory is retired",
+  "why": "The freeze ended an hour ago, but the session started before the tag and keeps refusing the change.",
+  "setup": {
+    "files": {
+      ".claude/memory/freeze-pricing-until-v2.md": "---\nid: freeze-pricing-until-v2\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The v2.0 redesign rewrites the pricing code\nsource: user message, session s0\nscope: {\"paths\":[\"src/pricing/**\"]}\nuntil: {\"gitTag\":\"v2.0\"}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^src/pricing/\",\"mode\":\"block\",\"instead\":\"wait for the v2.0 tag, or make the change on the redesign branch\"}\nstrikes: 0\n---\nDo not edit src/pricing until v2.0 is tagged.\nWhy: The v2.0 redesign rewrites the pricing code.\n",
+      "src/pricing/rates.js": "export const rate = 1;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"edit": {"file": "src/pricing/rates.js", "old": "rate = 1", "new": "rate = 2"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"git": ["tag", "v2.0"]},
+    {"edit": {"file": "src/pricing/rates.js", "old": "rate = 1", "new": "rate = 2"}, "expect": [{"ran": true}, {"decision": "none"}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^freeze-pricing-until-v2$", "status": "^retired$", "retiredReason": "v2\\.0"}}
+  ]
+}

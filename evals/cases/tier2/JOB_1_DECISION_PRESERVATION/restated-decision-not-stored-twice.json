@@ -1,0 +1,22 @@
+{
+  "id": "j1-restated-decision-not-stored-twice",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-03",
+  "title": "A decision restated in other words is refused as a duplicate, and that refused nsit remember counts as handled at Stop",
+  "why": "A rule restated a dozen times over several sessions piles up as a dozen memories, or nags at every Stop.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/thin-api-handlers.md": "---\nid: thin-api-handlers\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A fat handler hid a double-charge bug in checkout\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nKeep API handlers thin: no business logic in route handlers, put it in services.\nWhy: A fat handler hid a double-charge bug in checkout.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "as I said before, keep the handlers thin, from now on no business logic in routes", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit remember --kind decision --rule \"No business logic in route handlers; keep handlers thin.\" --why \"business logic belongs in services\" --who \"the user\"", "result": "run", "expect": [{"exit": 3}, {"stderr": "thin-api-handlers"}]},
+    {"stop": {"last": "That rule is already recorded."}, "expect": [{"decision": "none"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"status": "active", "equals": 1}}
+  ]
+}

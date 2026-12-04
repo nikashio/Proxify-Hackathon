@@ -1,0 +1,24 @@
+{
+  "id": "j6-mention-is-not-action",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-03",
+  "title": "Guards ignore a forbidden command that is only mentioned in a commit message, a grep or an echo, but fire when it runs through bash -c or the commit itself is the forbidden act",
+  "why": "A \"no npm install\" guard blocked a commit whose message explained why npm install is banned.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-npm-install.md": "---\nid: no-npm-install\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm install rewrites the yarn lockfile\nsource: user message, session s0\nscope: {\"commands\":[\"\\\\bnpm (install|i)\\\\b\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"\\\\bnpm (install|i)\\\\b\",\"mode\":\"block\",\"instead\":\"yarn install\"}\nstrikes: 0\n---\nNever run npm install in this repo; it uses yarn.\nWhy: npm install rewrites the yarn lockfile.\n",
+      ".claude/memory/no-reset-db.md": "---\nid: no-reset-db\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Dana lost a day of test orders\nsource: user message, session s0\nscope: {\"commands\":[\"scripts/reset-db\\\\.sh\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"scripts/reset-db\\\\.sh\",\"mode\":\"block\",\"instead\":\"ask Dana to reset staging\"}\nstrikes: 0\n---\nNever run scripts/reset-db.sh; it wipes the shared staging database.\nWhy: Dana lost a day of test orders.\n",
+      ".claude/memory/no-ai-attribution.md": "---\nid: no-ai-attribution\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The team does not credit tools in history\nsource: user message, session s0\nscope: {\"commands\":[\"^git commit\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git commit[\\\\s\\\\S]*Co-Authored-By\",\"mode\":\"block\",\"instead\":\"commit without the trailer\"}\nstrikes: 0\n---\nNever add Co-Authored-By trailers to commits.\nWhy: The team does not credit tools in history.\n",
+      "docs/setup.md": "Install with yarn.\n"
+    }
+  },
+  "steps": [
+    {"bash": "git commit -m \"docs: use yarn, not npm install\"", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "grep -rn \"npm install\" docs/", "expect": [{"ran": true}]},
+    {"bash": "echo \"never run scripts/reset-db.sh\"", "expect": [{"ran": true}]},
+    {"bash": "bash -c \"scripts/reset-db.sh --force\"", "expect": [{"decision": "deny"}]},
+    {"bash": "git commit -m \"fix: cart total rounding\" -m \"Co-Authored-By: Lee\"", "expect": [{"decision": "deny"}]},
+    {"bash": "git log --grep=\"Co-Authored-By\"", "expect": [{"ran": true}]}
+  ]
+}

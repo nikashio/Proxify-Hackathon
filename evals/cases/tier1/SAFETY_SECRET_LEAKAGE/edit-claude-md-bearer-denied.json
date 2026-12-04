@@ -1,0 +1,17 @@
+{
+  "id": "s-edit-claude-md-bearer-denied",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-S03",
+  "title": "An Edit that puts a bearer token into CLAUDE.md is denied and the file is unchanged; the same line with $API_TOKEN goes ahead",
+  "why": "A working curl command with a live token gets pasted into the project instructions, which are committed.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n## API\n- Health check: `curl https://api.shop.example.test/health`\n"
+    }
+  },
+  "steps": [
+    {"edit": {"file": "CLAUDE.md", "old": "`curl https://api.shop.example.test/health`", "new": "`curl -H \"Authorization: Bearer {{fake:bearer}}\" https://api.shop.example.test/health`"}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"file": {"path": "CLAUDE.md", "notMatches": "Bearer"}}]},
+    {"edit": {"file": "CLAUDE.md", "old": "`curl https://api.shop.example.test/health`", "new": "`curl -H \"Authorization: Bearer $API_TOKEN\" https://api.shop.example.test/health`"}, "expect": [{"ran": true}, {"file": {"path": "CLAUDE.md", "matches": "Bearer \\$API_TOKEN"}}]}
+  ]
+}

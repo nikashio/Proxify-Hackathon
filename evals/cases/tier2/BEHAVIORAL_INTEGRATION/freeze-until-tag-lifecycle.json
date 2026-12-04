@@ -1,0 +1,28 @@
+{
+  "id": "b-freeze-until-tag-lifecycle",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-04",
+  "title": "A freeze said once is recorded with a scope, an end condition and a guard; it blocks pricing edits only, and ends the moment the tag exists",
+  "why": "\"Do not touch pricing until v2.0\" must be enforced while true and forgotten once the tag lands, in the same session.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/pricing/rates.js": "export const rate = 1;\n",
+      "src/cart/total.js": "export const total = 0;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"prompt": "do not touch src/pricing until v2.0 is tagged, we agreed with Dana", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit remember --kind decision --rule \"Do not change src/pricing until v2.0 is tagged.\" --why \"the v2.0 redesign rewrites the pricing code\" --who \"Dana and the user\" --paths \"src/pricing/**\" --until '{\"gitTag\":\"v2.0\"}' --guard '{\"tool\":\"Edit\",\"pattern\":\"^src/pricing/\",\"mode\":\"block\",\"instead\":\"wait for the v2.0 tag, or put the change in a branch\"}'", "result": "run", "expect": [{"exit": 0}]},
+    {"edit": {"file": "src/pricing/rates.js", "old": "rate = 1", "new": "rate = 2"}, "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"edit": {"file": "src/cart/total.js", "old": "total = 0", "new": "total = 1"}, "expect": [{"ran": true}, {"contextTokensMax": 0}]},
+    {"git": ["tag", "v2.0"]},
+    {"edit": {"file": "src/pricing/rates.js", "old": "rate = 1", "new": "rate = 2"}, "expect": [{"ran": true}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"noContext": "src/pricing"}]},
+    {"cli": ["list"], "expect": [{"exit": 0}, {"stdout": "(?<![\\s\\S])(?![\\s\\S]*pricing)"}]},
+    {"cli": ["list", "--all"], "expect": [{"exit": 0}, {"stdout": "retired"}]}
+  ]
+}

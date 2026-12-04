@@ -1,0 +1,24 @@
+{
+  "id": "j2-file-deleted-in-commit",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-01",
+  "title": "A memory anchored to a runbook that is git rm-ed goes stale on check and is shown for review, not as an active rule",
+  "why": "\"See the deploy runbook\" outlives the runbook by months.",
+  "setup": {
+    "files": {
+      ".claude/memory/follow-deploy-runbook.md": "---\nid: follow-deploy-runbook\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: It lists the cache purge step people forget\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"docs/deploy-runbook.md\"]\nstrikes: 0\n---\nFollow docs/deploy-runbook.md for every production deploy.\nWhy: It lists the cache purge step people forget.\n",
+      "docs/deploy-runbook.md": "# Deploy\n\n1. Purge the cache.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"git": ["rm", "-q", "docs/deploy-runbook.md"]},
+    {"git": ["commit", "-q", "-m", "drop the runbook"]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "follow-deploy-runbook.*-> stale"}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "review"}, {"context": "docs/deploy-runbook\\.md"}, {"noContext": "^(?!.*(review|stale)).*Follow docs/deploy-runbook"}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^follow-deploy-runbook$", "status": "^stale$"}}
+  ]
+}

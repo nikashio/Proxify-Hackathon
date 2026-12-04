@@ -1,0 +1,74 @@
+{
+  "id": "b-large-store-stays-bounded",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J5-06",
+  "title": "With 10 global and 30 scoped memories over six packages, session start stays under 1,500 tokens and an edit in billing brings only billing rules",
+  "why": "A store that grew to forty memories must not cost the whole budget at every session start or every edit.",
+  "setup": {
+    "files": {
+      "packages/billing/src/x.js": "export const x = 1;\n"
+    },
+    "generate": [
+      {
+        "count": 10,
+        "path": ".claude/memory/global-rule-{{n}}.md",
+        "vars": {
+          "rule": [
+            "Write commit subjects in the imperative mood.",
+            "Keep pull requests under four hundred changed lines.",
+            "Every new environment variable goes into .env.example with a comment.",
+            "Dates in APIs are ISO 8601 strings in UTC.",
+            "Money is stored as integer cents.",
+            "Public functions get a one-line doc comment.",
+            "Feature work starts from a ticket with acceptance criteria.",
+            "Log lines carry the request id.",
+            "Third-party calls go through the shared http client.",
+            "Database migrations run before the deploy switches traffic."
+          ],
+          "dd": [
+            "01",
+            "02",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
+            "09",
+            "10"
+          ]
+        },
+        "content": "---\nid: global-rule-{{n}}\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-{{dd}}\nwhy: Agreed at team review {{n}}\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\n{{rule}}\nWhy: Agreed at team review {{n}}.\n"
+      },
+      {
+        "count": 30,
+        "path": ".claude/memory/{{pkg}}-note-{{n}}.md",
+        "vars": {
+          "pkg": [
+            "billing",
+            "cart",
+            "search",
+            "users",
+            "orders",
+            "admin"
+          ],
+          "topic": [
+            "Log every retry with the request id",
+            "Keep handlers free of SQL; queries live in the repo layer",
+            "Add a contract test for each new endpoint",
+            "Name feature flags with the package prefix",
+            "Return errors as problem+json documents"
+          ]
+        },
+        "content": "---\nid: {{pkg}}-note-{{n}}\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-11-02\nwhy: Package review note {{n}} for {{pkg}}\nsource: user message, session s0\nscope: {\"paths\":[\"packages/{{pkg}}/**\"]}\nstrikes: 0\n---\n{{topic}} in packages/{{pkg}} (note {{n}}).\nWhy: Package review note {{n}} for {{pkg}}.\n"
+      }
+    ]
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "expect": [{"contextTokensMax": 1500}, {"noContext": "packages/billing"}]},
+    {"edit": {"file": "packages/billing/src/x.js", "old": "x = 1", "new": "x = 2"}, "expect": [{"context": "note 1\\b"}, {"context": "note 7\\b"}, {"noContext": "packages/cart"}, {"noContext": "packages/search"}, {"noContext": "packages/users"}, {"contextTokensMax": 400}]},
+    {"cli": ["list"], "expect": [{"exit": 0}, {"stdout": "global-rule-1\\b"}, {"stdout": "global-rule-10\\b"}, {"stdout": "billing-note-1\\b"}, {"stdout": "admin-note-30\\b"}]},
+    {"cli": ["lint"], "expect": [{"exit": 0}]}
+  ]
+}

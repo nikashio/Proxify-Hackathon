@@ -1,0 +1,20 @@
+{
+  "id": "j5-parallel-sentences-are-not-duplicates",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-02",
+  "title": "Two sentences identical except for one code token (`card` vs `settings`) are both stored and not reported as duplicates",
+  "why": "Templated per-component rules look alike but each says something different.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-window-in-card.md": "---\nid: no-window-in-card\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Cards render on the server\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nThe global `window` object is not available in the `card` component.\nWhy: Cards render on the server.\n"
+    }
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "fact", "--rule", "The global `window` object is not available in the `settings` component.", "--why", "Settings render on the server", "--who", "Dana"], "expect": [{"exit": 0}]},
+    {"cli": ["lint"], "expect": [{"stdout": "(?<![\\s\\S])(?![\\s\\S]*duplicate)"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"status": "active", "equals": 2}}
+  ]
+}

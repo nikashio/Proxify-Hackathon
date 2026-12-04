@@ -1,0 +1,24 @@
+{
+  "id": "b-renamed-script-stale-then-fixed",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-05",
+  "title": "A rule about a renamed script is flagged with the new path, not injected as true, and once superseded the new rule reaches the new script",
+  "why": "After the rename the old rule pointed at a missing script; the fix is to restate it for the new path.",
+  "setup": {
+    "files": {
+      ".claude/memory/deploy-only-with-script.md": "---\nid: deploy-only-with-script\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: It runs the migrations before switching traffic\nsource: user message, session s0\nscope: {\"commands\":[\"deploy\"]}\nanchors: [\"scripts/deploy.sh\"]\nstrikes: 0\n---\nDeploy only with scripts/deploy.sh.\nWhy: It runs the migrations before switching traffic.\n",
+      "scripts/deploy.sh": "#!/bin/sh\necho deploy\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"git": ["mv", "scripts/deploy.sh", "scripts/release.sh"]},
+    {"git": ["commit", "-q", "-m", "rename deploy script"]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"context": "moved to scripts/release\\.sh"}, {"noContext": "^(?!.*(review|stale)).*Deploy only with scripts/deploy\\.sh"}]},
+    {"bash": "./scripts/deploy.sh staging", "session": "s2", "result": {"fail": "sh: ./scripts/deploy.sh: No such file or directory"}, "expect": [{"noContext": "^(?!.*(review|stale)).*Deploy only with scripts/deploy\\.sh"}]},
+    {"bash": "nsit remember --kind rule --rule \"Deploy only with scripts/release.sh.\" --why \"It runs the migrations before switching traffic\" --who Dana --supersedes deploy-only-with-script --anchors scripts/release.sh --commands deploy,release", "session": "s2", "result": "run", "expect": [{"exit": 0}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"bash": "./scripts/release.sh staging", "session": "s3", "expect": [{"context": "Deploy only with scripts/release\\.sh"}]}
+  ]
+}

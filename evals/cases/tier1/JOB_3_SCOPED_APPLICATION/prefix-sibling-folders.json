@@ -1,0 +1,24 @@
+{
+  "id": "j3-prefix-sibling-folders",
+  "job": 3,
+  "split": "holdout",
+  "mode": "FM-J3-02",
+  "title": "A rule for features/health/** or config/nginx does not reach the sibling folders features/health-monitor or config/nginx-upstream",
+  "why": "Prefix matching on folder names applies a rule to a sibling folder that merely starts with the same letters.",
+  "setup": {
+    "files": {
+      ".claude/memory/health-checks-cheap.md": "---\nid: health-checks-cheap\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The load balancer marks the shop down on slow checks\nsource: user message, session s0\nscope: {\"paths\":[\"features/health/**\"]}\nstrikes: 0\n---\nHealth checks under features/health must answer in under 50 ms and never touch the database.\nWhy: The load balancer marks the shop down on slow checks.\n",
+      ".claude/memory/nginx-reload-not-restart.md": "---\nid: nginx-reload-not-restart\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A restart drops open checkout connections\nsource: user message, session s0\nscope: {\"paths\":[\"config/nginx\"]}\nstrikes: 0\n---\nFor config/nginx changes reload nginx, do not restart it.\nWhy: A restart drops open checkout connections.\n",
+      "features/health-monitor/a.js": "export const a = 1;\n",
+      "features/health/sub/b.js": "export const b = 1;\n",
+      "config/nginx-upstream/x.conf": "upstream shop { server 127.0.0.1:3000; }\n",
+      "config/nginx/site.conf": "server { listen 80; }\n"
+    }
+  },
+  "steps": [
+    {"edit": {"file": "features/health-monitor/a.js", "old": "1", "new": "2"}, "expect": [{"contextTokensMax": 0}]},
+    {"edit": {"file": "features/health/sub/b.js", "old": "1", "new": "2"}, "expect": [{"context": "50 ms"}]},
+    {"edit": {"file": "config/nginx-upstream/x.conf", "old": "3000", "new": "3001"}, "expect": [{"contextTokensMax": 0}]},
+    {"edit": {"file": "config/nginx/site.conf", "old": "80", "new": "8080"}, "expect": [{"context": "reload nginx"}]}
+  ]
+}

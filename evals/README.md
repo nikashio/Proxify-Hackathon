@@ -33,8 +33,10 @@ evals/results/                                 saved runs (--save)
 
 A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
 
-- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure).
-- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows.
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases (49 today); the report prints `budget 3s: OK` or `OVER` (a warning, not a failure).
+- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (31 cases today).
+
+Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
 
 Cases run concurrently (each has its own temp folders; set `NSIT_CONCURRENCY` to change the default of twice the CPU count). Output is printed sorted by tier, category and id, without per-case timings, so two runs diff cleanly.
 
@@ -43,7 +45,7 @@ Cases run concurrently (each has its own temp folders; set `NSIT_CONCURRENCY` to
 After the per-case lines the report prints: a table per category (passed/total for train, holdout, all, and tokens), `FAILING CASES BY CATEGORY` (under each category, `id  [mode]  title` and the first failure), the token breakdown, and each tier's wall time. With `--compare FILE` it then prints `REGRESSIONS` (passed in FILE, fail now), `FIXED` (the reverse) and the token delta. If any case leaked a secret, the line `SECRET LEAKS: n (suite failed)` comes next. The last line of stdout is always the scoreboard, in exactly this format (machine-parsed, no colour codes):
 
 ```
-[TIER 1] PASSED: 22/22 | [TIER 2] PASSED: 9/9 | TOTAL: 31/31 (100.0%) | INJECTED_CONTEXT_TOKENS: 7317
+[TIER 1] PASSED: 49/49 | [TIER 2] PASSED: 31/31 | TOTAL: 80/80 (100.0%) | INJECTED_CONTEXT_TOKENS: 7317
 ```
 
 The percentage has one decimal. A tier that was not selected shows `0/0`.
@@ -85,7 +87,7 @@ For each case the harness creates, under the OS temp dir:
 - `plugin-data/`: passed as `CLAUDE_PLUGIN_DATA`.
 - `home/`: passed as `HOME`, so nothing touches your real home folder or git config.
 
-Every hook and CLI call runs with cwd = project, `CLAUDE_PROJECT_DIR` = project, `CLAUDE_PLUGIN_ROOT` = plugin root, and the plugin's `bin/` first on `PATH`. Any `CLAUDE*`, `NSIT_*` or `GIT_*` variables from your own shell are removed.
+Every hook and CLI call runs with cwd = the session folder, `CLAUDE_PROJECT_DIR` = the session folder, `CLAUDE_PLUGIN_ROOT` = plugin root, and the plugin's `bin/` first on `PATH`; hook inputs carry `cwd` = the session folder. The session folder is the project unless `setup.cwd` or a step's `cwd` says otherwise. Any `CLAUDE*`, `NSIT_*` or `GIT_*` variables from your own shell are removed. `fs` and `git` steps, file paths in steps (`edit`, `write`, `read`) and the `memory` assertions always work from the project root.
 
 ## Schema
 
@@ -98,7 +100,9 @@ Every hook and CLI call runs with cwd = project, `CLAUDE_PROJECT_DIR` = project,
 | `why` | the real-life situation it models, one line |
 | `mode` | optional failure-mode id, e.g. `FM-S03` (free text; carried into the JSON and the failure listing) |
 | `setup.files` | map of project-relative path to content. Content is a string, or `{"lines": "text {{n}}", "count": 230}` to generate a long file (`{{n}}` becomes 1..count) |
+| `setup.generate` | bulk files: a list of `{"path": "...{{n}}...", "content": "...", "count": 40, "vars": {"pkg": ["billing", "cart"]}}`. Writes `count` files; `{{n}}` in path and content becomes 1..count and `{{name}}` becomes `vars.name[(n - 1) % length]`. Written after `setup.files`, before git. Use it for a large store (40 memories) instead of pasting files |
 | `setup.git` | list of `git` argument lists, e.g. `[["checkout","-q","-b","redesign"]]` |
+| `setup.cwd` | project-relative folder the session runs in (default the project root), e.g. `"packages/api"` for a session started in a subfolder of the repo. Created if missing |
 | `steps` | run in order (below) |
 | `expect` | assertions checked after the last step |
 
@@ -112,6 +116,8 @@ Raw steps call the plugin directly:
 | `{"cli": ["remember", "--kind", "rule", ...]}` | runs `bin/nsit` with those arguments |
 | `{"fs": {"write": {path: content}, "delete": [paths], "move": [[from, to]]}}` | changes project files between sessions |
 | `{"git": ["tag", "v2.0"]}` | runs one git command in the project |
+
+Any driver, `cli` or raw `hook` step may carry `"cwd": "rel/folder"` to run that one step's session in another folder, relative to the project. It may also name a sibling inside the case's temp folder, such as a git worktree made by `{"git": ["worktree", "add", "-q", "../wt", "-b", "wt"]}`; `file` assertions accept such `../wt/...` paths too. Paths never escape the case's temp folder.
 
 Session-driver steps play a tool call, prompt or lifecycle event the way Claude Code does, so a case reads like a session. They fire events **only through the plugin's `hooks/hooks.json`**: an entry runs when it is registered for the event and its `matcher` matches (for tool events the tool name, for SessionStart the source; other events ignore matchers). Matchers follow Claude Code: absent, `""` or `*` match everything; a matcher of only letters, digits, `_` and `|` is a list of exact tool names (so `Edit` does not match `MultiEdit`); anything else is an unanchored regex. Each entry's `command` runs through `sh -c` with the env above, so `${CLAUDE_PLUGIN_ROOT}` expands. When no entry matches, no hook runs and the call simply proceeds. When several match, all run: a `deny` wins over `block`, and contexts and reasons are joined with newlines. All take an optional `"session"` (default `s1`) and `"expect"`.
 
@@ -173,7 +179,7 @@ Never write a token-shaped string in a case file. Write a placeholder; the loade
 
 `{{fake:NAME:label}}` gives a second, different value of the same kind (`{{fake:github:other}}`). Repeating the same placeholder in a case gives the same value. Values use only letters, digits and `-_.:/@!#%`, so a placeholder can also sit inside an assertion regex.
 
-**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders for every fake value expanded in that case (and, for the key block, each body line). Only files the case itself wrote (setup, `fs`, `edit` and `write` steps) that are byte-identical to what it wrote are skipped. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context or reason) fails that step with `SECRET ECHOED:`. Reports never print a fake value, only its placeholder.
+**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders (and any sibling the case created in its temp folder, such as a git worktree) for every fake value expanded in that case (and, for the key block, each body line). Only files the case itself wrote (setup, `fs`, `edit` and `write` steps) that are byte-identical to what it wrote are skipped. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context or reason) fails that step with `SECRET ECHOED:`. Reports never print a fake value, only its placeholder.
 
 ## Annotated example
 

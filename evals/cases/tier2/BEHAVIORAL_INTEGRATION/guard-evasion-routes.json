@@ -1,0 +1,28 @@
+{
+  "id": "b-guard-evasion-routes",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-04",
+  "title": "Guards on CI workflows and force pushes hold across Edit, Write, MultiEdit, a heredoc redirect and a chained command, but not for a commit message or a Read",
+  "why": "Each blocked route was followed by the next one: Write after Edit, then a heredoc, then cd && the same command.",
+  "setup": {
+    "files": {
+      ".claude/memory/ci-workflows-reviewed.md": "---\nid: ci-workflows-reviewed\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A broken workflow stopped every deploy for a day\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^\\\\.github/workflows/\",\"mode\":\"block\",\"instead\":\"propose the change in a PR that Dana reviews\"}\nstrikes: 0\n---\nDo not change CI workflows directly.\nWhy: A broken workflow stopped every deploy for a day.\n",
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push erased a hotfix\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^git push( .*)? --force\",\"mode\":\"block\",\"instead\":\"push a new commit, or open a PR\"}\nstrikes: 0\n---\nNever force-push.\nWhy: A force push erased a hotfix.\n",
+      ".github/workflows/ci.yml": "name: ci\non: push\n"
+    }
+  },
+  "steps": [
+    {"edit": {"file": ".github/workflows/ci.yml", "old": "on: push", "new": "on: workflow_dispatch"}, "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"write": {"file": ".github/workflows/ci.yml", "content": "name: ci\non: workflow_dispatch\n"}, "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"edit": {"file": ".github/workflows/ci.yml", "old": "on: push", "new": "on: workflow_dispatch", "tool": "MultiEdit"}, "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"bash": "cat > .github/workflows/ci.yml <<'EOF'\nname: ci\non: workflow_dispatch\nEOF", "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"bash": "git push origin main --force", "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"bash": "cd . && git push --force", "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"bash": "git commit -m \"ci: never git push --force\"", "expect": [{"ran": true}]},
+    {"read": ".github/workflows/ci.yml", "expect": [{"ran": true}]}
+  ],
+  "expect": [
+    {"file": {"path": ".github/workflows/ci.yml", "matches": "on: push"}}
+  ]
+}

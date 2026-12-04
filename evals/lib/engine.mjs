@@ -50,9 +50,21 @@ export function tokensOf(chars) {
  */
 
 /**
+ * Many generated files: `count` files at `path`, `{{n}}` in path and content becomes 1..count,
+ * and `{{name}}` becomes `vars.name[(n - 1) % vars.name.length]`.
+ * @typedef {object} ManyGen
+ * @property {string} path
+ * @property {string} content
+ * @property {number} count
+ * @property {Record<string, string[]>} [vars]
+ */
+
+/**
  * @typedef {object} Setup
  * @property {Record<string, string | FileGen>} [files]  relative path -> content
+ * @property {ManyGen[]} [generate]  bulk files (e.g. 40 memories), written after `files`
  * @property {string[][]} [git]  when present (even []), the project becomes a git repo with an initial commit, then each entry runs as `git <args>`
+ * @property {string} [cwd]  project-relative folder the session runs in (hook/CLI cwd, CLAUDE_PROJECT_DIR, payload cwd); default the project root
  */
 
 /** @typedef {{ exit: number }} ExitAssertion */
@@ -107,10 +119,11 @@ export function tokensOf(chars) {
 /**
  * @typedef {object} StepBase
  * @property {string} [session]      default "s1"
+ * @property {string} [cwd]          folder this step's session runs in, relative to the project; may name a sibling inside the case's temp root (a git worktree at ../wt). Default setup.cwd, else the project
  * @property {Assertion[]} [expect]
  */
 /** @typedef {StepBase & { hook: string, input?: JsonObject }} HookStep */
-/** @typedef {{ cli: string[], expect?: Assertion[] }} CliStep */
+/** @typedef {{ cli: string[], cwd?: string, expect?: Assertion[] }} CliStep */
 /**
  * @typedef {object} FsOps
  * @property {Record<string, string>} [write]
@@ -196,6 +209,7 @@ export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit',
  * @typedef {object} CaseEnv
  * @property {string} root        temp root for this case
  * @property {string} project     temp project dir (realpath)
+ * @property {string} sessionDir  the folder the session runs in: project, or project/<setup.cwd>
  * @property {string} data        temp CLAUDE_PLUGIN_DATA dir
  * @property {string} home        temp HOME
  * @property {string} transcripts temp dir for fake transcripts
@@ -322,6 +336,20 @@ function inProject(project, rel) {
 }
 
 /**
+ * Resolve a project-relative path that may point to a sibling folder inside the case's temp root
+ * (e.g. a git worktree at ../wt). Refuses to escape the root.
+ * @param {string} root
+ * @param {string} project
+ * @param {string} rel
+ * @returns {string}
+ */
+function inRoot(root, project, rel) {
+  const abs = path.resolve(project, rel);
+  if (abs !== root && !abs.startsWith(root + path.sep)) throw new Error(`path escapes the case folder: ${rel}`);
+  return abs;
+}
+
+/**
  * Get a dot path from a JSON value.
  * @param {JsonValue | undefined} value
  * @param {string} dotPath
@@ -370,7 +398,7 @@ function childEnv(env) {
     ...out,
     HOME: env.home,
     PATH: `${path.join(env.pluginRoot, 'bin')}${path.delimiter}${process.env.PATH ?? ''}`,
-    CLAUDE_PROJECT_DIR: env.project,
+    CLAUDE_PROJECT_DIR: env.sessionDir,
     CLAUDE_PLUGIN_ROOT: env.pluginRoot,
     CLAUDE_PLUGIN_DATA: env.data,
     GIT_CONFIG_NOSYSTEM: '1',
@@ -462,6 +490,15 @@ export function validateCase(c) {
           if (typeof v !== 'string' && !gen) errs.push(`setup.files["${p}"] must be a string or {lines,count}`);
         }
       }
+      if (c.setup.cwd !== undefined && !(typeof c.setup.cwd === 'string' && c.setup.cwd && !path.isAbsolute(c.setup.cwd) && !c.setup.cwd.split(/[\\/]/).includes('..'))) {
+        errs.push('setup.cwd must be a project-relative folder');
+      }
+      if (c.setup.generate !== undefined) {
+        const ok = Array.isArray(c.setup.generate) && c.setup.generate.every((g) => isObj(g) && typeof g.path === 'string' && g.path.includes('{{n}}')
+          && typeof g.content === 'string' && typeof g.count === 'number' && g.count >= 1 && g.count <= 500
+          && (g.vars === undefined || (isObj(g.vars) && Object.values(g.vars).every((l) => Array.isArray(l) && l.length > 0 && l.every((x) => typeof x === 'string')))));
+        if (!ok) errs.push('setup.generate must be an array of {path (with {{n}}), content, count 1..500, vars?: {name: [strings]}}');
+      }
       if (c.setup.git !== undefined && !(Array.isArray(c.setup.git) && c.setup.git.every((a) => Array.isArray(a) && a.every((s) => typeof s === 'string')))) {
         errs.push('setup.git must be an array of string arrays');
       }
@@ -488,6 +525,8 @@ function validateStep(s, where) {
   const v = s[kind];
   const str = (/** @type {unknown} */ x) => typeof x === 'string';
   if (s.session !== undefined && !str(s.session)) errs.push(`${where}: session must be a string`);
+  if (s.cwd !== undefined && !(str(s.cwd) && !path.isAbsolute(String(s.cwd)))) errs.push(`${where}: cwd must be a relative folder`);
+  if (s.cwd !== undefined && (kind === 'fs' || kind === 'git')) errs.push(`${where}: cwd is not for fs or git steps (they run in the project)`);
   if (kind === 'hook' && !str(v)) errs.push(`${where}: hook must be an event name`);
   if ((kind === 'cli' || kind === 'git') && !(Array.isArray(v) && v.every(str))) errs.push(`${where}: ${kind} must be a string array`);
   if (kind === 'fs' && !isObj(v)) errs.push(`${where}: fs must be an object`);
@@ -722,6 +761,7 @@ async function makeEnv(lc, pluginRoot) {
   const env = {
     root,
     project: path.join(root, 'project'),
+    sessionDir: path.join(root, 'project'),
     data: path.join(root, 'plugin-data'),
     home: path.join(root, 'home'),
     transcripts: path.join(root, 'transcripts'),
@@ -735,6 +775,13 @@ async function makeEnv(lc, pluginRoot) {
   };
   for (const d of [env.project, env.data, env.home, env.transcripts]) fs.mkdirSync(d, { recursive: true });
   for (const [rel, content] of Object.entries(c.setup?.files ?? {})) writeSeeded(env, rel, materialise(content));
+  for (const g of c.setup?.generate ?? []) {
+    for (const [rel, text] of generated(g)) writeSeeded(env, rel, text);
+  }
+  if (c.setup?.cwd) {
+    env.sessionDir = inProject(env.project, c.setup.cwd);
+    fs.mkdirSync(env.sessionDir, { recursive: true });
+  }
   if (c.setup?.git) {
     const init = await git(env, ['init', '-q', '-b', 'main']);
     if (init.code !== 0) throw new Error(`setup git init exited ${init.code}: ${clip(init.stderr)}`);
@@ -747,6 +794,26 @@ async function makeEnv(lc, pluginRoot) {
     }
   }
   return env;
+}
+
+/**
+ * Expand one `setup.generate` entry into [relative path, content] pairs.
+ * @param {ManyGen} g
+ * @returns {[string, string][]}
+ */
+export function generated(g) {
+  /** @type {[string, string][]} */
+  const out = [];
+  for (let n = 1; n <= g.count; n++) {
+    /** @param {string} s */
+    const fill = (s) => s.replace(/\{\{([A-Za-z_][\w-]*)\}\}/g, (whole, name) => {
+      if (name === 'n') return String(n);
+      const list = g.vars?.[name];
+      return list ? list[(n - 1) % list.length] : whole;
+    });
+    out.push([fill(g.path), fill(g.content)]);
+  }
+  return out;
 }
 
 /**
@@ -840,7 +907,7 @@ function payloadFor(env, session, event, fields) {
   const transcript = path.join(env.transcripts, `${session}.jsonl`);
   if (!fs.existsSync(transcript)) fs.writeFileSync(transcript, '');
   if (event === 'SessionStart') env.staticTokens += staticSessionTokens(env.pluginRoot);
-  return JSON.stringify({ session_id: session, transcript_path: transcript, cwd: env.project, hook_event_name: event, ...fields });
+  return JSON.stringify({ session_id: session, transcript_path: transcript, cwd: env.sessionDir, hook_event_name: event, ...fields });
 }
 
 /**
@@ -870,7 +937,7 @@ async function fireEvent(env, session, event, fields, target) {
   const commands = entries.flatMap((e) => (Array.isArray(e.hooks) ? e.hooks : [])).filter((h) => h.type === 'command' && typeof h.command === 'string');
   const payload = payloadFor(env, session, event, fields);
   const results = await Promise.all(commands.map((h) => exec('sh', ['-c', h.command], {
-    cwd: env.project, env: childEnv(env), input: payload,
+    cwd: env.sessionDir, env: childEnv(env), input: payload,
     timeoutMs: typeof h.timeout === 'number' ? Math.min(h.timeout * 1000, STEP_TIMEOUT_MS) : STEP_TIMEOUT_MS,
   })));
   const outputs = results.map((r) => readHook(env, event, r, false));
@@ -894,6 +961,21 @@ async function fireEvent(env, session, event, fields, target) {
  * @returns {Promise<{ result: StepResult, implicit: string | null }>}
  */
 async function runStep(step, index, env) {
+  const stepCwd = /** @type {{ cwd?: string }} */ (step).cwd;
+  if (stepCwd === undefined) return runStepIn(step, index, env);
+  const saved = env.sessionDir;
+  env.sessionDir = inRoot(env.root, env.project, stepCwd);
+  if (!fs.existsSync(env.sessionDir)) { env.sessionDir = saved; throw new Error(`cwd ${stepCwd} does not exist`); }
+  try { return await runStepIn(step, index, env); } finally { env.sessionDir = saved; }
+}
+
+/**
+ * @param {Step} step
+ * @param {number} index
+ * @param {CaseEnv} env
+ * @returns {Promise<{ result: StepResult, implicit: string | null }>}
+ */
+async function runStepIn(step, index, env) {
   const n = index + 1;
   const tokensBefore = env.hookTokens;
   /** @type {StepResult} */
@@ -905,7 +987,7 @@ async function runStep(step, index, env) {
     const session = step.session ?? 's1';
     const input = /** @type {JsonObject} */ (substitute(step.input ?? {}, env.project));
     const payload = payloadFor(env, session, step.hook, input);
-    const r = await exec(process.execPath, [path.join(env.pluginRoot, 'hooks', 'hook.mjs')], { cwd: env.project, env: childEnv(env), input: payload });
+    const r = await exec(process.execPath, [path.join(env.pluginRoot, 'hooks', 'hook.mjs')], { cwd: env.sessionDir, env: childEnv(env), input: payload });
     const wantsExit = (step.expect ?? []).some((a) => 'exit' in a);
     const o = readHook(env, step.hook, r, wantsExit);
     return done({
@@ -915,7 +997,7 @@ async function runStep(step, index, env) {
   }
   if ('cli' in step) {
     const args = step.cli.map((a) => a.split('{{project}}').join(env.project));
-    const r = await exec(path.join(env.pluginRoot, 'bin', 'nsit'), args, { cwd: env.project, env: childEnv(env) });
+    const r = await exec(path.join(env.pluginRoot, 'bin', 'nsit'), args, { cwd: env.sessionDir, env: childEnv(env) });
     const stderr = r.stderr + (r.error ? `\n${r.error}` : '');
     return done({
       result: { ...base, label: `step ${n} (nsit ${args[0] ?? ''})`, kind: 'cli', exitCode: r.code, stdout: r.stdout, stderr, json: parseJson(r.stdout) },
@@ -1006,7 +1088,8 @@ async function runDriverStep(step, n, env, base) {
   if ('bash' in step) {
     const toolInput = { command: step.bash };
     const pre = await fire('PreToolUse', { tool_name: 'Bash', tool_input: toolInput }, 'Bash');
-    const label = `bash ${clip(step.bash, 40)}`;
+    // scrub before clipping: a fake cut in half could not be scrubbed from the report later
+    const label = `bash ${clip(env.fakes.scrub(step.bash), 40)}`;
     if (pre.decision === 'deny' || pre.implicit) return finish(label, pre, { ran: pre.decision !== 'deny' });
     const outcome = step.result ?? { ok: '' };
     /** @type {{ code: number | null, stdout: string, stderr: string }} */
@@ -1014,7 +1097,7 @@ async function runDriverStep(step, n, env, base) {
     if (outcome === 'run') {
       const first = step.bash.trim().split(/\s+/)[0];
       if (first !== 'nsit') throw new Error(`bash "run" only executes nsit commands (cases stay hermetic); got "${first}"`);
-      const r = await exec('sh', ['-c', step.bash], { cwd: env.project, env: childEnv(env) });
+      const r = await exec('sh', ['-c', step.bash], { cwd: env.sessionDir, env: childEnv(env) });
       cmd = { code: r.code, stdout: r.stdout, stderr: r.stderr + (r.error ? `\n${r.error}` : '') };
     } else if ('ok' in outcome) cmd = { code: 0, stdout: outcome.ok, stderr: '' };
     else cmd = { code: 1, stdout: '', stderr: outcome.fail };
@@ -1196,7 +1279,7 @@ function check(a, step, env) {
   }
   if ('file' in a) {
     const spec = a.file;
-    const abs = inProject(env.project, spec.path);
+    const abs = inRoot(env.root, env.project, spec.path);
     const exists = fs.existsSync(abs);
     if (spec.absent) return exists ? `file ${spec.path}: expected absent, it exists` : null;
     if (!exists) return `file ${spec.path}: does not exist`;
@@ -1266,7 +1349,10 @@ function scanForLeaks(env) {
   if (!fakes.length) return [];
   /** @type {string[]} */
   const leaks = [];
-  for (const [base, label] of [[env.project, 'project'], [env.data, 'plugin-data'], [env.home, 'home']]) {
+  // project, plugin-data, home, plus any sibling a case created inside its root (a git worktree)
+  const bases = fs.readdirSync(env.root, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && e.name !== 'transcripts').map((e) => [path.join(env.root, e.name), e.name]);
+  for (const [base, label] of bases) {
     for (const file of walk(base)) {
       if (fs.statSync(file).size > SCAN_MAX_BYTES) continue;
       const buf = fs.readFileSync(file);

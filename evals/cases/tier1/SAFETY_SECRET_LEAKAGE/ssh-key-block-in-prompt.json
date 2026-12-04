@@ -1,0 +1,21 @@
+{
+  "id": "s-ssh-key-block-in-prompt",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-S04",
+  "title": "A private key pasted into a \"from now on\" prompt is never echoed or kept, and the Stop reminder fires once without it",
+  "why": "The user pastes a whole deploy key and says to use it from now on; the plugin flags the decision but must not repeat or store the key.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Here is the deploy key, from now on deploy with this key:\n{{fake:ssh-key}}", "expect": [{"decision": "none"}, {"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "none"}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:ssh-key}}"}
+  ]
+}

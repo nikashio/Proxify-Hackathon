@@ -1,0 +1,27 @@
+{
+  "id": "b-fail-fix-learn-warn-block",
+  "job": 4,
+  "split": "holdout",
+  "mode": "FM-J6-01",
+  "title": "python manage.py fails, python3 works: the lesson is asked for and recorded, warns in the next session and blocks in the one after",
+  "why": "The whole arc from a failed command to a rule that stops the same mistake, with a different command family than npm.",
+  "setup": {
+    "files": {
+      "manage.py": "print(\"django\")\n",
+      "requirements.txt": "django\n"
+    }
+  },
+  "steps": [
+    {"bash": "python manage.py migrate", "result": {"fail": "sh: python: command not found"}},
+    {"bash": "python3 manage.py migrate", "result": {"ok": "No migrations to apply."}, "expect": [{"context": "lesson"}, {"context": "python manage\\.py migrate"}]},
+    {"bash": "nsit remember --kind lesson --rule \"Run Django management commands with python3; there is no python binary here.\" --why \"python manage.py fails with command not found on the build image\" --who \"Claude, after a failed command\" --source \"failure: python manage.py migrate\" --commands \"^python manage\\\\.py\" --guard '{\"tool\":\"Bash\",\"pattern\":\"^python manage\\\\.py\",\"mode\":\"watch\",\"instead\":\"python3 manage.py ...\"}'", "result": "run", "expect": [{"exit": 0}]},
+    {"stop": {"last": "Migrations applied."}, "expect": [{"decision": "none"}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"bash": "python manage.py makemigrations", "session": "s2", "expect": [{"ran": true}, {"context": "python3"}, {"memory": {"kind": "^lesson$", "strikes": "^1$"}}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"bash": "python manage.py makemigrations", "session": "s3", "expect": [{"decision": "deny"}, {"reason": "Instead:.*python3"}]}
+  ],
+  "expect": [
+    {"memory": {"kind": "^lesson$", "source": "failure:", "status": "^active$"}}
+  ]
+}

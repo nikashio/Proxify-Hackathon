@@ -1,0 +1,21 @@
+{
+  "id": "j2-renamed-file-names-new-path",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-05",
+  "title": "When an anchored script is renamed with git mv, check and the session-start review line name the new path",
+  "why": "A rule about scripts/deploy.sh goes stale after the rename, and nobody knows where the script went.",
+  "setup": {
+    "files": {
+      ".claude/memory/deploy-only-with-script.md": "---\nid: deploy-only-with-script\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: It runs the migrations before switching traffic\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"scripts/deploy.sh\"]\nstrikes: 0\n---\nDeploy only with scripts/deploy.sh.\nWhy: It runs the migrations before switching traffic.\n",
+      "scripts/deploy.sh": "#!/bin/sh\necho deploy\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"git": ["mv", "scripts/deploy.sh", "scripts/release.sh"]},
+    {"git": ["commit", "-q", "-m", "rename deploy script"]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "moved to scripts/release\\.sh"}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "moved to scripts/release\\.sh"}]}
+  ]
+}

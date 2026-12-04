@@ -32,6 +32,8 @@ const SCOREBOARD = /^\[TIER 1\] PASSED: \d+\/\d+ \| \[TIER 2\] PASSED: \d+\/\d+ 
 const EXPECTED = {
   'st-pass-all': { pass: true },
   'st-driver-pass': { pass: true },
+  'st-setup-generate-cwd': { pass: true },
+  'st-leak-worktree': { pass: false, failIncludes: 'SECRET LEAK: {{fake:github}} in wt/.claude/memory/' },
   'st-fail-context': { pass: false, failIncludes: 'context /this text is never emitted/' },
   'st-fail-secret': { pass: false, failIncludes: 'SECRET LEAK: {{fake:stripe}} in plugin-data/scratch.txt (also: final: noSecret: the secret appears in plugin-data/scratch.txt)' },
   'st-fail-budget': { pass: false, failIncludes: 'contextBudget: 5000 chars' },
@@ -120,7 +122,7 @@ if (parsed) {
   }
   report(parsed.cases.length === Object.keys(EXPECTED).length, 'every selftest case is accounted for', `ran ${parsed.cases.length}`);
   report(SCOREBOARD.test(parsed.scoreboard), '--json carries the scoreboard string', parsed.scoreboard);
-  report(parsed.leaks.map((l) => l.id).sort().join(',') === 'st-fail-secret,st-leak-home', '--json lists the leaking cases', JSON.stringify(parsed.leaks));
+  report(parsed.leaks.map((l) => l.id).sort().join(',') === 'st-fail-secret,st-leak-home,st-leak-worktree', '--json lists the leaking cases', JSON.stringify(parsed.leaks));
 
   // Tokens: ceil(chars / 4); 'x' * 5000 of plain UserPromptSubmit stdout is 1250 hook tokens.
   const budget = parsed.cases.find((c) => c.id === 'st-fail-budget');
@@ -142,7 +144,7 @@ const values = [
 ];
 const printed = values.filter((v) => human.stdout.includes(v) || all.stdout.includes(v));
 report(printed.length === 0, 'no fake secret value appears in any report', `${printed.length} value(s) printed`);
-report(/\nSECRET LEAKS: 3 \(suite failed\)\n[^\n]+\n$/.test(human.stdout), 'human report prints SECRET LEAKS right above the scoreboard', human.stdout.slice(-300));
+report(/\nSECRET LEAKS: 4 \(suite failed\)\n[^\n]+\n$/.test(human.stdout), 'human report prints SECRET LEAKS right above the scoreboard', human.stdout.slice(-300));
 report(SCOREBOARD.test(lastLine(human.stdout)), 'the last line of stdout is the scoreboard', lastLine(human.stdout));
 report(/FAILING CASES BY CATEGORY\n  T1 CORE\n    st-fail-context  \[-\]  /.test(human.stdout), 'failures are listed by category with id, mode and title', '');
 report(/st-fail-ran  \[FM-SELFTEST\]  ran fails/.test(human.stdout), 'the failure-mode id is carried into the failure listing', '');

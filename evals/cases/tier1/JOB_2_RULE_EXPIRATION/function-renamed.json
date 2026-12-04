@@ -1,0 +1,23 @@
+{
+  "id": "j2-function-renamed",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-02",
+  "title": "A memory anchored to src/orders.js#createOrder goes stale when the function is renamed and active again when it is back",
+  "why": "A note says \"createOrder guards the double submit\" after the function became placeOrder.",
+  "setup": {
+    "files": {
+      ".claude/memory/create-order-idempotent.md": "---\nid: create-order-idempotent\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A double click created two orders\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"src/orders.js#createOrder\"]\nstrikes: 0\n---\ncreateOrder in src/orders.js must stay idempotent: it dedupes on the cart id.\nWhy: A double click created two orders.\n",
+      "src/orders.js": "export async function createOrder(cart) {\n  return { id: 1, cart };\n}\n"
+    }
+  },
+  "steps": [
+    {"fs": {"write": {"src/orders.js": "export async function placeOrder(cart) {\n  return { id: 1, cart };\n}\n"}}},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "review"}, {"context": "createOrder"}, {"noContext": "^(?!.*(review|stale)).*must stay idempotent"}]},
+    {"fs": {"write": {"src/orders.js": "export async function createOrder(cart) {\n  return { id: 1, cart };\n}\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "stale -> active"}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^create-order-idempotent$", "status": "^active$"}}
+  ]
+}

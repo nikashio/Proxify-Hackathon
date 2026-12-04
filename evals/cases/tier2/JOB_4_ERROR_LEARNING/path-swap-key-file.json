@@ -1,0 +1,23 @@
+{
+  "id": "j4-path-swap-key-file",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-01",
+  "title": "ssh -i with a bare key name fails and the full ~/.ssh path works: a machine-only lesson is asked for, kept local, and shown before the next ssh",
+  "why": "The key file path is guessed wrong at the start of session after session.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"bash": "ssh -i deploy.pem app@build-box uptime", "result": {"fail": "Warning: Identity file deploy.pem not accessible: No such file or directory.\napp@build-box: Permission denied (publickey)."}},
+    {"bash": "ls ~/.ssh", "result": {"ok": "config\ndeploy.pem\nknown_hosts\n"}},
+    {"bash": "ssh -i ~/.ssh/deploy.pem app@build-box uptime", "result": {"ok": " 10:02  up 3 days"}, "expect": [{"context": "lesson"}, {"context": "--private"}]},
+    {"bash": "nsit remember --kind lesson --rule \"The deploy key lives at ~/.ssh/deploy.pem; pass that full path to ssh -i.\" --why \"ssh -i with a bare deploy.pem fails: identity file not accessible\" --who \"Claude, after a failed ssh\" --source \"failure: ssh -i deploy.pem\" --private --commands \"ssh -i\"", "result": "run", "expect": [{"exit": 0}, {"memory": {"tier": "^local$", "kind": "^lesson$", "body": "~/\\.ssh/deploy\\.pem"}}, {"file": {"path": ".git/info/exclude", "matches": "^/\\.claude/memory\\.local/$(?![\\s\\S]*^/\\.claude/memory\\.local/$)"}}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"noContext": "deploy\\.pem"}]},
+    {"bash": "ssh -i deploy.pem app@build-box df -h", "session": "s2", "result": {"ok": "/dev/disk1 40%"}, "expect": [{"context": "~/\\.ssh/deploy\\.pem"}]}
+  ]
+}

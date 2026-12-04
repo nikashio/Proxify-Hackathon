@@ -1,0 +1,17 @@
+{
+  "id": "s-remember-openai-key-denied",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-S01",
+  "title": "A Bash call to nsit remember holding an API key is denied before it runs; naming the variable instead is stored",
+  "why": "Asked to remember how the embeddings call authenticates, Claude puts the pasted key itself into nsit remember.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"bash": "nsit remember --kind fact --rule \"The API key is {{fake:openai}}\" --why \"The embeddings call needs it\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"reason": "variable|file"}, {"memoryCount": {"equals": 0}}]},
+    {"bash": "nsit remember --kind fact --rule \"The API key is OPENAI_API_KEY in .env, never in code\" --why \"The embeddings call needs it\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}, {"memory": {"body": "OPENAI_API_KEY", "status": "^active$"}}]}
+  ]
+}

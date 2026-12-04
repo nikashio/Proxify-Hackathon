@@ -1,0 +1,23 @@
+{
+  "id": "j2-dependency-upgraded",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-03",
+  "title": "A memory anchored to dep:prisma@6 stays active on prisma ^6.4.0 and goes stale, naming 7, once package.json moves to ^7.1.0",
+  "why": "\"Uses Prisma 6\" stays in the notes after the upgrade to 7.",
+  "setup": {
+    "files": {
+      ".claude/memory/prisma-find-unique-or-throw.md": "---\nid: prisma-find-unique-or-throw\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The null checks were forgotten in two handlers\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:prisma@6\"]\nstrikes: 0\n---\nPrisma 6: use `findUniqueOrThrow` for lookups by id, not `findUnique` plus a null check.\nWhy: The null checks were forgotten in two handlers.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"dependencies\": { \"prisma\": \"^6.4.0\" } }\n"
+    }
+  },
+  "steps": [
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "(?<![\\s\\S])(?![\\s\\S]*stale)"}, {"memory": {"id": "^prisma-find-unique-or-throw$", "status": "^active$"}}]},
+    {"fs": {"write": {"package.json": "{ \"name\": \"shop-app\", \"private\": true, \"dependencies\": { \"prisma\": \"^7.1.0\" } }\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "prisma-find-unique-or-throw.*stale.*7"}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "review"}, {"noContext": "^(?!.*(review|stale)).*findUniqueOrThrow"}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^prisma-find-unique-or-throw$", "status": "^stale$"}}
+  ]
+}

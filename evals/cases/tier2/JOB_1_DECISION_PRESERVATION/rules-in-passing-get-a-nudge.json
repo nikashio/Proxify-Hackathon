@@ -1,0 +1,27 @@
+{
+  "id": "j1-rules-in-passing-get-a-nudge",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-05",
+  "title": "Rules said in passing (tag questions, \"should stay\", allow-lists, approval gates) get a short nudge and never a Stop block",
+  "why": "Real rules rarely use \"we decided\"; they come as \"right?\", \"should not\", \"only the new one\", \"do not deploy until I test\".",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "so the sandbox is read only, right?", "expect": [{"context": "nsit remember"}, {"contextTokensMax": 45}, {"decision": "none"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Uh, so, keeping in mind that, like, the shop owner should not see the cost column, okay?", "expect": [{"context": "nsit remember"}, {"contextTokensMax": 45}, {"decision": "none"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "the checkout should stay one way from the shop to the planner", "expect": [{"context": "nsit remember"}, {"contextTokensMax": 45}, {"decision": "none"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "no, do not use the old exporter, only the new one", "expect": [{"context": "nsit remember"}, {"contextTokensMax": 45}, {"decision": "none"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "ok fix the three layout bugs on the list page, do not touch the editor page, and send me a link", "expect": [{"context": "nsit remember"}, {"contextTokensMax": 45}, {"decision": "none"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "do not deploy until I have tested it locally", "expect": [{"context": "nsit remember"}, {"contextTokensMax": 45}, {"decision": "none"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]}
+  ]
+}

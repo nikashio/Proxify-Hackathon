@@ -1,0 +1,27 @@
+{
+  "id": "b-two-sessions-do-not-cross",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-B07",
+  "title": "Two sessions running at once in one project keep separate flags, failures and once-per-session lists, also after one of them ends",
+  "why": "Several sessions run side by side in the same repo; one session's decision flag or failure must not block or nudge another.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout keep money as integer cents.\nWhy: Float rounding caused a one-cent mismatch.\n",
+      "src/checkout/total.js": "export const a = 1;\nexport const b = 1;\nexport const c = 1;\n"
+    }
+  },
+  "steps": [
+    {"prompt": "we decided the cart total is always computed on the server", "session": "a", "expect": [{"context": "nsit remember"}]},
+    {"prompt": "what does the cart total include?", "session": "b", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Items, tax and shipping."}, "session": "b", "expect": [{"decision": "none"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "a = 1", "new": "a = 2"}, "session": "a", "expect": [{"context": "integer cents"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "b = 1", "new": "b = 2"}, "session": "b", "expect": [{"context": "integer cents"}]},
+    {"bash": "npm run e2e", "session": "a", "result": {"fail": "Error: Cannot find module playwright"}},
+    {"bash": "yarn run e2e", "session": "b", "result": {"ok": "12 passed"}, "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Noted."}, "session": "a", "expect": [{"decision": "block"}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "a"},
+    {"edit": {"file": "src/checkout/total.js", "old": "c = 1", "new": "c = 2"}, "session": "b", "expect": [{"contextTokensMax": 0}]}
+  ]
+}

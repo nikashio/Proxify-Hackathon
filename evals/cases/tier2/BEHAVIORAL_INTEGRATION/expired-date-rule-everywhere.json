@@ -1,0 +1,22 @@
+{
+  "id": "b-expired-date-rule-everywhere",
+  "job": 2,
+  "split": "holdout",
+  "mode": "FM-J2-06",
+  "title": "A rule whose until date passed is gone from session start, command scope and its guard, and is retired; a \"for now\" rule needs an end condition",
+  "why": "A dated freeze kept blocking pushes months after its date; temporary rules said without an end never expire.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/release-freeze-january.md": "---\nid: release-freeze-january\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2020-01-02\nwhy: The January audit needs a quiet main branch\nsource: user message, session s0\nscope: {\"commands\":[\"^git commit\"]}\nuntil: {\"date\":\"2020-01-31\"}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^git push\",\"mode\":\"block\",\"instead\":\"wait for the audit to finish\"}\nstrikes: 0\n---\nRelease freeze: no pushes and squash every commit.\nWhy: The January audit needs a quiet main branch.\n"
+    }
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "expect": [{"noContext": "Release freeze"}]},
+    {"bash": "git commit -m \"fix: cart rounding\"", "expect": [{"contextTokensMax": 0}]},
+    {"bash": "git push", "expect": [{"ran": true}, {"memory": {"id": "^release-freeze-january$", "status": "^retired$", "retiredReason": "2020-01-31"}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "For now, skip the flaky checkout e2e test in CI.", "--why", "It fails on the shared runner", "--who", "Dana"], "expect": [{"exit": 3}, {"stderr": "--until"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "For now, skip the flaky checkout e2e test in CI.", "--why", "It fails on the shared runner", "--who", "Dana", "--until", "{\"note\":\"until Dana says go\"}"], "expect": [{"exit": 0}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"context": "until Dana says go"}]}
+  ]
+}

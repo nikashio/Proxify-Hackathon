@@ -1,0 +1,19 @@
+{
+  "id": "j5-paraphrase-with-shared-command",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-01",
+  "title": "A reworded rule that shares the code tokens `yarn` and `preview/` with an active memory is refused as a near-duplicate",
+  "why": "The same package-manager rule is written again in other words every few weeks.",
+  "setup": {
+    "files": {
+      ".claude/memory/yarn-everywhere.md": "---\nid: yarn-everywhere\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrote the lockfile in preview/ twice\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nPackage manager is `yarn`, everywhere, including `preview/`.\nWhy: npm rewrote the lockfile in preview/ twice.\n"
+    }
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "rule", "--rule", "Use `yarn` as package manager in every folder, including `preview/`; `npm install` there rewrites the lockfile.", "--why", "Keeps one lockfile", "--who", "Dana"], "expect": [{"exit": 3}, {"stderr": "yarn-everywhere"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"status": "active", "equals": 1}}
+  ]
+}

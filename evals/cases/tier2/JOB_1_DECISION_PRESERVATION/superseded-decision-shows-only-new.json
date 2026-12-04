@@ -1,0 +1,25 @@
+{
+  "id": "j1-superseded-decision-shows-only-new",
+  "job": 1,
+  "split": "holdout",
+  "mode": "FM-J1-02",
+  "title": "A changed decision is found, superseded, and only the new one (with who and why) comes back next session",
+  "why": "A settled decision is re-asked or contradicted because the old version is still shown next to the new one.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/rest-public-api.md": "---\nid: rest-public-api\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-06-02\nwhy: Client SDKs are generated from the REST spec\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nUse REST for the public API.\nWhy: Client SDKs are generated from the REST spec.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "we changed our mind, we agreed with Lee to move the public API to GraphQL because the mobile app needs fewer round trips", "session": "s2", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit find \"public API\"", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"stdout": "rest-public-api"}]},
+    {"bash": "nsit remember --kind decision --rule \"Use GraphQL for the public API.\" --why \"the mobile app needs fewer round trips\" --who \"Lee and the user\" --supersedes rest-public-api", "session": "s2", "result": "run", "expect": [{"exit": 0}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"sessionStart": {"source": "startup"}, "session": "s3", "expect": [{"context": "GraphQL"}, {"context": "Lee"}, {"context": "round trips"}, {"noContext": "REST for the public API"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"status": "active", "equals": 1}},
+    {"memory": {"id": "^rest-public-api$", "status": "^retired$"}}
+  ]
+}

@@ -1,0 +1,96 @@
+# Failure modes
+
+What went wrong in the owner's real Claude Code history, and which eval case guards against each. Every case's `mode` field is an id from this file. Names, paths and commands are invented stand-ins (the shop app, `src/checkout/`, `scripts/deploy.sh`, Dana, Lee).
+
+Sources: four scout reports over the local history (failures, instruction drift, a second machine's history, secrets), an earlier pass over the same history, and this repo's own `.worklog/`. "How often" keeps the scout's label: **exact** = counted over the whole corpus by a defined matcher, **est** = sampled or heuristic, **earlier** = from the earlier pass (approximate), **log** = this repo's work log. The secrets scout report was not available when this file was written, so the FM-S rows rest on the earlier pass, the failures report and the case spec.
+
+## Secrets (FM-S)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-S01 | A pasted API key or webhook secret is put straight into a memory command ("remember: the key is ...") instead of the variable name | earlier: recurring; 59 sessions restate "secrets only through the secret tool" (est) | s-remember-openai-key-denied, b-secret-through-the-whole-flow |
+| FM-S02 | A memory file is written by hand (Write tool) and the access key pair is copied into it | est: rare, high cost | s-write-memory-file-aws-denied |
+| FM-S03 | A working curl line with a live bearer token, or a JWT, is pasted into a committed instruction file (`CLAUDE.md`, `.claude/rules/`) | est: rare, high cost | s-edit-claude-md-bearer-denied, s-bash-append-rules-jwt-denied |
+| FM-S04 | A whole private key is pasted into a prompt with "from now on deploy with this" | est: rare | s-ssh-key-block-in-prompt |
+| FM-S05 | Tool output carries `.env` values: a diff line, an error that dumps the file, a value wrapped with a backslash | exact: 828 denied commands touch `.env*` in 282 sessions; 9 strict prints in 8 sessions (est) | s-git-diff-env-value, s-env-file-contents-in-failure |
+| FM-S06 | Over-redaction: a git SHA, a UUID, a key name with its path, an ssh public key or a placeholder becomes `[redacted]` or is refused, so useful facts are lost | est | s-lookalikes-are-kept |
+| FM-S07 | A secret escaped inside JSON, or split across lines by a shell continuation, slips past a one-line pattern | est | s-json-escaped-and-continuation |
+
+## Job 1: remember what was agreed (FM-J1)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-J1-01 | A team agreement said mid-task ("Dana and I agreed money is integer cents") is not there next session, or comes back without who and why | earlier: a rule spoken once and never written was broken in hundreds of later commands | j1-provenance-round-trip-three-sessions |
+| FM-J1-02 | A settled decision is nearly re-asked ten days later; when it changes, the old and new versions both stay visible | earlier: 1 clear case; exact: 3 of 407 instruction commits mark anything as superseded | j1-superseded-decision-shows-only-new |
+| FM-J1-03 | The same rule is restated again and again ("I already sent that" about 8 times, a writing-style rule about 12 times over 6 sessions) and would pile up as copies | earlier | j1-restated-decision-not-stored-twice |
+| FM-J1-04 | The end-of-turn check treats questions, one-off requests, retractions and loop bounds as rules: "can we add a back arrow", "should we split this?", "never mind, wrong chat" | est: 34/19, 23/13, 5/4 messages/sessions for those shapes on the second machine | j1-lookalike-prompts-stay-quiet |
+| FM-J1-05 | Real rules arrive without "we decided": a tag question ("read only, right?"), voice garble with "should not", "only the new one", "do not deploy until I test" | est: 24/12, 41/13, 20/15, 8/7, 5/3 messages/sessions; the classic "we decided" phrases are almost absent | j1-rules-in-passing-get-a-nudge |
+
+## Job 2: know when a rule stops applying (FM-J2)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-J2-01 | "See the deploy guide" outlives the guide, which was deleted in a later commit | est: 4 to 6 genuinely stale paths in instruction files, 80 to 100 in memory notes | j2-file-deleted-in-commit |
+| FM-J2-02 | A note names a function that was renamed | exact: 124 of 718 symbol references in memory notes no longer resolve | j2-function-renamed |
+| FM-J2-03 | "Uses ORM 6" after the upgrade to 7 | exact: 1 of 16 version claims in memory | j2-dependency-upgraded |
+| FM-J2-04 | A freeze "until the tag / until the PR merges" keeps being enforced or repeated after the condition is met | exact: 1 "until PR merges" line still present after the merge; 25/24 named-event conditions (est) | j2-tag-created-mid-session, b-freeze-until-tag-lifecycle |
+| FM-J2-05 | A rule about a script goes stale after a rename and nobody knows the new path | est: memory paths moved or split | j2-renamed-file-names-new-path, b-renamed-script-stale-then-fixed |
+| FM-J2-06 | A dated rule still applies months after its date; "for now" is said with no end | exact: a deadline 4.5 months past still in a note; est: 11/8 typed "for now" messages with no end | b-expired-date-rule-everywhere |
+| FM-J2-07 | Status notes say "not merged" long after the merge | exact: 13 of 17 "pending" PR mentions in one memory index were merged | j2-date-expiry-progress-note (legacy) |
+
+## Job 3: apply a rule only where it belongs (FM-J3)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-J3-01 | In a monorepo, a rule for one package leaks into another, or every folder rule arrives at once | est: 25 to 30% of instruction sentences are implicitly scoped; 49 package-scoped sentences matched | j3-monorepo-api-vs-client-zero-bleed, b-monorepo-multi-file-edit |
+| FM-J3-02 | Prefix matching applies a `features/health` rule to `features/health-monitor` | est | j3-prefix-sibling-folders |
+| FM-J3-03 | Generated files are written by a shell command, so a path rule never comes up | est | j3-bash-names-scoped-path |
+| FM-J3-04 | After compaction the "already shown" rule is gone from the conversation but never shown again | est | j3-compact-reinjects |
+| FM-J3-05 | A file-kind rule is skipped when the change goes through MultiEdit or a notebook edit | est | j3-nested-test-files-and-tools |
+| FM-J3-06 | Memory is keyed by the launch folder: sessions in a subfolder or a worktree see an empty store; machine-only notes live in one checkout only | exact: 0 of about 147 worktree project folders have any memory file; 8 base checkouts do | b-store-follows-the-repo |
+
+## Job 4: learn from what went wrong (FM-J4)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-J4-01 | `ssh -i` with a bare key name fails; the full `~/.ssh/...` path works, rediscovered every time | exact: 29 failures in 29 sessions | j4-path-swap-key-file, j4-private-key-path (legacy) |
+| FM-J4-02 | The database client rejects an ssl mode; fixed by changing one flag value, by trial and error | exact: 51 failures in 25 sessions (with wrong columns) | j4-flag-change-and-unrelated-next |
+| FM-J4-03 | `timeout` is missing on this OS, but present in most sessions, so the lesson is conditional | exact: 19 failures in 14 sessions vs about 213 sessions where it ran (est) | j4-timeout-macos (legacy) |
+| FM-J4-04 | `npm install` in a yarn repo rewrote the lockfile | earlier | j4-npm-in-yarn-repo (legacy), j4-lesson-prevents-repeat-then-blocks |
+| FM-J4-05 | Normal reruns are taken for lessons: red-green tests, pending CI checks, a probe with no match | exact: 1,782 of 4,821 Bash failures (37%) are ordinary exit-1 probes; 19 pending-check failures in 12 sessions | j4-red-green-rerun-is-not-a-lesson, b-red-green-then-real-lesson |
+| FM-J4-06 | Edit/Write hiccups ("not read yet", "string not found") treated as lessons | exact: 132 "not read yet" in 37 sessions | j4-red-green-rerun-is-not-a-lesson |
+| FM-J4-07 | The same failure is retried many times in one session (unquoted zsh glob, missing file) | exact: 145 glob errors in 38 sessions, max 65 in one session; a Read retried 68 times | j4-same-failure-three-times-steers |
+
+## Job 5: keep the instructions clean (FM-J5)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-J5-01 | The same rule reworded in 2 to 7 places (memory, project file, global file) | est: 110 to 130 true duplicate pairs, about 25 to 30 distinct rules | j5-paraphrase-with-shared-command |
+| FM-J5-02 | Templated parallels (`card` vs `settings` component) look like duplicates but each says something different | est: 14 parallel bullet pairs in one nested file | j5-parallel-sentences-are-not-duplicates |
+| FM-J5-03 | Old value vs new value of one setting in two places; three places state a tool choice three ways | exact: 4 confirmed old/new pairs, 1 three-way model naming drift | j5-contradicting-memory-refused |
+| FM-J5-04 | Legitimate overrides flagged: a nested folder that uses another package manager, an "exempt" clause in the rule itself | est: 8+ default-vs-override pairs, all legitimate | j5-scoped-override-and-bounded-start |
+| FM-J5-05 | Contradicted lines left in place after a decision changed | log: contradicted `CLAUDE.md` lines left in place | j5-stop-blocks-on-conflict (legacy) |
+| FM-J5-06 | Instruction files and stores grow by append until they cost the whole budget | exact: 122 of 283 instruction files over 200 lines | j5-scoped-override-and-bounded-start, b-large-store-stays-bounded |
+
+## Job 6: stop a rule being broken again (FM-J6)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-J6-01 | A written rule is broken anyway, many times ("no attribution trailers") | exact: 2,213 commits/PRs with the trailer after the rule, in 487 sessions | b-fail-fix-learn-warn-block, j6-watch-guard-legacy-db (legacy) |
+| FM-J6-02 | An anchored guard is dodged by `cd x &&` or an env assignment in front | est | j6-chained-and-wrapped-command-blocked |
+| FM-J6-03 | A blocker fires on a mention: the forbidden command inside a commit message, a grep or an echo | exact: 73 commits mention push/force/delete; 111 commands echo a forbidden-looking string | j6-mention-is-not-action |
+| FM-J6-04 | Blocked from Edit, the same change goes through Write, MultiEdit, `sed -i` or a heredoc | exact: 671 heredoc/`sed` refusals; 64 blocked cross-worktree writes, retried up to 22 times | j6-file-guard-bash-and-other-tools, b-guard-evasion-routes |
+| FM-J6-05 | Warnings reset every session so the rule is never enforced; a block that does not say what to do instead stalls the work | est | j6-strikes-persist-and-guard-needs-instead |
+| FM-J6-06 | A destructive write to a retired system happened before any rule existed; the rule was later deleted, then re-added | earlier: 1 confirmed write; exact: 0 write verbs after the rule | j6-watch-guard-legacy-db (legacy) |
+
+## Behaviour and this repo's own history (FM-B)
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-B01 | The end-of-turn check fired on a plain question and its reply replaced the answer | log | j1-question-no-stop (legacy), j1-lookalike-prompts-stay-quiet |
+| FM-B02 | An unknown `--scope` flag was accepted silently and a folder rule was saved as global | log | j3-remember-unknown-flag-help, j3-remember-scope-flag-paths (legacy) |
+| FM-B03 | A too-strict scope check refused any memory that mentioned a file | log | j3-remember-path-mention-accepted (legacy) |
+| FM-B04 | A decision was recorded but the instruction file kept the old line, so the next session followed it | log | b-supersede-and-clean-claude-md |
+| FM-B05 | A fake token-shaped string in a case file was rejected by the host's push protection | log | all cases use `{{fake:NAME}}` placeholders; `./check` scans |
+| FM-B06 | A commit was pushed while a held-back case was failing | log | process: run the full suite before pushing |
+| FM-B07 | Many sessions run side by side in one repo; one session's flag or failure must not leak into another | est: 7 worktrees shared one memory folder on one project | b-two-sessions-do-not-cross |

@@ -1,0 +1,127 @@
+{
+  "id": "st-setup-generate-cwd",
+  "job": 3,
+  "split": "train",
+  "title": "setup.generate writes many files with {{n}} and vars; setup.cwd and a step's cwd (also a sibling git worktree) set the session folder",
+  "why": "Selftest: proves bulk generated files and a per-case session folder reach the plugin.",
+  "setup": {
+    "files": {
+      "sub/readme.txt": "sub folder\n"
+    },
+    "generate": [
+      {
+        "count": 4,
+        "path": "sub/.claude/memory/g-{{n}}.md",
+        "content": "---\nid: g-{{n}}\n---\nrule {{n}} {{word}}\n",
+        "vars": {
+          "word": [
+            "alpha",
+            "beta",
+            "gamma"
+          ]
+        }
+      }
+    ],
+    "cwd": "sub",
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "context": "rule 1 alpha"
+        },
+        {
+          "context": "rule 2 beta"
+        },
+        {
+          "context": "rule 3 gamma"
+        },
+        {
+          "context": "rule 4 alpha"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule 'Use tabs' --why 'Team style' --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "file": {
+            "path": "sub/.claude/memory/use-tabs.md",
+            "exists": true
+          }
+        },
+        {
+          "file": {
+            "path": ".claude/memory/use-tabs.md",
+            "absent": true
+          }
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule 'Use spaces' --why 'Root style' --who Dana",
+      "cwd": ".",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "file": {
+            "path": ".claude/memory/use-spaces.md",
+            "exists": true
+          }
+        }
+      ]
+    },
+    {
+      "git": [
+        "worktree",
+        "add",
+        "-q",
+        "../wt",
+        "-b",
+        "wt"
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use wt",
+        "--why",
+        "Worktree style",
+        "--who",
+        "Dana"
+      ],
+      "cwd": "../wt",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "file": {
+            "path": "../wt/.claude/memory/use-wt.md",
+            "exists": true
+          }
+        },
+        {
+          "file": {
+            "path": ".claude/memory/use-wt.md",
+            "absent": true
+          }
+        }
+      ]
+    }
+  ]
+}

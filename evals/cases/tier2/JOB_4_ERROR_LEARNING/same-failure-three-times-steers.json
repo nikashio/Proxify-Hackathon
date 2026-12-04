@@ -1,0 +1,27 @@
+{
+  "id": "j4-same-failure-three-times-steers",
+  "job": 4,
+  "split": "holdout",
+  "mode": "FM-J4-07",
+  "title": "The third identical failure in a session (a Bash glob, a missing file Read) gets one line saying to stop retrying; once per pattern; never a lesson",
+  "why": "An unquoted zsh glob failed 65 times in one session because nothing said \"this keeps failing the same way\".",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/a.ts": "export const a = 1;\n"
+    }
+  },
+  "steps": [
+    {"bash": "grep -rn \"TODO\" src --include=*.ts", "result": {"fail": "zsh: no matches found: --include=*.ts"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "grep -rn \"TODO\" src --include=*.ts", "result": {"fail": "zsh: no matches found: --include=*.ts"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "grep -rn \"TODO\" src --include=*.ts", "result": {"fail": "zsh: no matches found: --include=*.ts"}, "expect": [{"context": "3 times|three times"}, {"context": "no matches found"}]},
+    {"bash": "grep -rn \"TODO\" src --include=*.ts", "result": {"fail": "zsh: no matches found: --include=*.ts"}, "expect": [{"contextTokensMax": 0}]},
+    {"read": "docs/missing.md", "expect": [{"contextTokensMax": 0}]},
+    {"read": "docs/missing.md", "expect": [{"contextTokensMax": 0}]},
+    {"read": "docs/missing.md", "expect": [{"context": "3 times|three times"}]},
+    {"stop": {"last": "I could not find TODOs."}, "expect": [{"decision": "none"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"equals": 0}}
+  ]
+}

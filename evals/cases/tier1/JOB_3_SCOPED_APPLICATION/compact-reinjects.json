@@ -1,0 +1,20 @@
+{
+  "id": "j3-compact-reinjects",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-04",
+  "title": "After a compaction in the same session, a scoped rule comes up again the next time its scope is touched",
+  "why": "Compaction drops the earlier injection from the conversation, so \"already shown\" is no longer true.",
+  "setup": {
+    "files": {
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout keep money as integer cents.\nWhy: Float rounding caused a one-cent mismatch.\n",
+      "src/checkout/total.js": "export const a = 1;\nexport const b = 1;\nexport const c = 1;\n"
+    }
+  },
+  "steps": [
+    {"edit": {"file": "src/checkout/total.js", "old": "a = 1", "new": "a = 2"}, "expect": [{"context": "integer cents"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "b = 1", "new": "b = 2"}, "expect": [{"contextTokensMax": 0}]},
+    {"sessionStart": {"source": "compact"}, "expect": [{"noContext": "integer cents"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "c = 1", "new": "c = 2"}, "expect": [{"context": "integer cents"}]}
+  ]
+}

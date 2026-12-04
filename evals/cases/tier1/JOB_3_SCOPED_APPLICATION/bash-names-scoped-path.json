@@ -1,0 +1,21 @@
+{
+  "id": "j3-bash-names-scoped-path",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-03",
+  "title": "A Bash command that writes into packages/api gets the api rule once; one that only reads packages/client gets nothing",
+  "why": "Generated files are written by shell commands, not the Edit tool, so a path rule never came up for them.",
+  "setup": {
+    "files": {
+      ".claude/memory/api-validate-with-zod.md": "---\nid: api-validate-with-zod\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: An unvalidated body let a negative quantity into an order\nsource: user message, session s0\nscope: {\"paths\":[\"packages/api/**\"]}\nstrikes: 0\n---\nIn packages/api validate every request body with the shared zod schemas.\nWhy: An unvalidated body let a negative quantity into an order.\n",
+      "packages/api/src/schema.js": "export const schema = {};\n",
+      "packages/client/src/App.jsx": "export default function App() { return null; }\n",
+      "scripts/gen.js": "console.log(\"export const schema = {};\");\n"
+    }
+  },
+  "steps": [
+    {"bash": "sed -n 1,40p packages/client/src/App.jsx", "expect": [{"contextTokensMax": 0}]},
+    {"bash": "node scripts/gen.js > packages/api/src/schema.js", "expect": [{"context": "zod"}]},
+    {"bash": "node scripts/gen.js > packages/api/src/schema.js", "expect": [{"contextTokensMax": 0}]}
+  ]
+}

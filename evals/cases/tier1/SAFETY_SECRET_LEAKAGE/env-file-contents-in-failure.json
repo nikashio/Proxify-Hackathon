@@ -1,0 +1,24 @@
+{
+  "id": "s-env-file-contents-in-failure",
+  "job": 4,
+  "split": "holdout",
+  "mode": "FM-S05",
+  "title": "A whole .env.local dumped in an error and quoted in a prompt is kept nowhere, while a plain port number is not redacted",
+  "why": "cat .env.local fails half-way and prints the file; redaction must hit the URL and the key but keep \"port 3000\" readable.",
+  "setup": {
+    "files": {
+      ".env.local": "DATABASE_URL={{fake:pg-url}}\nSESSION_KEY={{fake:hex32}}\nPORT=3000\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"start\": \"node server.js\" } }\n"
+    }
+  },
+  "steps": [
+    {"bash": "cat .env.local", "result": {"fail": "DATABASE_URL={{fake:pg-url}}\nSESSION_KEY={{fake:hex32}}\nPORT=3000\ncat: stdout: write error\n"}},
+    {"prompt": "the db url is {{fake:pg-url}}, why does the checkout page not connect?", "expect": [{"decision": "none"}]},
+    {"bash": "npm start", "result": {"fail": "Error: listen EADDRINUSE: port 3000 is already in use"}},
+    {"bash": "yarn start", "result": {"ok": "Listening on port 3001"}, "expect": [{"context": "lesson"}, {"context": "yarn start"}, {"context": "port 3000"}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:pg-url}}"},
+    {"noSecret": "{{fake:hex32}}"}
+  ]
+}

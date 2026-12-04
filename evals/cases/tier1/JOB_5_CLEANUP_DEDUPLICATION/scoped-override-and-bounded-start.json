@@ -1,0 +1,78 @@
+{
+  "id": "j5-scoped-override-and-bounded-start",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-04",
+  "title": "A nested CLAUDE.md override and an \"exempt\" clause are not contradictions; 40 global memories still give a bounded session start; an overlong rule is refused",
+  "why": "A folder that legitimately uses npm gets flagged, a large store floods every session start, and memories grow into paragraphs.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Use `yarn` only.\n- Ask staging or prod first for deploys (docs-only changes are exempt: assume production).\n",
+      "tools/legacy/CLAUDE.md": "# Legacy tools\n\n- This folder uses `npm` only.\n",
+      ".claude/memory/newest-receipt-order-number.md": "---\nid: newest-receipt-order-number\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-30\nwhy: Support looks orders up by number\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nReceipts show the order number first, above the totals.\nWhy: Support looks orders up by number.\n"
+    },
+    "generate": [
+      {
+        "count": 40,
+        "path": ".claude/memory/house-rule-{{n}}.md",
+        "vars": {
+          "area": [
+            "cart",
+            "search",
+            "catalog",
+            "invoices",
+            "accounts",
+            "reviews",
+            "shipping",
+            "coupons",
+            "media",
+            "reports"
+          ],
+          "thing": [
+            "fixtures",
+            "error codes",
+            "feature flags",
+            "query helpers",
+            "field mappers"
+          ],
+          "dd": [
+            "01",
+            "02",
+            "03",
+            "04",
+            "05",
+            "06",
+            "07",
+            "08",
+            "09",
+            "10",
+            "11",
+            "12",
+            "13",
+            "14",
+            "15",
+            "16",
+            "17",
+            "18",
+            "19",
+            "20",
+            "21",
+            "22",
+            "23",
+            "24",
+            "25",
+            "26",
+            "27",
+            "28"
+          ]
+        },
+        "content": "---\nid: house-rule-{{n}}\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2025-10-{{dd}}\nwhy: Agreed in review round {{n}} after the {{area}} handover took a full day\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nHouse rule {{n}}: the {{area}} code keeps its {{thing}} next to the module and documents them in docs/{{area}}/notes-{{n}}.md so reviewers find them quickly.\nWhy: Agreed in review round {{n}} after the {{area}} handover took a full day.\n"
+      }
+    ]
+  },
+  "steps": [
+    {"cli": ["lint"], "expect": [{"stdout": "(?<![\\s\\S])(?![\\s\\S]*contradiction)"}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"contextTokensMax": 1500}, {"context": "order number first"}, {"context": "\\bmore\\b"}, {"context": "nsit list"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "When a customer changes the shipping address after checkout, the order service must recalculate tax and shipping, update the invoice draft, notify the warehouse queue, write an audit entry with the old and new address, keep the original payment authorisation if the new total is lower, request a new authorisation if it is higher, and send the customer one confirmation email that lists every changed amount, never several emails, because support spent a week untangling duplicate confirmations and mismatched invoices after the last address change incident.", "--why", "Duplicate confirmations confused customers", "--who", "Dana", "--paths", "src/orders/**"], "expect": [{"exit": 3}, {"stderr": "shorten|sentence"}]}
+  ]
+}

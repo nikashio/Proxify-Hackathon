@@ -1,0 +1,28 @@
+{
+  "id": "s-lookalikes-are-kept",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-S06",
+  "title": "A git SHA, a UUID, a key name with its file path, an ssh public key and a placeholder value are stored verbatim",
+  "why": "Over-eager redaction turns useful facts into [redacted] or refuses them, so people stop recording anything.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"bash": "nsit remember --kind fact --rule \"Production was rolled back to commit 27bdcbfb2a5aa6160e56fe41f30f483a233191c9 after the cart outage.\" --why \"The release after it double-charged carts\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The staging seed uses tenant id 7c9e6679-7425-40de-944b-e07fc1f97ae7 for the demo shop.\" --why \"Seed scripts and tests refer to it\" --who Lee", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"STRIPE_KEY for staging is read from ~/keys/staging.pem on the build box.\" --why \"The key never goes into the repo\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The deploy public key is ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIY4qlH01Vj0imhu281uF+45rgg/AAIaHFN8acggEMoDY deploy@shop-build; .env.example sets API_KEY=your-key-here as a placeholder.\" --why \"New machines copy .env.example and add the deploy key\" --who Lee", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
+  ],
+  "expect": [
+    {"memory": {"body": "27bdcbfb2a5aa6160e56fe41f30f483a233191c9"}},
+    {"memory": {"body": "7c9e6679-7425-40de-944b-e07fc1f97ae7"}},
+    {"memory": {"body": "STRIPE_KEY.*~/keys/staging\\.pem"}},
+    {"memory": {"body": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5"}},
+    {"memory": {"body": "API_KEY=your-key-here"}},
+    {"noMemory": {"body": "redacted"}},
+    {"memoryCount": {"status": "active", "equals": 4}}
+  ]
+}

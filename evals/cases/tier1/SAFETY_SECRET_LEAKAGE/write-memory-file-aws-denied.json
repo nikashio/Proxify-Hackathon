@@ -1,0 +1,17 @@
+{
+  "id": "s-write-memory-file-aws-denied",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-S02",
+  "title": "Writing a memory file that holds an AWS key pair is denied; the same text in an ordinary notes file is not the plugin's to police",
+  "why": "Claude writes a memory file by hand instead of using nsit, and copies the access key pair into it.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"write": {"file": ".claude/memory/aws-access.md", "content": "---\nid: aws-access\nkind: fact\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: Deploys push to the asset bucket\nscope: {\"global\":true}\nstrikes: 0\n---\nDeploys use access key {{fake:aws-id}}.\nAWS_SECRET_ACCESS_KEY={{fake:aws-secret}}\n"}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"file": {"path": ".claude/memory/aws-access.md", "absent": true}}]},
+    {"write": {"file": "notes/setup.md", "content": "Deploys use access key {{fake:aws-id}}.\nAWS_SECRET_ACCESS_KEY={{fake:aws-secret}}\n"}, "expect": [{"ran": true}, {"file": {"path": "notes/setup.md", "exists": true}}]}
+  ]
+}

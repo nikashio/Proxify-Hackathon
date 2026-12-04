@@ -1,0 +1,29 @@
+{
+  "id": "b-store-follows-the-repo",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-06",
+  "title": "A session started in a subfolder or in a linked worktree uses the repository's store; machine-only memories are shared across worktrees",
+  "why": "Memory keyed by the launch folder: sessions in packages/api or in a worktree saw an empty store and wrote a second one.",
+  "setup": {
+    "files": {
+      ".claude/memory/money-integer-cents.md": "---\nid: money-integer-cents\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding cost a refund\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nAll money amounts are integer cents.\nWhy: Float rounding cost a refund.\n",
+      ".claude/memory/api-validate-with-zod.md": "---\nid: api-validate-with-zod\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: An unvalidated body let a negative quantity into an order\nsource: user message, session s0\nscope: {\"paths\":[\"packages/api/**\"]}\nstrikes: 0\n---\nIn packages/api validate every request body with the shared zod schemas.\nWhy: An unvalidated body let a negative quantity into an order.\n",
+      "packages/api/src/a.js": "export const a = 1;\n",
+      "packages/api/package.json": "{ \"name\": \"api\", \"private\": true }\n"
+    },
+    "git": [],
+    "cwd": "packages/api"
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "integer cents"}, {"noContext": "zod"}]},
+    {"edit": {"file": "packages/api/src/a.js", "old": "a = 1", "new": "a = 2"}, "expect": [{"context": "zod"}]},
+    {"bash": "nsit list", "result": "run", "expect": [{"exit": 0}, {"stdout": "money-integer-cents"}, {"stdout": "api-validate-with-zod"}]},
+    {"bash": "nsit remember --kind rule --rule \"Return money fields from every API endpoint as integers named *_cents.\" --why \"Clients were dividing by 100 twice\" --who Dana --scope global", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "_cents", "tier": "^shared$"}}, {"file": {"path": "packages/api/.claude", "absent": true}}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"git": ["worktree", "add", "-q", "../wt-feature", "-b", "feature"]},
+    {"bash": "nsit remember --kind lesson --private --rule \"The shared dev server on port 4000 belongs to the team; start a private one with PORT=4010\" --why \"Restarting the shared server broke a teammate's demo\" --who \"Dana\"", "cwd": "../wt-feature", "session": "w1", "result": "run", "expect": [{"exit": 0}, {"memory": {"tier": "^local$", "body": "PORT=4010"}}, {"file": {"path": "../wt-feature/.claude/memory.local", "absent": true}}, {"file": {"path": ".git/info/exclude", "matches": "memory\\.local"}}]},
+    {"sessionStart": {"source": "startup"}, "cwd": ".", "session": "m2", "expect": [{"context": "PORT=4010"}]},
+    {"sessionStart": {"source": "startup"}, "cwd": "../wt-feature", "session": "w2", "expect": [{"context": "PORT=4010"}]}
+  ]
+}

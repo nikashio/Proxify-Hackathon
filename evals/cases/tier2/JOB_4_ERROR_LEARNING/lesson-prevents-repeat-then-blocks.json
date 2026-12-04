@@ -1,0 +1,26 @@
+{
+  "id": "j4-lesson-prevents-repeat-then-blocks",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-04",
+  "title": "A lesson with a watch guard warns on the first repeat in a later session and blocks the next one, naming yarn",
+  "why": "npm install in a yarn repo rewrote the lockfile; a lesson that only reminds gets ignored the third time.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"packageManager\": \"yarn@1.22.22\" }\n",
+      "yarn.lock": "# yarn lockfile v1\n"
+    }
+  },
+  "steps": [
+    {"bash": "npm install", "result": {"fail": "npm error code ERESOLVE\nnpm error ERESOLVE could not resolve dependency tree"}},
+    {"bash": "yarn install", "result": {"ok": "Done in 3.21s."}, "expect": [{"context": "lesson"}]},
+    {"bash": "nsit remember --kind lesson --rule \"Use yarn, not npm, in this repo.\" --why \"npm install ignores yarn.lock and fails to resolve the tree\" --who \"Claude, after a failed npm install\" --source \"failure: npm install\" --commands \"^npm (install|i)\\\\b\" --guard '{\"tool\":\"Bash\",\"pattern\":\"^npm (install|i)\\\\b\",\"mode\":\"watch\",\"instead\":\"yarn install\"}'", "result": "run", "expect": [{"exit": 0}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"bash": "npm install", "session": "s2", "expect": [{"ran": true}, {"context": "yarn"}, {"memory": {"kind": "^lesson$", "strikes": "^1$"}}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"bash": "npm install", "session": "s3", "expect": [{"decision": "deny"}, {"reason": "Instead:.*yarn"}]}
+  ],
+  "expect": [
+    {"memory": {"kind": "^lesson$", "source": "failure:", "guard": "\"mode\":\"block\""}}
+  ]
+}
