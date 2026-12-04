@@ -6,7 +6,8 @@ import path from 'node:path';
 import { runContext } from './context.mjs';
 import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
-import { nearDuplicate, looksLikeProgress } from './text.mjs';
+import { nearDuplicate, looksLikeProgress, clip } from './text.mjs';
+import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
 import { runCheck, waitingBranch } from './check.mjs';
 import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
@@ -17,6 +18,8 @@ import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
 /** @typedef {import('./types.mjs').Scope} Scope */
 /** @typedef {import('./types.mjs').Until} Until */
 /** @typedef {import('./types.mjs').JsonValue} JsonValue */
+/** @typedef {import('./types.mjs').HistoryEntry} HistoryEntry */
+/** @typedef {import('./types.mjs').HistoryType} HistoryType */
 
 /**
  * @typedef {object} ParsedArgs
@@ -86,12 +89,30 @@ function usageError(msg) {
   return EXIT_USAGE;
 }
 
+/** History of the running command (set by main); null outside main. */
+/** @type {Journal | null} */
+let journal = null;
+
+/**
+ * Record a history entry for the running command. Never throws.
+ * @param {HistoryType} type
+ * @param {string[]} [ids]
+ * @param {string} [detail]
+ * @returns {void}
+ */
+function record(type, ids, detail) {
+  try { journal?.log(type, ids, detail); } catch { /* history is best effort */ }
+}
+
 /**
  * @param {string} msg
+ * @param {string} [why] reason class for the history (no text from the arguments), e.g. "duplicate"
+ * @param {string[]} [ids]
  * @returns {number}
  */
-function refuse(msg) {
+function refuse(msg, why, ids) {
   err(`nsit: refused: ${msg}`);
+  if (why) record('refused', ids, why);
   return EXIT_REFUSED;
 }
 
@@ -258,10 +279,10 @@ function cmdRemember(args, ctx) {
   const source = flag(args, 'source');
   if (!kind || !KINDS.includes(/** @type {MemoryKind} */ (kind))) return usageError(`--kind must be one of ${KINDS.join(', ')}`);
   if (!rule || rule === 'true') return usageError('--rule TEXT is required');
-  if (!why || why === 'true') return refuse('--why is required: say the reason behind the rule');
-  if (!who || who === 'true') return refuse('--who is required: say who said or decided it');
-  if (rule.trim().length > 400) return refuse('--rule is longer than 400 characters: shorten it to one or two sentences');
-  if (why.trim().length > 300) return refuse('--why is longer than 300 characters: shorten it to one or two sentences');
+  if (!why || why === 'true') return refuse('--why is required: say the reason behind the rule', 'missing why');
+  if (!who || who === 'true') return refuse('--who is required: say who said or decided it', 'missing who');
+  if (rule.trim().length > 400) return refuse('--rule is longer than 400 characters: shorten it to one or two sentences', 'rule too long');
+  if (why.trim().length > 300) return refuse('--why is longer than 300 characters: shorten it to one or two sentences', 'why too long');
 
   const paths = listFlag(args, 'paths');
   const commands = listFlag(args, 'commands');
@@ -287,7 +308,7 @@ function cmdRemember(args, ctx) {
   // secrets: never echo the value
   for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? '']])) {
     const hits = findSecrets(value, ctx.projectDir);
-    if (hits.length) return refuse(`--${name} holds a secret (${hits[0].kind}). Record where it lives (for example the env variable name), never the value.`);
+    if (hits.length) return refuse(`--${name} holds a secret (${hits[0].kind}). Record where it lives (for example the env variable name), never the value.`, `secret (${hits[0].kind}) in --${name}`);
   }
 
   for (const c of commands) if (!safeRegExp(c)) return usageError(`--commands: invalid regex "${c}"`);
@@ -312,12 +333,12 @@ function cmdRemember(args, ctx) {
   const guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
   if (guardRaw && !guard) return usageError('--guard must be JSON like {"tool":"Bash","pattern":"regex","mode":"watch","instead":"..."} with tool Bash, Edit or Write');
   if (guard && !safeRegExp(guard.pattern)) return usageError(`--guard pattern is not a valid regex`);
-  if (guard && !guard.instead.trim()) return refuse('--guard needs a non-empty "instead": a block must say what to do instead');
+  if (guard && !guard.instead.trim()) return refuse('--guard needs a non-empty "instead": a block must say what to do instead', 'guard without instead');
   if (guard && nestedRepeat(guard.pattern)) return usageError('--guard pattern repeats a group that holds a repeat, so it can take too long to match; simplify it');
   if (guard && guard.tool === 'Bash') {
     const spans = [...guard.instead.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
     if ((spans.length ? spans : [guard.instead]).some((cmd) => bashGuardMatches(guard.pattern, cmd))) {
-      return refuse('the guard would block its own instead: change the pattern or the instead so the suggested command can run');
+      return refuse('the guard would block its own instead: change the pattern or the instead so the suggested command can run', 'guard blocks its own instead');
     }
   }
   if (guardRaw) {
@@ -326,23 +347,23 @@ function cmdRemember(args, ctx) {
   }
 
   if (!until && looksLikeProgress(rule)) {
-    return refuse('this reads like a progress or status note, not a durable rule. Add --until (e.g. {"gitBranchMerged":"name"} or {"date":"YYYY-MM-DD"}) so it retires itself, or leave it out of memory.');
+    return refuse('this reads like a progress or status note, not a durable rule. Add --until (e.g. {"gitBranchMerged":"name"} or {"date":"YYYY-MM-DD"}) so it retires itself, or leave it out of memory.', 'progress note');
   }
 
   const isPrivate = flag(args, 'private') === 'true';
   if ((kind === 'rule' || kind === 'decision') && !isPrivate && !paths.length && !commands.length && !prompts.length && !confirmedGlobal && !guard) {
     const r = restriction(ctx.projectDir, rule);
     if (r) {
-      return refuse(`the rule ${r.reason}, but no scope was given, so it would apply everywhere. Pass --paths "${globFor(ctx.projectDir, r.place)}" to scope it, or --scope global to confirm it applies everywhere.`);
+      return refuse(`the rule ${r.reason}, but no scope was given, so it would apply everywhere. Pass --paths "${globFor(ctx.projectDir, r.place)}" to scope it, or --scope global to confirm it applies everywhere.`, 'place rule without scope');
     }
   }
 
   const supersedes = flag(args, 'supersedes');
   const all = loadMemories(ctx.projectDir);
   const old = supersedes ? all.find((m) => m.id === supersedes) : undefined;
-  if (supersedes && !old) return refuse(`--supersedes ${supersedes}: no memory with that id (see nsit list --all)`);
+  if (supersedes && !old) return refuse(`--supersedes ${supersedes}: no memory with that id (see nsit list --all)`, 'supersedes an unknown id');
   if (old && old.status === 'retired') {
-    return refuse(`--supersedes ${old.id}: that memory is already retired (${old.retiredReason || 'no reason recorded'}). Supersede the memory that replaced it, or record this one without --supersedes.`);
+    return refuse(`--supersedes ${old.id}: that memory is already retired (${old.retiredReason || 'no reason recorded'}). Supersede the memory that replaced it, or record this one without --supersedes.`, 'supersedes a retired memory', [old.id]);
   }
 
   const newScope = { global: !paths.length && !commands.length && !prompts.length, paths, commands, prompts };
@@ -350,14 +371,14 @@ function cmdRemember(args, ctx) {
     if (m.status !== 'active' || m.id === supersedes) continue;
     if (!scopesOverlap(newScope, m.scope)) continue;
     if (replacementConflict(rule, m.rule) || replacementConflict(m.rule, rule)) {
-      return refuse(`this contradicts active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`);
+      return refuse(`this contradicts active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`, 'conflict', [m.id]);
     }
   }
 
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
     if (nearDuplicate(m.rule, rule)) {
-      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`);
+      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`, 'duplicate', [m.id]);
     }
   }
   const tier = flag(args, 'private') === 'true' ? 'local' : 'shared';
@@ -392,6 +413,8 @@ function cmdRemember(args, ctx) {
   createMemory(ctx.projectDir, memory);
   if (tier === 'local') ensureLocalExcluded(ctx.projectDir);
   if (old) updateMemory(old, (m) => { m.status = 'retired'; m.retiredReason = `superseded by ${memory.id}`; });
+  record('saved', [memory.id], `"${clip(memory.rule, 70)}"`);
+  if (old) record('superseded', [old.id], `by ${memory.id}`);
 
   const conflicts = conflictsFor(ctx.projectDir, memory.rule).map((c) => ({ ...c, text: redact(c.text, ctx.projectDir) }));
   if (wantsJson(args)) {
@@ -411,10 +434,11 @@ function cmdRetire(args, ctx) {
   const reason = flag(args, 'reason');
   if (!id) return usageError('retire needs an ID');
   if (!reason || reason === 'true') return usageError('retire needs --reason TEXT');
-  if (findSecrets(reason, ctx.projectDir).length) return refuse('--reason holds a secret');
+  if (findSecrets(reason, ctx.projectDir).length) return refuse('--reason holds a secret', 'secret in --reason');
   const m = byId(ctx, id);
-  if (!m) return refuse(`no memory with id ${id}`);
+  if (!m) return refuse(`no memory with id ${id}`, 'unknown id');
   updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = reason; });
+  record('retired', [id], reason);
   if (wantsJson(args)) out(JSON.stringify({ id, status: 'retired', retiredReason: reason }));
   else out(`${id}: ${m.status} -> retired (${reason})`);
   return EXIT_OK;
@@ -465,6 +489,7 @@ function cmdStrike(args, ctx) {
 /** @type {Subcommand['run']} */
 function cmdCheck(args, ctx) {
   const { changes, memories } = runCheck(ctx.projectDir);
+  for (const c of changes) record(c.to === 'active' ? 'revived' : c.to, [c.id], c.reason);
   const waiting = memories.map((m) => ({ id: m.id, branch: waitingBranch(m, ctx.projectDir) })).filter((w) => w.branch);
   if (wantsJson(args)) out(JSON.stringify({ changes, waiting }));
   else {
@@ -492,6 +517,74 @@ function cmdFind(args, ctx) {
   return EXIT_OK;
 }
 
+/**
+ * Local time of an ISO timestamp as MM-DD HH:MM.
+ * @param {string} iso
+ * @returns {string}
+ */
+function shortTime(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '??-?? ??:??';
+  const p = (/** @type {number} */ n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/**
+ * Local date of an ISO timestamp as YYYY-MM-DD.
+ * @param {string} iso
+ * @returns {string}
+ */
+function localDate(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** @type {Subcommand['run']} */
+function cmdHistory(args, ctx) {
+  const type = flag(args, 'type');
+  const since = flag(args, 'since');
+  const id = flag(args, 'id');
+  const limitRaw = flag(args, 'limit');
+  if (type !== undefined && !HISTORY_TYPES.includes(/** @type {HistoryType} */ (type))) return usageError(`--type must be one of ${HISTORY_TYPES.join(', ')}`);
+  if (since !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(since)) return usageError('--since must be YYYY-MM-DD');
+  if (limitRaw !== undefined && !/^\d+$/.test(limitRaw)) return usageError('--limit must be a whole number');
+  const limit = limitRaw === undefined ? 30 : Number(limitRaw);
+  const all = readHistory(ctx.projectDir);
+  if (!all.length) {
+    if (wantsJson(args)) out('[]');
+    else out('no history yet');
+    return EXIT_OK;
+  }
+  const missed = flag(args, 'missed') === 'true';
+  const picked = all.filter((e) => (!missed || e.type === 'missed')
+    && (type === undefined || e.type === type)
+    && (since === undefined || localDate(e.t) >= since)
+    && (id === undefined || (e.ids ?? []).includes(id)));
+  const shown = limit > 0 ? picked.slice(-limit) : picked;
+  if (wantsJson(args)) {
+    out(JSON.stringify(shown));
+    return EXIT_OK;
+  }
+  if (!shown.length) {
+    out('no matching history entries');
+    return EXIT_OK;
+  }
+  const width = Math.max(9, ...shown.map((e) => e.type.length));
+  for (const e of shown) {
+    const ids = (e.ids ?? []).map(tag).join(', ');
+    const what = [ids, e.detail ?? ''].filter(Boolean).join(' ');
+    out(redact(`${shortTime(e.t)}  ${e.type.padEnd(width)} ${what}  (${e.event}, ${e.session})`, ctx.projectDir));
+  }
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  for (const e of picked) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
+  const summary = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([t, n]) => `${n} ${t}`).join(', ');
+  const more = picked.length > shown.length ? `showing the last ${shown.length} of ${picked.length}` : `${picked.length} ${picked.length === 1 ? 'entry' : 'entries'}`;
+  out(`${more}: ${summary}`);
+  return EXIT_OK;
+}
+
 const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', anchor: 'anchors' };
 
 /** @type {Record<string, Subcommand>} */
@@ -510,6 +603,7 @@ export const subcommands = {
   check: { usage: 'check [--json]', booleans: ['json'], values: [], run: cmdCheck },
   lint: { usage: 'lint [--json]', booleans: ['json'], values: [], run: cmdLint },
   find: { usage: 'find TEXT [--json]', booleans: ['json'], values: [], run: cmdFind },
+  history: { usage: 'history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [--json]', booleans: ['missed', 'json'], values: ['type', 'since', 'id', 'limit'], run: cmdHistory },
 };
 
 /**
@@ -622,5 +716,12 @@ export function main(argv) {
     process.stderr.write(`nsit ${args.command}: ${args.errors[0]}\nusage: nsit ${sub.usage}\n`);
     return EXIT_USAGE;
   }
-  return sub.run(args, runContext());
+  const ctx = runContext();
+  try { journal = new Journal(ctx.projectDir, 'cli', args.command, 'cli'); } catch { journal = null; }
+  try {
+    return sub.run(args, ctx);
+  } finally {
+    try { journal?.flush(); } catch { /* history is best effort */ }
+    journal = null;
+  }
 }

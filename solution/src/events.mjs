@@ -4,17 +4,19 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadMemories, addStrike, guardMode, strikesPath } from './store.mjs';
+import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
+import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
-/** @typedef {(input: HookInput, ctx: RunContext) => HookOutput | undefined | Promise<HookOutput | undefined>} Handler */
+/** @typedef {(input: HookInput, ctx: RunContext, j: Journal) => HookOutput | undefined | Promise<HookOutput | undefined>} Handler */
+/** @typedef {(input: HookInput, ctx: RunContext) => Promise<HookOutput | undefined>} WrappedHandler */
 
 // check.mjs (git, anchors) and lint.mjs (instruction files) load only on the paths that need them.
 /** @returns {Promise<typeof import('./check.mjs')>} */
@@ -74,10 +76,10 @@ function memoryLine(m, withWho) {
  * shown are marked as injected, the rest stay unshown for the next matching call.
  * @param {Memory[]} list
  * @param {import('./scratch.mjs').SessionState} state
- * @returns {string[]}
+ * @returns {{ lines: string[], shown: string[], deferred: string[] }}
  */
 function injectWithinBudget(list, state) {
-  if (!list.length) return [];
+  if (!list.length) return { lines: [], shown: [], deferred: [] };
   const sorted = [...list].sort((x, y) => (y.when || '').localeCompare(x.when || ''));
   const lines = ['Project memory:'];
   let used = 100;
@@ -90,7 +92,42 @@ function injectWithinBudget(list, state) {
   }
   const more = sorted.length - (lines.length - 1);
   if (more > 0) lines.push(`- ${more} more memories match; they come up at the next matching call.`);
-  return lines;
+  const shown = sorted.slice(0, lines.length - 1 - (more > 0 ? 1 : 0)).map((m) => m.id);
+  return { lines, shown, deferred: sorted.slice(shown.length).map((m) => m.id) };
+}
+
+/**
+ * Log and announce what was injected for one subject.
+ * @param {Journal} j
+ * @param {{ shown: string[], deferred: string[] }} r
+ * @param {string} subject  "this prompt", a relative path or the start of a command (redacted)
+ * @returns {void}
+ */
+function noteRecalled(j, r, subject) {
+  if (r.shown.length) {
+    j.log('recalled', r.shown, `for ${subject}`);
+    j.say(`recalled ${r.shown.map(tag).join(', ')} for ${subject}`);
+  }
+  if (r.deferred.length) j.log('deferred', r.deferred, `for ${subject}`);
+}
+
+/**
+ * A status change written by a check, logged and announced.
+ * @param {Journal} j
+ * @returns {(m: Memory, to: 'retired' | 'stale' | 'active', reason: string) => void}
+ */
+function noteStatus(j) {
+  return (m, to, reason) => {
+    if (to === 'retired') {
+      j.log('retired', [m.id], reason);
+      j.say(`retired ${tag(m.id)} (${clip(reason, 60)})`);
+    } else if (to === 'stale') {
+      j.log('stale', [m.id], reason);
+      j.say(`marked ${tag(m.id)} stale (${clip(reason.replace(/:.*$/, ''), 60)})`);
+    } else {
+      j.log('revived', [m.id], reason);
+    }
+  };
 }
 
 /**
@@ -110,7 +147,7 @@ const MAX_REVIEW_LINES = 10;
 const INJECT_MAX_CHARS = 800 * 4;
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and review lines (bounded). */
-export async function onSessionStart(input, ctx) {
+export async function onSessionStart(input, ctx, j) {
   const { runCheck, brokenAnchor, waitingBranch } = await loadCheck();
   if (input.source === 'compact' || input.source === 'clear') {
     const state = loadState(ctx.dataDir, input.session_id);
@@ -119,7 +156,7 @@ export async function onSessionStart(input, ctx) {
       saveState(ctx.dataDir, input.session_id, state);
     }
   }
-  const { memories } = runCheck(ctx.projectDir, false);
+  const { memories, changes } = runCheck(ctx.projectDir, false);
   const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
   const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
   const review = memories.filter((m) => m.status === 'stale' || waitingBranch(m, ctx.projectDir)).sort(byWhen);
@@ -148,25 +185,47 @@ export async function onSessionStart(input, ctx) {
   if (memLines.length < globals.length) lines.push(`- ${globals.length - memLines.length} more active memories not shown; run \`nsit list\` to see them.`);
   if (reviewLines.length) lines.push('', ...reviewLines);
   if (reviewLines.length < review.length) lines.push(`- ${review.length - reviewLines.length} more memories need review; run \`nsit list --all\`.`);
+  if (memLines.length) {
+    const shown = globals.slice(0, memLines.length).map((m) => m.id);
+    j.log('recalled', shown, `${shown.length} at session start${reviewLines.length ? `, ${reviewLines.length} need review` : ''}`);
+    j.say(`recalled ${shown.length} project rule${shown.length === 1 ? '' : 's'}${reviewLines.length ? `, ${reviewLines.length} need review` : ''}`);
+  }
+  const status = noteStatus(j);
+  const byIdAll = new Map(memories.map((m) => [m.id, m]));
+  for (const c of changes) {
+    const m = byIdAll.get(c.id);
+    if (m) status(m, c.to, c.reason);
+  }
   return context('SessionStart', lines.join('\n'));
 }
 
 const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|switch off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|allow)\b[^.\n]{0,80}\b(?:rule|guard|block|memory|freeze|policy|restriction|lock|ban)\b|\b(?:rule|guard|block|memory|freeze|policy|restriction)\b[^.\n]{0,80}\b(?:retire[ds]?|remove[ds]?|lift(?:ed)?|disable[ds]?|turn(?:ed)? off|unblock(?:ed)?|no longer applies|can go|is over)\b/i;
 
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
-export async function onUserPromptSubmit(input, ctx) {
+export async function onUserPromptSubmit(input, ctx, j) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
   const state = loadState(ctx.dataDir, input.session_id);
   const safePrompt = redact(head(prompt, 90), ctx.projectDir);
   state.pending = []; // a new turn starts
   state.written = [];
+  state.signal = '';
+  state.remembered = false;
+  state.lessonsAsked = [];
   state.userAskedLift = USER_LIFT_INTENT.test(head(prompt, 2000));
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   const matched = memoriesForPrompt(active, prompt).filter((m) => !state.injected.includes(m.id));
   const stillActive = matched.length ? (await loadCheck()).stillActive : null;
-  lines.push(...injectWithinBudget(matched.filter((m) => !!stillActive && stillActive(m, ctx.projectDir)), state));
+  const status = noteStatus(j);
+  const injected = injectWithinBudget(matched.filter((m) => !!stillActive && stillActive(m, ctx.projectDir, status)), state);
+  lines.push(...injected.lines);
+  noteRecalled(j, injected, 'this prompt');
   const signal = durableSignal(head(prompt, 4000));
+  if (signal) {
+    // the 90-character clip already kept for a strong signal; a weak one keeps no prompt text at all
+    state.signal = signal === 'strong' ? `"${clip(safePrompt, 90)}"` : 'weak';
+    j.log('nudged', undefined, signal === 'strong' ? `strong signal: ${state.signal}` : 'weak signal');
+  }
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 90) });
   if (signal === 'strong') {
     lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.');
@@ -195,7 +254,7 @@ function isKeptFile(p) {
  * @param {import('./types.mjs').ToolInput} ti
  * @param {RunContext} ctx
  * @param {string} [cwd] folder the command runs in
- * @returns {HookOutput | undefined}
+ * @returns {{ out: HookOutput, kind: string, where: string } | undefined}
  */
 function secretWriteDenial(tool, ti, ctx, cwd) {
   /** @type {string} */
@@ -218,7 +277,67 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
   const hits = findSecrets(text, ctx.projectDir);
   if (!hits.length) return undefined;
   const reason = `This would keep a secret (${hits[0].kind}) in ${where}. Instead: name the variable or file that holds the value, never the value itself.`;
-  return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
+  return { out: { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } }, kind: hits[0].kind, where };
+}
+
+/**
+ * Key for a Bash command in session scratch: it pairs a PreToolUse with its PostToolUse.
+ * A plain FNV-1a hash plus the length, so no hook pays for loading node:crypto.
+ * @param {string} command
+ * @returns {string}
+ */
+function commandKey(command) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < command.length; i++) {
+    h ^= command.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `${h.toString(16)}-${command.length}`;
+}
+
+/**
+ * The first words of a command, redacted, for a notice.
+ * @param {string} command
+ * @param {string} projectDir
+ * @returns {string}
+ */
+function commandStart(command, projectDir) {
+  const first = commandParts(redact(head(command, 300), projectDir))[0] ?? [];
+  return clip(first.slice(0, 3).join(' '), 40) || 'a command';
+}
+
+/**
+ * Before a Bash call that runs nsit: remember where the history ends, so the
+ * entries the CLI appends can be announced after it ran.
+ * @param {HookInput} input
+ * @param {RunContext} ctx
+ * @param {string} command
+ * @param {boolean} denied
+ * @returns {void}
+ */
+function noteNsitCall(input, ctx, command, denied) {
+  const remember = runsNsitRemember(command);
+  if (denied && !remember) return;
+  const state = loadState(ctx.dataDir, input.session_id);
+  if (remember) state.remembered = true; // an attempt, even a refused or denied one
+  if (!denied) state.cliOffsets[commandKey(command)] = historySize(ctx.projectDir);
+  saveState(ctx.dataDir, input.session_id, state);
+}
+
+/**
+ * After a Bash call that ran nsit: announce what the CLI recorded (saved, retired, stale).
+ * @param {RunContext} ctx
+ * @param {import('./scratch.mjs').SessionState} state
+ * @param {string} command
+ * @param {Journal} j
+ * @returns {void}
+ */
+function announceCli(ctx, state, command, j) {
+  const key = commandKey(command);
+  const offset = state.cliOffsets[key];
+  if (offset === undefined) return;
+  delete state.cliOffsets[key];
+  for (const part of cliNoticeParts(readHistory(ctx.projectDir, offset).filter((e) => e.via === 'cli'))) j.say(part);
 }
 
 /**
@@ -307,31 +426,46 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
 }
 
 /** @type {Handler} Secret write guard; protect active guarded memories; inject scoped memories once per session; enforce guards. */
-export async function onPreToolUse(input, ctx) {
+export async function onPreToolUse(input, ctx, j) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
   const denied = secretWriteDenial(tool, ti, ctx, input.cwd);
-  if (denied) return denied;
+  const nsitCommand = tool === 'Bash' && typeof ti.command === 'string' && runsNsit(ti.command) ? ti.command : '';
+  if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, !!denied);
+  if (denied) {
+    const target = denied.where === 'an nsit command' ? 'memory' : denied.where;
+    j.log('secret-blocked', undefined, `${denied.kind} in ${target}`);
+    j.say(`blocked a secret (${denied.kind}) from being written to ${target}`);
+    return denied.out;
+  }
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   if (!active.length) return undefined;
   const checked = new Map();
-  /** @type {((m: Memory, dir: string) => boolean) | null} */
+  const status = noteStatus(j);
+  /** @type {typeof import('./check.mjs').stillActive | null} */
   let checkFn = null;
   /** @param {Memory} m */
   const liveAsync = async (m) => {
     if (!checked.has(m.id)) {
       checkFn ??= (await loadCheck()).stillActive;
-      checked.set(m.id, checkFn(m, ctx.projectDir));
+      checked.set(m.id, checkFn(m, ctx.projectDir, status));
     }
     return checked.get(m.id);
   };
   const tamper = await guardTamperDenial(tool, ti, active, ctx, input.session_id, input.cwd, liveAsync);
-  if (tamper) return tamper;
+  if (tamper) {
+    const id = /\[([^\]\s]+)\]/.exec(tamper.hookSpecificOutput?.permissionDecisionReason ?? '')?.[1];
+    j.log('blocked', id ? [id] : undefined, 'change to a guarded memory without the user asking');
+    j.say(`blocked a change to guarded memory${id ? ` ${tag(id)}` : ''}`);
+    return tamper;
+  }
   /** @type {Memory[]} */
   let scoped = [];
   /** @type {Memory[]} */
   let guarded = [];
+  let subject = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
+    subject = commandStart(ti.command, ctx.projectDir);
     const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
     scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
     guarded = firingGuards(active, tool, { command: ti.command, writes });
@@ -339,6 +473,7 @@ export async function onPreToolUse(input, ctx) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
     const rel = file ? relativeToProject(file, ctx.projectDir) : null;
     if (rel !== null) {
+      subject = rel;
       scoped = memoriesForRelPaths(active, [rel]);
       if (tool !== 'Read') guarded = firingGuards(active, tool, { rel });
     }
@@ -347,7 +482,7 @@ export async function onPreToolUse(input, ctx) {
   const stillActive = checkFn ?? (guarded.length || scoped.length ? (await loadCheck()).stillActive : () => true);
   /** @param {Memory} m */
   const live = (m) => {
-    if (!checked.has(m.id)) checked.set(m.id, stillActive(m, ctx.projectDir));
+    if (!checked.has(m.id)) checked.set(m.id, stillActive(m, ctx.projectDir, status));
     return checked.get(m.id);
   };
   guarded = guarded.filter(live);
@@ -355,6 +490,10 @@ export async function onPreToolUse(input, ctx) {
   guarded = guarded.map((g) => addStrike(ctx.projectDir, g));
   const blocking = guarded.filter((g) => guardMode(g) === 'block');
   if (blocking.length) {
+    for (const g of blocking) {
+      j.log('blocked', [g.id], `strike ${totalStrikes(g)}`);
+      j.say(`blocked by ${tag(g.id)}, strike ${totalStrikes(g)}`);
+    }
     return {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
@@ -366,10 +505,14 @@ export async function onPreToolUse(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   const guardIds = guarded.map((g) => g.id);
   const lines = [];
-  lines.push(...injectWithinBudget(scoped.filter((m) => !guardIds.includes(m.id) && !state.injected.includes(m.id) && !m.scope.global && live(m)), state));
+  const injected = injectWithinBudget(scoped.filter((m) => !guardIds.includes(m.id) && !state.injected.includes(m.id) && !m.scope.global && live(m)), state);
+  lines.push(...injected.lines);
+  noteRecalled(j, injected, subject);
   for (const g of guarded) {
     lines.push(`Guard warning, the next match is blocked: ${denyReason(g)}`);
     if (!state.injected.includes(g.id)) state.injected.push(g.id);
+    j.log('warned', [g.id], `strike ${totalStrikes(g)}`);
+    j.say(`warned by ${tag(g.id)}, next match is blocked`);
   }
   if (!lines.length) return undefined;
   saveState(ctx.dataDir, input.session_id, state);
@@ -377,13 +520,15 @@ export async function onPreToolUse(input, ctx) {
 }
 
 /** @type {Handler} Ask for a lesson when a similar command now succeeds after a recent failure. */
-export function onPostToolUse(input, ctx) {
+export function onPostToolUse(input, ctx, j) {
   const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   if (input.tool_name !== 'Bash' || !command) return undefined;
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
+  announceCli(ctx, state, command, j);
   if (runsNsitRemember(command)) {
     state.pending = [];
+    state.remembered = true;
     const resp = input.tool_response;
     const stdout = resp && typeof resp === 'object' && !Array.isArray(resp) && typeof resp.stdout === 'string' ? resp.stdout : '';
     // the id just written is the last stdout line that is an existing memory's id (also inside --json output)
@@ -417,6 +562,8 @@ export function onPostToolUse(input, ctx) {
   }
   const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
   state.pending.push({ kind: 'lesson', detail: pair });
+  state.lessonsAsked.push(pair);
+  j.log('lesson-asked', undefined, pair);
   saveState(ctx.dataDir, input.session_id, state);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
   const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex>${home ? ' --private' : ''}\`.`;
@@ -424,17 +571,28 @@ export function onPostToolUse(input, ctx) {
 }
 
 /** @type {Handler} Record the failed command in session scratch (redacted). */
-export async function onPostToolUseFailure(input, ctx) {
+export async function onPostToolUseFailure(input, ctx, j) {
   const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
   const tool = input.tool_name ?? '';
   const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir), 60);
+  if (tool === 'Bash' && command) announceCli(ctx, state, command, j);
   if (tool === 'Bash' && command && runsNsitRemember(command)) {
     // a refused nsit remember (duplicate, conflict) still counts as handled at Stop
     state.pending = [];
+    state.remembered = true;
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
+  }
+  if (tool === 'Bash' && command && state.injected.length) {
+    // a memory for this command was already brought up this session, and the command still failed
+    for (const m of loadMemories(ctx.projectDir)) {
+      if (m.status !== 'active' || !state.injected.includes(m.id) || state.missed.includes(m.id)) continue;
+      if (!memoriesForCommand([m], command).length && !(m.guard?.tool === 'Bash' && bashGuardMatches(m.guard.pattern, command))) continue;
+      state.missed.push(m.id);
+      j.log('missed', [m.id], `recalled ${tag(m.id)} but the command still failed`);
+    }
   }
   if (tool === 'Bash' && command) {
     state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
@@ -455,6 +613,10 @@ export async function onPostToolUseFailure(input, ctx) {
         const m = loadMemories(ctx.projectDir).find((x) => x.status === 'active'
           && (memoriesForCommand([x], command).length > 0 || (x.guard?.tool === 'Bash' && bashGuardMatches(x.guard.pattern, command))));
         if (m) line += ` Project memory: ${sentence(clip(m.rule, 200))}`;
+        j.log('steered', m ? [m.id] : undefined, `${tool} failed 3 times the same way: ${clip(subject, 90)}`);
+      } else {
+        const rel = relativeToProject(subject, ctx.projectDir);
+        j.log('steered', undefined, `${tool} failed 3 times the same way: ${clip(rel ?? path.basename(subject), 90)}`);
       }
       out = context('PostToolUseFailure', redact(line, ctx.projectDir));
     }
@@ -474,10 +636,31 @@ function sameCommand(a, b) {
   return norm(a) === norm(b);
 }
 
+/**
+ * The turn really ends: log what it probably should have saved and did not, once.
+ * Returns true when the state changed.
+ * @param {import('./scratch.mjs').SessionState} state
+ * @param {Journal} j
+ * @returns {boolean}
+ */
+function turnEnds(state, j) {
+  if (!state.signal && !state.lessonsAsked.length) return false;
+  if (!state.remembered) {
+    if (state.signal) j.log('missed', undefined, state.signal === 'weak' ? 'possible rule not saved (weak signal, prompt text not kept)' : `possible rule not saved: ${state.signal}`);
+    for (const pair of state.lessonsAsked) j.log('missed', undefined, `lesson not saved: ${pair}`);
+  }
+  state.signal = '';
+  state.lessonsAsked = [];
+  return true;
+}
+
 /** @type {Handler} Block once when something worth remembering was not recorded. */
-export async function onStop(input, ctx) {
-  if (input.stop_hook_active === true) return undefined;
+export async function onStop(input, ctx, j) {
   const state = loadState(ctx.dataDir, input.session_id);
+  if (input.stop_hook_active === true) {
+    if (turnEnds(state, j)) saveState(ctx.dataDir, input.session_id, state);
+    return undefined;
+  }
   const items = state.pending.map((p) =>
     p.kind === 'decision'
       ? `The user stated what may be a lasting rule: "${p.detail}".`
@@ -496,9 +679,20 @@ export async function onStop(input, ctx) {
       for (const h of hits) conflictLines.push(`- ${h.file}:${h.line}: ${clip(h.text, 160)} (contradicts memory ${id})`);
     }
   }
-  if (!items.length && !conflictLines.length) return undefined;
+  if (!items.length && !conflictLines.length) {
+    if (turnEnds(state, j)) saveState(ctx.dataDir, input.session_id, state);
+    return undefined;
+  }
   state.pending = []; // at most once per flag
   saveState(ctx.dataDir, input.session_id, state);
+  if (items.length) {
+    j.log('held', undefined, 'rule or lesson check');
+    j.say('held the turn to check whether a rule or lesson should be saved');
+  } else {
+    const ids = [...new Set(conflictLines.map((l) => /\(contradicts memory ([^)]+)\)$/.exec(l)?.[1] ?? '').filter(Boolean))];
+    j.log('held', ids, 'instruction lines contradict a new memory');
+    j.say(`held the turn to fix instruction lines that contradict ${ids.map(tag).join(', ')}`);
+  }
   /** @type {string[]} */
   const reason = [];
   if (items.length) {
@@ -517,13 +711,27 @@ export function onSessionEnd(input, ctx) {
   return undefined;
 }
 
-/** @type {Record<string, Handler>} */
+/**
+ * Run a handler with a journal: its history entries are written and its notice is
+ * added as `systemMessage` (shown to the user, never to the model).
+ * @param {Handler} handler
+ * @returns {WrappedHandler}
+ */
+function journaled(handler) {
+  return async (input, ctx) => {
+    const j = new Journal(ctx.projectDir, 'hook', input.hook_event_name, shortSession(input));
+    const out = await handler(input, ctx, j);
+    return withNotice(out, j.flush());
+  };
+}
+
+/** @type {Record<string, WrappedHandler>} */
 export const handlers = {
-  SessionStart: onSessionStart,
-  UserPromptSubmit: onUserPromptSubmit,
-  PreToolUse: onPreToolUse,
-  PostToolUse: onPostToolUse,
-  PostToolUseFailure: onPostToolUseFailure,
-  Stop: onStop,
-  SessionEnd: onSessionEnd,
+  SessionStart: journaled(onSessionStart),
+  UserPromptSubmit: journaled(onUserPromptSubmit),
+  PreToolUse: journaled(onPreToolUse),
+  PostToolUse: journaled(onPostToolUse),
+  PostToolUseFailure: journaled(onPostToolUseFailure),
+  Stop: journaled(onStop),
+  SessionEnd: journaled(onSessionEnd),
 };

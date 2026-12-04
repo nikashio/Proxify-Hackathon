@@ -1,0 +1,90 @@
+{
+  "id": "j4-history-misses",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-V03",
+  "title": "The history logs a probable miss when a recalled command rule did not stop the same command failing, and when a lesson check ends the turn with nothing saved",
+  "why": "The owner wants to see where the plugin spoke up but the mistake happened anyway.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"build\": \"vite build\", \"test\": \"vitest\" } }\n",
+      ".claude/memory/tests-in-band.md": "---\nid: tests-in-band\nkind: lesson\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Parallel test workers ran out of connections\nsource: user message, session s0\nscope: {\"commands\":[\"^yarn test\"]}\nstrikes: 0\n---\nRun yarn test with --runInBand; parallel workers exhaust the database pool.\nWhy: Parallel test workers ran out of connections.\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "yarn test",
+      "result": {
+        "fail": "Error: too many connections"
+      },
+      "expect": [
+        {
+          "context": "runInBand"
+        },
+        {
+          "notice": "recalled \\[tests-in-band\\] for yarn test"
+        },
+        {
+          "history": {
+            "type": "^missed$",
+            "event": "^PostToolUseFailure$",
+            "ids": "^tests-in-band$",
+            "detail": "^recalled \\[tests-in-band\\] but the command still failed$"
+          }
+        }
+      ]
+    },
+    {
+      "bash": "npm run build",
+      "result": {
+        "fail": "npm ERR! missing script"
+      }
+    },
+    {
+      "bash": "yarn run build",
+      "result": {
+        "ok": "built in 2s"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        },
+        {
+          "history": {
+            "type": "^lesson-asked$"
+          }
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Build works now."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        },
+        {
+          "notice": "held the turn"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Build works now.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        },
+        {
+          "history": {
+            "type": "^missed$",
+            "detail": "^lesson not saved: `npm run build` failed.*`yarn run build` worked$"
+          }
+        }
+      ]
+    }
+  ]
+}

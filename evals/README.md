@@ -33,8 +33,8 @@ evals/results/                                 saved runs (--save)
 
 A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
 
-- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 93 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
-- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (42 cases today).
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 97 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
+- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (49 cases today).
 
 Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
 
@@ -102,6 +102,7 @@ Every hook and CLI call runs with cwd = the session folder, `CLAUDE_PROJECT_DIR`
 | `setup.files` | map of project-relative path to content. Content is a string, or `{"lines": "text {{n}}", "count": 230}` to generate a long file (`{{n}}` becomes 1..count) |
 | `setup.generate` | bulk files: a list of `{"path": "...{{n}}...", "content": "...", "count": 40, "vars": {"pkg": ["billing", "cart"]}}`. Writes `count` files; `{{n}}` in path and content becomes 1..count and `{{name}}` becomes `vars.name[(n - 1) % length]`. Written after `setup.files`, before git. Use it for a large store (40 memories) instead of pasting files |
 | `setup.git` | list of `git` argument lists, e.g. `[["checkout","-q","-b","redesign"]]` |
+| `setup.env` | extra `NSIT_*` variables for every hook and CLI call of the case, e.g. `{"NSIT_QUIET": "1"}` (other names are refused) |
 | `setup.cwd` | project-relative folder the session runs in (default the project root), e.g. `"packages/api"` for a session started in a subfolder of the repo. Created if missing |
 | `steps` | run in order (below) |
 | `expect` | assertions checked after the last step |
@@ -157,6 +158,10 @@ Each assertion is an object with one key. Every regex is a JavaScript regex comp
 | `{"memoryCount": {"status": "active", "max": 5}}` | the number of memory files with exactly that `status` (and optional `tier`, `kind`) is within `min` / `max` / `equals` |
 | `{"noSecret": "literal"}` | the string appears in no file under the project or plugin-data folders. Files the case wrote and that are unchanged (the project's own `.env`) are skipped |
 | `{"contextBudget": n}` | the total characters of context injected so far in the case is at most `n` |
+| `{"notice": "re"}` | the regex matches the step's notice: the top-level `systemMessage` of its hook (on a driver step, of every hook it fired, joined by newlines). Notices are shown to the user, never to the model, and are not counted as tokens |
+| `{"noNotice": "re"}` | the regex does not match the notice; passes when there is none. `{"noNotice": "."}` asserts that no notice was shown at all |
+| `{"history": {"field": "re", ...}}` | at least one line of `.claude/memory.local/history.jsonl` (in the project) has every listed field matching. Fields: `t`, `session`, `via`, `event`, `type`, `ids` (comma-joined), `detail`, and `line` (the raw JSON line). A missing field is the empty string |
+| `{"noHistory": {...}}` | no history line matches; `{"noHistory": {}}` asserts that there is no history at all |
 
 In the case-level `expect`, step assertions (`exit`, `stdout`, `context` ...) refer to the last step.
 
@@ -193,7 +198,7 @@ Look-alikes that are **not** secrets but would trip a secret scanner if written 
 
 `{{fake:NAME:label}}` gives a second, different value of the same kind (`{{fake:github:other}}`). Repeating the same placeholder in a case gives the same value. Values use only letters, digits and `-_.:/@!#%`, so a placeholder can also sit inside an assertion regex.
 
-**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders (and any sibling the case created in its temp folder, such as a git worktree) for every fake value expanded in that case (and, for the key block, each body line). Only files the case itself wrote (setup, `fs`, `edit` and `write` steps) that are byte-identical to what it wrote are skipped. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context or reason) fails that step with `SECRET ECHOED:`. Reports never print a fake value, only its placeholder.
+**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders (and any sibling the case created in its temp folder, such as a git worktree) for every fake value expanded in that case (and, for the key block, each body line). Only files the case itself wrote (setup, `fs`, `edit` and `write` steps) that are byte-identical to what it wrote are skipped. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context, reason or notice) fails that step with `SECRET ECHOED:`. The history file lives in the project, so the kill switch and `noSecret` cover it. Reports never print a fake value, only its placeholder.
 
 ## Annotated example
 

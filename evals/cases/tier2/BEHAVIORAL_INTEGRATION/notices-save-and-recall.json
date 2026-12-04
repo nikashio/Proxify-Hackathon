@@ -1,0 +1,141 @@
+{
+  "id": "b-notices-save-and-recall",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-V01",
+  "title": "One short memory: line shows what was recalled at session start, for a file and for a prompt, and what nsit remember saved or replaced; all of it lands in the history",
+  "why": "The owner uses the plugin daily and could not tell whether it did anything.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/money-integer-cents.md": "---\nid: money-integer-cents\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding cost a refund\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nAll money amounts are integer cents.\nWhy: Float rounding cost a refund.\n",
+      ".claude/memory/checkout-tax-helper.md": "---\nid: checkout-tax-helper\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Two tax formulas drifted apart\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout compute tax only through taxFor().\nWhy: Two tax formulas drifted apart.\n",
+      ".claude/memory/release-notes-changelog.md": "---\nid: release-notes-changelog\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Hand-written notes missed fixes\nsource: user message, session s0\nscope: {\"prompts\":[\"release notes\"]}\nstrikes: 0\n---\nRelease notes are generated from CHANGELOG.md, never written by hand.\nWhy: Hand-written notes missed fixes.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "notice": "^memory: recalled 1 project rule$"
+        },
+        {
+          "history": {
+            "type": "^recalled$",
+            "event": "^SessionStart$",
+            "ids": "^money-integer-cents$"
+          }
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "src/checkout/total.js",
+        "old": "0",
+        "new": "1"
+      },
+      "expect": [
+        {
+          "context": "taxFor"
+        },
+        {
+          "notice": "^memory: recalled \\[checkout-tax-helper\\] for src/checkout/total\\.js$"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "src/checkout/total.js",
+        "old": "1",
+        "new": "2"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        },
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "prompt": "Draft the release notes for this week.",
+      "expect": [
+        {
+          "context": "CHANGELOG"
+        },
+        {
+          "notice": "recalled \\[release-notes-changelog\\] for this prompt"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Log every refund with the order id.\" --why \"Support could not trace refunds\" --who Dana --paths \"src/refunds/**\"",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "notice": "^memory: saved \\[log-every-refund-order-id\\] \"Log every refund with the order id\\.\"$"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Log every refund with the order id and the amount in cents.\" --why \"Support could not trace refunds\" --who Dana --paths \"src/refunds/**\" --supersedes log-every-refund-order-id",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "notice": "saved \\[log-every-refund-order-id-amount\\]"
+        },
+        {
+          "notice": ", replaced \\[log-every-refund-order-id\\]$"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^saved$",
+        "via": "^cli$",
+        "event": "^remember$",
+        "session": "^cli$",
+        "ids": "^log-every-refund-order-id$"
+      }
+    },
+    {
+      "history": {
+        "type": "^superseded$",
+        "ids": "^log-every-refund-order-id$",
+        "detail": "by log-every-refund-order-id-amount"
+      }
+    },
+    {
+      "history": {
+        "type": "^recalled$",
+        "event": "^PreToolUse$",
+        "detail": "src/checkout/total\\.js"
+      }
+    },
+    {
+      "file": {
+        "path": ".git/info/exclude",
+        "matches": "^/\\.claude/memory\\.local/$"
+      }
+    },
+    {
+      "memoryCount": {
+        "equals": 4,
+        "status": "active"
+      }
+    }
+  ]
+}

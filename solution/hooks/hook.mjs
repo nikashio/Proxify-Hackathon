@@ -6,8 +6,14 @@
 
 import { handlers } from '../src/events.mjs';
 import { runContext } from '../src/context.mjs';
+import { appendHistory } from '../src/history.mjs';
 
 /** @typedef {import('../src/types.mjs').HookInput} HookInput */
+/** @typedef {import('../src/types.mjs').RunContext} RunContext */
+
+/** Set once the input parsed, so a crash can be logged to the project's history. */
+/** @type {{ input: HookInput, ctx: RunContext } | null} */
+let current = null;
 
 /** @returns {Promise<string>} */
 function readStdin() {
@@ -32,12 +38,22 @@ async function main() {
   if (!input || typeof input !== 'object' || typeof input.hook_event_name !== 'string') return;
   const handler = handlers[input.hook_event_name];
   if (!handler) return;
-  const out = await handler(input, runContext(input.cwd));
+  const ctx = runContext(input.cwd);
+  current = { input, ctx };
+  const out = await handler(input, ctx);
   if (out) process.stdout.write(JSON.stringify(out) + '\n');
 }
 
 main().catch((err) => {
-  process.stderr.write(`never-say-it-twice hook error: ${err instanceof Error ? err.message : String(err)}\n`);
+  const message = err instanceof Error ? err.message : String(err);
+  process.stderr.write(`never-say-it-twice hook error: ${message}\n`);
+  try {
+    if (current) {
+      const { input, ctx } = current;
+      const session = typeof input.session_id === 'string' && input.session_id ? input.session_id.slice(0, 8) : 'unknown';
+      appendHistory(ctx.projectDir, [{ t: new Date().toISOString(), session, via: 'hook', event: input.hook_event_name, type: 'error', detail: `hook crashed: ${message}` }]);
+    }
+  } catch { /* best effort */ }
 }).finally(() => {
   process.exitCode = 0;
 });

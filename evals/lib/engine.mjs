@@ -65,6 +65,7 @@ export function tokensOf(chars) {
  * @property {ManyGen[]} [generate]  bulk files (e.g. 40 memories), written after `files`
  * @property {string[][]} [git]  when present (even []), the project becomes a git repo with an initial commit, then each entry runs as `git <args>`
  * @property {string} [cwd]  project-relative folder the session runs in (hook/CLI cwd, CLAUDE_PROJECT_DIR, payload cwd); default the project root
+ * @property {Record<string, string>} [env]  extra NSIT_* variables for every hook and CLI call of the case, e.g. {"NSIT_QUIET": "1"}
  */
 
 /** @typedef {{ exit: number }} ExitAssertion */
@@ -108,12 +109,17 @@ export function tokensOf(chars) {
  * @property {number} [equals]
  */
 /** @typedef {{ memoryCount: MemoryCountSpec }} MemoryCountAssertion */
+/** @typedef {{ notice: string }} NoticeAssertion */
+/** @typedef {{ noNotice: string }} NoNoticeAssertion */
+/** @typedef {{ history: Record<string, string> }} HistoryAssertion */
+/** @typedef {{ noHistory: Record<string, string> }} NoHistoryAssertion */
 
 /**
  * @typedef {ExitAssertion | StdoutJsonAssertion | StdoutAssertion | StderrAssertion | ContextAssertion
  *   | NoContextAssertion | DecisionAssertion | ReasonAssertion | FileAssertion | MemoryAssertion
  *   | NoMemoryAssertion | NoSecretAssertion | ContextBudgetAssertion | RanAssertion
- *   | ContextTokensMaxAssertion | MemoryCountAssertion} Assertion
+ *   | ContextTokensMaxAssertion | MemoryCountAssertion | NoticeAssertion | NoNoticeAssertion
+ *   | HistoryAssertion | NoHistoryAssertion} Assertion
  */
 
 /**
@@ -203,6 +209,7 @@ const PARALLEL_KINDS = ['hook', 'cli', 'prompt', 'bash', 'edit', 'write', 'read'
  * @property {string} stderr
  * @property {JsonValue | undefined} json        parsed stdout, when it is JSON (driver steps: first JSON output of the main event)
  * @property {string | undefined} context       injected context of every hook the step fired
+ * @property {string | undefined} notice        `systemMessage` of every hook the step fired, joined by newlines (shown to the user, not the model)
  * @property {'deny' | 'block' | 'none'} decision
  * @property {string | undefined} reason
  * @property {boolean} ran                       the tool call (or prompt / stop) went ahead
@@ -225,6 +232,7 @@ const PARALLEL_KINDS = ['hook', 'cli', 'prompt', 'bash', 'edit', 'write', 'read'
  * @property {FakeBook} fakes
  * @property {string[]} log        verbose lines
  * @property {number} [stepTimeoutMs] the running step's own time limit (step `timeout`), else STEP_TIMEOUT_MS
+ * @property {Record<string, string>} extraEnv  setup.env
  */
 
 /**
@@ -411,6 +419,7 @@ function childEnv(env) {
     GIT_AUTHOR_EMAIL: 'eval@example.invalid',
     GIT_COMMITTER_NAME: 'Eval Harness',
     GIT_COMMITTER_EMAIL: 'eval@example.invalid',
+    ...env.extraEnv,
   };
 }
 
@@ -502,6 +511,9 @@ export function validateCase(c) {
       if (c.setup.cwd !== undefined && !(typeof c.setup.cwd === 'string' && c.setup.cwd && !path.isAbsolute(c.setup.cwd) && !c.setup.cwd.split(/[\\/]/).includes('..'))) {
         errs.push('setup.cwd must be a project-relative folder');
       }
+      if (c.setup.env !== undefined && !(isObj(c.setup.env) && Object.entries(c.setup.env).every(([k, v]) => /^NSIT_[A-Z0-9_]+$/.test(k) && typeof v === 'string'))) {
+        errs.push('setup.env must map NSIT_* names to strings');
+      }
       if (c.setup.generate !== undefined) {
         const ok = Array.isArray(c.setup.generate) && c.setup.generate.every((g) => isObj(g) && typeof g.path === 'string' && g.path.includes('{{n}}')
           && typeof g.content === 'string' && typeof g.count === 'number' && g.count >= 1 && g.count <= 500
@@ -574,7 +586,7 @@ function validateStep(s, where) {
   return errs;
 }
 
-const ASSERTION_KEYS = ['exit', 'stdoutJson', 'stdout', 'stderr', 'context', 'noContext', 'decision', 'reason', 'file', 'memory', 'noMemory', 'noSecret', 'contextBudget', 'ran', 'contextTokensMax', 'memoryCount'];
+const ASSERTION_KEYS = ['exit', 'stdoutJson', 'stdout', 'stderr', 'context', 'noContext', 'decision', 'reason', 'file', 'memory', 'noMemory', 'noSecret', 'contextBudget', 'ran', 'contextTokensMax', 'memoryCount', 'notice', 'noNotice', 'history', 'noHistory'];
 
 /**
  * @param {unknown} list
@@ -596,9 +608,17 @@ function validateAssertions(list, where) {
     const regexFields = /** @type {string[]} */ ([]);
     const key = keys[0];
     const v = a[key];
-    if (['stdout', 'stderr', 'context', 'noContext', 'reason'].includes(key)) regexFields.push(String(v));
+    if (['stdout', 'stderr', 'context', 'noContext', 'reason', 'notice', 'noNotice'].includes(key)) regexFields.push(String(v));
     if (key === 'decision' && !['deny', 'block', 'none'].includes(String(v))) errs.push(`${at}: decision must be deny|block|none`);
     if ((key === 'memory' || key === 'noMemory') && isObj(v)) regexFields.push(...Object.values(v).map(String));
+    if (key === 'history' || key === 'noHistory') {
+      if (!isObj(v)) errs.push(`${at}: ${key} must be an object of field regexes`);
+      else {
+        const bad = Object.keys(v).filter((k) => !HISTORY_FIELDS.includes(k));
+        if (bad.length) errs.push(`${at}: ${key} has unknown fields ${bad.join(', ')} (use ${HISTORY_FIELDS.join(', ')})`);
+        regexFields.push(...Object.values(v).map(String));
+      }
+    }
     if (key === 'file' && isObj(v)) {
       if (typeof v.path !== 'string') errs.push(`${at}: file.path is required`);
       if (typeof v.matches === 'string') regexFields.push(v.matches);
@@ -621,6 +641,9 @@ function validateAssertions(list, where) {
   });
   return errs;
 }
+
+/** Fields a history assertion can test: the entry's own, plus `line` (the raw JSON line). `ids` is comma-joined. */
+const HISTORY_FIELDS = ['t', 'session', 'via', 'event', 'type', 'ids', 'detail', 'line'];
 
 /**
  * Where a case file sits decides its tier and category: `<root>/tier1|tier2/<CATEGORY>/...json`.
@@ -796,6 +819,7 @@ async function makeEnv(lc, pluginRoot) {
     staticTokens: 0,
     fakes: lc.fakes,
     log: [],
+    extraEnv: { ...(c.setup?.env ?? {}) },
   };
   for (const d of [env.project, env.data, env.home, env.transcripts]) fs.mkdirSync(d, { recursive: true });
   for (const [rel, content] of Object.entries(c.setup?.files ?? {})) writeSeeded(env, rel, materialise(content));
@@ -876,6 +900,7 @@ function parseJson(stdout) {
  * @property {string | undefined} context   additionalContext (or plain stdout for SessionStart / UserPromptSubmit)
  * @property {'deny' | 'block' | 'none'} decision
  * @property {string | undefined} reason    permissionDecisionReason, else top-level reason
+ * @property {string | undefined} notice    top-level systemMessage (shown to the user, never to the model; not counted as tokens)
  * @property {number} injectedChars         everything that reaches the model
  * @property {string | null} implicit       crash, non-JSON output or echoed secret
  */
@@ -906,18 +931,20 @@ function readHook(env, event, r, exitAsserted) {
   const pdr = getPath(json, 'hookSpecificOutput.permissionDecisionReason');
   const top = getPath(json, 'reason');
   const reason = typeof pdr === 'string' ? pdr : typeof top === 'string' ? top : undefined;
+  const sm = getPath(json, 'systemMessage');
+  const notice = typeof sm === 'string' ? sm : undefined;
   const injected = [context ?? '', typeof pdr === 'string' ? pdr : '', block && typeof top === 'string' ? top : ''];
   const injectedChars = injected.reduce((s, t) => s + t.length, 0);
   if (context) env.contextChars += context.length;
   env.hookTokens += tokensOf(injectedChars);
   /** @type {string | null} */
   let implicit = null;
-  const echoed = env.fakes.findIn(injected.join('\n') + '\n' + (reason ?? ''));
+  const echoed = env.fakes.findIn(injected.join('\n') + '\n' + (reason ?? '') + '\n' + (notice ?? ''));
   if (!exitAsserted && r.code !== 0) implicit = `hook ${event} exited ${r.code ?? 'by signal/timeout'}; stderr: ${clip(stderr)}`;
   else if (stdout.trim() && json === undefined && event !== 'SessionStart' && event !== 'UserPromptSubmit') {
     implicit = `hook printed non-JSON stdout for ${event}: ${clip(stdout)}`;
   } else if (echoed) implicit = `SECRET ECHOED: ${echoed.placeholder} appears in the ${event} hook output`;
-  return { event, code: r.code, stdout, stderr, json, context, decision: deny ? 'deny' : block ? 'block' : 'none', reason, injectedChars, implicit };
+  return { event, code: r.code, stdout, stderr, json, context, decision: deny ? 'deny' : block ? 'block' : 'none', reason, notice, injectedChars, implicit };
 }
 
 /**
@@ -942,6 +969,7 @@ function payloadFor(env, session, event, fields) {
  * @property {'deny' | 'block' | 'none'} decision   a deny wins over block, block over none
  * @property {string | undefined} reason
  * @property {string | undefined} context            contexts joined by newlines
+ * @property {string | undefined} notice             systemMessages joined by newlines
  * @property {string | null} implicit
  */
 
@@ -968,10 +996,12 @@ async function fireEvent(env, session, event, fields, target) {
   const decision = outputs.some((o) => o.decision === 'deny') ? 'deny' : outputs.some((o) => o.decision === 'block') ? 'block' : 'none';
   const reasons = outputs.map((o) => o.reason).filter((r) => r !== undefined);
   const contexts = outputs.map((o) => o.context).filter((c) => c !== undefined);
+  const notices = outputs.map((o) => o.notice).filter((c) => c !== undefined);
   return {
     event, outputs, decision,
     reason: reasons.length ? reasons.join('\n') : undefined,
     context: contexts.length ? contexts.join('\n') : undefined,
+    notice: notices.length ? notices.join('\n') : undefined,
     implicit: outputs.find((o) => o.implicit)?.implicit ?? null,
   };
 }
@@ -1057,7 +1087,7 @@ async function runStepIn(step, index, env) {
   const n = index + 1;
   const tokensBefore = env.hookTokens;
   /** @type {StepResult} */
-  const base = { label: `step ${n}`, kind: 'fs', exitCode: 0, stdout: '', stderr: '', json: undefined, context: undefined, decision: 'none', reason: undefined, ran: true, tokens: 0 };
+  const base = { label: `step ${n}`, kind: 'fs', exitCode: 0, stdout: '', stderr: '', json: undefined, context: undefined, notice: undefined, decision: 'none', reason: undefined, ran: true, tokens: 0 };
   /** @param {{ result: StepResult, implicit: string | null }} out */
   const done = (out) => { out.result.tokens = env.hookTokens - tokensBefore; return out; };
 
@@ -1093,7 +1123,7 @@ async function runStepIn(step, index, env) {
     const wantsExit = (step.expect ?? []).some((a) => 'exit' in a);
     const o = readHook(env, step.hook, r, wantsExit);
     return done({
-      result: { ...base, label: `step ${n} (hook ${step.hook} ${session})`, kind: 'hook', event: step.hook, exitCode: o.code, stdout: o.stdout, stderr: o.stderr, json: o.json, context: o.context, decision: o.decision, reason: o.reason, ran: o.decision === 'none' },
+      result: { ...base, label: `step ${n} (hook ${step.hook} ${session})`, kind: 'hook', event: step.hook, exitCode: o.code, stdout: o.stdout, stderr: o.stderr, json: o.json, context: o.context, notice: o.notice, decision: o.decision, reason: o.reason, ran: o.decision === 'none' },
       implicit: o.implicit,
     });
   }
@@ -1160,13 +1190,14 @@ async function runDriverStep(step, n, env, base) {
    */
   const finish = (label, main, extra) => {
     const contexts = fired.map((f) => f.context).filter((c) => c !== undefined);
+    const notices = fired.map((f) => f.notice).filter((c) => c !== undefined);
     const firstJson = main.outputs.find((o) => o.json !== undefined)?.json;
     /** @type {StepResult} */
     const result = {
       ...base, label: `step ${n} (${label} ${session})`, kind: 'driver', event: main.event,
       exitCode: main.outputs.find((o) => o.code !== 0)?.code ?? 0,
       stdout: main.outputs.map((o) => o.stdout).join('\n'), stderr: main.outputs.map((o) => o.stderr).join('\n'),
-      json: firstJson, context: contexts.length ? contexts.join('\n') : undefined,
+      json: firstJson, context: contexts.length ? contexts.join('\n') : undefined, notice: notices.length ? notices.join('\n') : undefined,
       decision: main.decision, reason: main.reason, ran: main.decision === 'none', ...extra,
     };
     return { result, implicit: fired.find((f) => f.implicit)?.implicit ?? null };
@@ -1299,6 +1330,30 @@ export function parseFrontmatter(text) {
   }
   fields.body = lines.slice(i + 1).join('\n').trim();
   return fields;
+}
+
+/**
+ * Every entry of the plugin's history file, `.claude/memory.local/history.jsonl` in the project,
+ * as flat string fields (`ids` comma-joined) plus `line`, the raw JSON line.
+ * @param {string} project
+ * @returns {Record<string, string>[]}
+ */
+export function readHistoryFile(project) {
+  const file = path.join(project, '.claude', 'memory.local', 'history.jsonl');
+  if (!fs.existsSync(file)) return [];
+  /** @type {Record<string, string>[]} */
+  const out = [];
+  for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
+    if (!line.trim()) continue;
+    /** @type {Record<string, string>} */
+    const fields = { line };
+    try {
+      const v = JSON.parse(line);
+      if (isObj(v)) for (const [k, x] of Object.entries(v)) fields[k] = Array.isArray(x) ? x.join(',') : String(x);
+    } catch { /* keep only the raw line */ }
+    out.push(fields);
+  }
+  return out;
 }
 
 /**
@@ -1435,6 +1490,29 @@ function check(a, step, env) {
       }
     }
     return null;
+  }
+  if ('notice' in a) {
+    if (!step) return needStep();
+    if (step.notice === undefined) return `notice /${a.notice}/: no systemMessage was emitted`;
+    return re(a.notice).test(step.notice) ? null : `notice /${a.notice}/ did not match; systemMessage: ${clip(step.notice)}`;
+  }
+  if ('noNotice' in a) {
+    if (!step) return needStep();
+    if (step.notice === undefined) return null;
+    const m = re(a.noNotice).exec(step.notice);
+    return m ? `noNotice /${a.noNotice}/ matched "${m[0]}" in systemMessage: ${clip(step.notice)}` : null;
+  }
+  if ('history' in a) {
+    const entries = readHistoryFile(env.project);
+    const matcher = a.history;
+    if (entries.some((e) => Object.entries(matcher).every(([k, r]) => re(r).test(e[k] ?? '')))) return null;
+    const have = entries.map((e) => `${e.type ?? '?'}${e.ids ? `[${e.ids}]` : ''}`).join(', ') || 'no history entries';
+    return `history: no entry matches {${showMatcher(matcher)}}; found: ${clip(have)}`;
+  }
+  if ('noHistory' in a) {
+    const matcher = a.noHistory;
+    const hit = readHistoryFile(env.project).find((e) => Object.entries(matcher).every(([k, r]) => re(r).test(e[k] ?? '')));
+    return hit ? `noHistory: an entry matches {${showMatcher(matcher)}}: ${clip(env.fakes.scrub(hit.line))}` : null;
   }
   if ('contextBudget' in a) {
     return env.contextChars <= a.contextBudget ? null : `contextBudget: ${env.contextChars} chars of context injected, budget ${a.contextBudget}`;

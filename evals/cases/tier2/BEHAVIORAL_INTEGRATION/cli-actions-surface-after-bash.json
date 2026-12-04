@@ -1,0 +1,164 @@
+{
+  "id": "b-cli-actions-surface-after-bash",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V02",
+  "title": "What nsit did inside a Bash call is announced after it; a refused remember shows no line but is in the history; nsit history lists and filters it",
+  "why": "Claude runs nsit itself; without a line after the call the owner never saw that a rule was saved or refused.",
+  "steps": [
+    {
+      "bash": "echo start && nsit remember --kind rule --rule \"Ship database migrations in their own pull request.\" --why \"A mixed PR was hard to roll back\" --who Lee --scope global",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "notice": "^memory: saved \\[ship-database-migrations-their-own-pull\\] \"Ship database migrations in their own pull request\\.\"$"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Ship database migrations in their own pull request.\" --why \"A mixed PR was hard to roll back\" --who Lee --scope global",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "noNotice": "."
+        },
+        {
+          "history": {
+            "type": "^refused$",
+            "detail": "^duplicate$",
+            "ids": "^ship-database-migrations-their-own-pull$"
+          }
+        }
+      ]
+    },
+    {
+      "bash": "nsit list",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "fact",
+        "--rule",
+        "Staging resets every Sunday night.",
+        "--why",
+        "Data seeded on Friday was gone on Monday",
+        "--who",
+        "Lee"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "history"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^\\d\\d-\\d\\d \\d\\d:\\d\\d  saved +\\[ship-database-migrations-their-own-pull\\] \"Ship database.*\\(remember, cli\\)$"
+        },
+        {
+          "stdout": "refused +\\[ship-database-migrations-their-own-pull\\] duplicate"
+        },
+        {
+          "stdout": "^3 entries: 2 saved, 1 refused$"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "history",
+        "--type",
+        "refused",
+        "--json"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^\\[\\{[^\\n]*\"type\":\"refused\"[^\\n]*\"detail\":\"duplicate\"\\}\\]$"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "history",
+        "--missed"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^no matching history entries$"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "history",
+        "--id",
+        "ship-database-migrations-their-own-pull",
+        "--limit",
+        "1"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "refused"
+        },
+        {
+          "stdout": "^showing the last 1 of 2: 1 refused, 1 saved$"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "history",
+        "--type",
+        "bogus"
+      ],
+      "expect": [
+        {
+          "exit": 2
+        },
+        {
+          "stderr": "--type must be one of"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^saved$",
+        "session": "^cli$",
+        "ids": "^staging-resets-every-sunday-night$"
+      }
+    }
+  ]
+}

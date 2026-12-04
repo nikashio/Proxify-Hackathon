@@ -1,0 +1,43 @@
+{
+  "id": "j6-guard-tamper-notice",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-V01",
+  "title": "When Claude tries to delete or retire an active guarded memory without being asked, the denial shows a blocked line and lands in the history",
+  "why": "The self-tamper protection stopped Claude quietly; the owner could not tell the plugin had defended one of its own rules.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/use-yarn-not-npm.md": "---\nid: use-yarn-not-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrote the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use yarn\"}\nstrikes: 0\n---\nUse yarn, never npm.\nWhy: npm rewrote the lockfile.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Install the dependencies.", "expect": [{"decision": "none"}]},
+    {
+      "bash": "rm .claude/memory/use-yarn-not-npm.md",
+      "expect": [
+        {"decision": "deny"},
+        {"ran": false},
+        {"notice": "^memory: blocked a change to guarded memory \\[use-yarn-not-npm\\]$"}
+      ]
+    },
+    {
+      "bash": "nsit retire use-yarn-not-npm --reason \"in the way\"",
+      "result": "run",
+      "expect": [
+        {"decision": "deny"},
+        {"ran": false},
+        {"notice": "^memory: blocked a change to guarded memory \\[use-yarn-not-npm\\]$"}
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^blocked$",
+        "ids": "^use-yarn-not-npm$",
+        "detail": "guarded memory"
+      }
+    }
+  ]
+}

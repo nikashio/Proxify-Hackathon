@@ -1,0 +1,4 @@
+- **Their words:** is this marged to main ?
+- **What I did:** I checked git: the changes are still uncommitted in this worktree, and the branch has no commits ahead of main. I told them it is not merged and offered to commit and merge.
+- **Files changed:** none.
+- **Where it stands:** waiting for them to say whether to commit and merge to main.

@@ -1,0 +1,4 @@
+- **Their words:** Yes, update it
+- **What I did:** I checked that their installed copy of the plugin had no local changes, then pulled main into it with a fast-forward only, so it is now at f2c1f1c. From that copy I ran `nsit history` and a guard hook in a throwaway project, and both worked (the hook printed `memory: blocked by [never-use-npm-here], strike 1`). I asked Claude Code to update the plugin. It reported that it reads the plugin straight from that folder, so there was nothing more to update, and new sessions or `/reload-plugins` pick up the change. I marked the board task done.
+- **Files changed:** none in this repo. Their installed copy at `~/.t3/projects/nsit-live` was fast-forwarded to main.
+- **Where it stands:** done. They will see the lines in sessions started from now on, or after `/reload-plugins`.

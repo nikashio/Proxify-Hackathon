@@ -1,0 +1,114 @@
+{
+  "id": "b-notices-retire-and-stale",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-V01",
+  "title": "A rule that retires or goes stale says so in one line: at session start, at the point of use, and after nsit retire or nsit check ran in a Bash call",
+  "why": "A freeze ended or a runbook moved and nothing told the owner the memory had changed.",
+  "setup": {
+    "files": {
+      "src/api.js": "export const api = () => fetch('/api');\n",
+      ".claude/memory/freeze-pushes-until-v2.md": "---\nid: freeze-pushes-until-v2\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The release branch is frozen\nsource: user message, session s0\nscope: {\"commands\":[\"^git push\"]}\nuntil: {\"gitTag\":\"v2.0\"}\nstrikes: 0\n---\nDo not push to main until v2.0 is tagged.\nWhy: The release branch is frozen.\n",
+      ".claude/memory/deploy-runbook.md": "---\nid: deploy-runbook\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Skipped steps broke a deploy\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"docs/runbook.md\"]\nstrikes: 0\n---\nFollow docs/runbook.md for every deploy.\nWhy: Skipped steps broke a deploy.\n",
+      ".claude/memory/old-lint-rule.md": "---\nid: old-lint-rule\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The new config was not ready\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nRun eslint with the legacy config.\nWhy: The new config was not ready.\n",
+      ".claude/memory/api-client-wrapper.md": "---\nid: api-client-wrapper\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Direct fetches skipped auth headers\nsource: user message, session s0\nscope: {\"paths\":[\"src/**\"]}\nanchors: [\"src/api.js#api\"]\nstrikes: 0\n---\nCall the backend only through api() in src/api.js.\nWhy: Direct fetches skipped auth headers.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "notice": "; marked \\[deploy-runbook\\] stale \\(anchor docs/runbook\\.md is broken\\)$"
+        },
+        {
+          "notice": "^memory: recalled 1 project rule, 1 need review; "
+        }
+      ]
+    },
+    {
+      "git": [
+        "tag",
+        "v2.0"
+      ]
+    },
+    {
+      "bash": "git push origin main",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "notice": "^memory: retired \\[freeze-pushes-until-v2\\] \\(until met: tag v2\\.0 exists\\)$"
+        }
+      ]
+    },
+    {
+      "bash": "nsit retire old-lint-rule --reason \"Replaced by the shared config\"",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "notice": "^memory: retired \\[old-lint-rule\\] \\(Replaced by the shared config\\)$"
+        }
+      ]
+    },
+    {
+      "fs": {
+        "delete": [
+          "src/api.js"
+        ]
+      }
+    },
+    {
+      "bash": "nsit check",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "notice": "^memory: marked \\[api-client-wrapper\\] stale \\(anchor src/api\\.js#api is broken\\)$"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^stale$",
+        "event": "^SessionStart$",
+        "ids": "^deploy-runbook$"
+      }
+    },
+    {
+      "history": {
+        "type": "^retired$",
+        "event": "^PreToolUse$",
+        "ids": "^freeze-pushes-until-v2$",
+        "detail": "tag v2\\.0"
+      }
+    },
+    {
+      "history": {
+        "type": "^retired$",
+        "via": "^cli$",
+        "event": "^retire$",
+        "ids": "^old-lint-rule$"
+      }
+    },
+    {
+      "history": {
+        "type": "^stale$",
+        "via": "^cli$",
+        "event": "^check$",
+        "ids": "^api-client-wrapper$"
+      }
+    }
+  ]
+}

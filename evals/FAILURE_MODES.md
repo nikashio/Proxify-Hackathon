@@ -141,3 +141,15 @@ Gaps found by attacking the audit fixes themselves, the way a judge would; each 
 | FM-R10 | Hooks of one turn's tool calls run in parallel and each rewrote the whole session state file, so the record of shown memories was lost and rules came back on later turns (12 repeats in 10 trials of four parallel reads) | UX review | j3-parallel-tool-calls-show-once, j3-parallel-mixed-tools-show-once |
 | FM-R11 | A guard strike was written into the committed memory file: one warning left `git status` dirty, and a teammate who pulled it was blocked on the first hit of a rule they never broke | UX review | j6-watch-strike-keeps-git-clean, j6-watch-strike-local-variants |
 | FM-R12 | An ordinary `.env` value with credential shape (a public site or app id) was refused in `CLAUDE.md` and memories although the repo already commits it in its config | UX review | s-tracked-public-env-values, s-tracked-public-env-variants |
+
+## Visibility (FM-V)
+
+The owner used the plugin every day and could not tell whether it did anything, or what it let slip. Source "owner request": these come from using the plugin, not from the mined history.
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-V01 | A memory was saved, recalled, retired, marked stale, warned on or blocked, and nothing showed it to the user | owner request | b-notices-save-and-recall, b-notices-retire-and-stale, j6-guard-notices, j6-guard-tamper-notice |
+| FM-V02 | Claude ran `nsit` itself inside a Bash call, so a save, a supersede or a refusal happened out of sight | owner request | b-cli-actions-surface-after-bash |
+| FM-V03 | No record of where the plugin probably should have acted: a rule said and not saved, a lesson asked and not saved, a command that failed although its memory had been shown | owner request | j1-stop-hold-notice-and-missed, j4-history-misses |
+| FM-V04 | A visibility channel becomes a place where secrets pile up: a notice or history line repeating a pasted key, a prompt or a failed command | owner request | s-secret-block-notice, s-history-keeps-no-secrets |
+| FM-V05 | Visibility turns into noise: a line on every tool call, a history file in a project where nothing happened, no way to turn the lines off | owner request | b-quiet-when-nothing-happens, b-nsit-quiet |

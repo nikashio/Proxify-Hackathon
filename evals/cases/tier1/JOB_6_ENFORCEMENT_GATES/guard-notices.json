@@ -1,0 +1,65 @@
+{
+  "id": "j6-guard-notices",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-V01",
+  "title": "A watch guard's first hit shows a warned line, the next one a blocked line with the strike count; both are in the history",
+  "why": "A guard stopped a command and the owner only saw Claude change course, with no sign the plugin did it.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/use-yarn-not-npm.md": "---\nid: use-yarn-not-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrote the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"watch\",\"instead\":\"use yarn\"}\nstrikes: 0\n---\nUse yarn, never npm.\nWhy: npm rewrote the lockfile.\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "npm install",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "notice": "^memory: warned by \\[use-yarn-not-npm\\], next match is blocked$"
+        }
+      ]
+    },
+    {
+      "bash": "npm install",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "notice": "^memory: blocked by \\[use-yarn-not-npm\\], strike 2$"
+        }
+      ]
+    },
+    {
+      "bash": "yarn install",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noNotice": "."
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^warned$",
+        "ids": "^use-yarn-not-npm$",
+        "detail": "strike 1"
+      }
+    },
+    {
+      "history": {
+        "type": "^blocked$",
+        "ids": "^use-yarn-not-npm$",
+        "detail": "strike 2"
+      }
+    }
+  ]
+}

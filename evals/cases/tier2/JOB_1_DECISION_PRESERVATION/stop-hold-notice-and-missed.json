@@ -1,0 +1,102 @@
+{
+  "id": "j1-stop-hold-notice-and-missed",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V03",
+  "title": "A held turn shows one line; when the turn then ends with no nsit remember, the history logs a probable miss with the same short clip; a weak signal followed by nsit remember logs no miss",
+  "why": "The owner wants to review later which rules the plugin probably let slip.",
+  "steps": [
+    {
+      "prompt": "From now on we always deploy from the release branch only.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        },
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Sure, noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        },
+        {
+          "notice": "^memory: held the turn to check whether a rule or lesson should be saved$"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Sure, noted.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        },
+        {
+          "noNotice": "."
+        },
+        {
+          "history": {
+            "type": "^missed$",
+            "event": "^Stop$",
+            "detail": "^possible rule not saved: \"From now on we always deploy from the release branch only\\.\"$"
+          }
+        }
+      ]
+    },
+    {
+      "prompt": "Prefer early returns over nested ifs in the report module.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Prefer early returns over nested ifs in the report module.\" --why \"Nested ifs hid a bug\" --who Dana --paths \"src/report/**\"",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Recorded."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^nudged$",
+        "detail": "^weak signal$"
+      }
+    },
+    {
+      "noHistory": {
+        "type": "^missed$",
+        "detail": "weak"
+      }
+    },
+    {
+      "noHistory": {
+        "event": "^UserPromptSubmit$",
+        "line": "early returns"
+      }
+    }
+  ]
+}

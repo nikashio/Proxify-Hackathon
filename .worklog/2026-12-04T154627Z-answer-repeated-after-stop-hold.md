@@ -1,0 +1,4 @@
+- **Their words:** (no new message from them; the installed plugin's Stop hook held the turn, quoting a background task notification as a possible lasting rule)
+- **What I did:** I recorded nothing, because the quoted text was an automated task notification and not something they said. I gave my previous answer again and added one line noting that the plugin treats task notifications as prompts.
+- **Files changed:** none.
+- **Where it stands:** done and verified, not committed. Waiting for them to say whether to commit; their everyday copy of the plugin still has to be updated to this branch.

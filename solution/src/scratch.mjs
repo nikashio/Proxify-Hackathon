@@ -39,6 +39,11 @@ import { writeAtomic } from './store.mjs';
  * @property {string[]} written       ids written by `nsit remember` this turn
  * @property {string[]} conflictBlocked ids whose instruction-file conflicts already blocked Stop
  * @property {Record<string, number>} failCounts identical failures, keyed by a hash of tool and normalised command or file
+ * @property {string} signal          this turn's durable-decision signal: the quoted redacted 90-character clip when strong, "weak" when weak (no prompt text), '' when none
+ * @property {boolean} remembered     `nsit remember` was attempted this turn
+ * @property {string[]} lessonsAsked  lesson-check pairs asked this turn (redacted)
+ * @property {string[]} missed        memory ids already logged as "recalled but the command still failed"
+ * @property {Record<string, number>} cliOffsets history size before a Bash call that runs nsit, keyed by a hash of the command
  * @property {boolean} userAskedLift  whether the current turn's prompt asked to retire or lift a rule/guard
  */
 
@@ -55,7 +60,13 @@ import { writeAtomic } from './store.mjs';
  *   | {op: 'written', id: string}
  *   | {op: 'conflict', id: string}
  *   | {op: 'failCount', key: string, n: number}
- *   | {op: 'lift', v: boolean}} StateEvent
+ *   | {op: 'lift', v: boolean}
+ *   | {op: 'signal', v: string}
+ *   | {op: 'remembered', v: boolean}
+ *   | {op: 'lessonsReset'}
+ *   | {op: 'lesson', pair: string}
+ *   | {op: 'missed', id: string}
+ *   | {op: 'cliOffset', key: string, v: number | null}} StateEvent
  */
 
 const LOG = 'events.jsonl';
@@ -71,7 +82,7 @@ const loadedAs = new WeakMap();
 
 /** @returns {SessionState} */
 function emptyState() {
-  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, userAskedLift: false };
+  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, signal: '', remembered: false, lessonsAsked: [], missed: [], cliOffsets: {}, userAskedLift: false };
 }
 
 /**
@@ -111,6 +122,13 @@ function sanitize(raw) {
   if (r.failCounts && typeof r.failCounts === 'object' && !Array.isArray(r.failCounts)) {
     for (const [k, v] of Object.entries(r.failCounts)) if (typeof v === 'number') s.failCounts[k] = v;
   }
+  if (typeof r.signal === 'string') s.signal = r.signal;
+  s.remembered = r.remembered === true;
+  s.lessonsAsked = strings(r.lessonsAsked);
+  s.missed = strings(r.missed);
+  if (r.cliOffsets && typeof r.cliOffsets === 'object' && !Array.isArray(r.cliOffsets)) {
+    for (const [k, v] of Object.entries(r.cliOffsets)) if (typeof v === 'number') s.cliOffsets[k] = v;
+  }
   s.userAskedLift = r.userAskedLift === true;
   return s;
 }
@@ -140,6 +158,16 @@ function apply(s, e) {
     case 'conflict': if (typeof e.id === 'string' && !s.conflictBlocked.includes(e.id)) s.conflictBlocked.push(e.id); break;
     case 'failCount': if (typeof e.key === 'string' && typeof e.n === 'number') s.failCounts[e.key] = (s.failCounts[e.key] ?? 0) + e.n; break;
     case 'lift': s.userAskedLift = e.v === true; break;
+    case 'signal': if (typeof e.v === 'string') s.signal = e.v; break;
+    case 'remembered': s.remembered = e.v === true; break;
+    case 'lessonsReset': s.lessonsAsked = []; break;
+    case 'lesson': if (typeof e.pair === 'string') s.lessonsAsked.push(e.pair); break;
+    case 'missed': if (typeof e.id === 'string' && !s.missed.includes(e.id)) s.missed.push(e.id); break;
+    case 'cliOffset':
+      if (typeof e.key !== 'string') break;
+      if (typeof e.v === 'number') s.cliOffsets[e.key] = e.v;
+      else delete s.cliOffsets[e.key];
+      break;
     default: break; // an unknown line (newer version, hand edit): ignore it
   }
 }
@@ -256,6 +284,14 @@ function changes(base, now) {
     if (d) ev.push({ op: 'failCount', key, n: d });
   }
   if (now.userAskedLift !== base.userAskedLift) ev.push({ op: 'lift', v: now.userAskedLift });
+  if (now.signal !== base.signal) ev.push({ op: 'signal', v: now.signal });
+  if (now.remembered !== base.remembered) ev.push({ op: 'remembered', v: now.remembered });
+  const lessons = appended(base.lessonsAsked, now.lessonsAsked);
+  if (lessons === null) ev.push({ op: 'lessonsReset' }, ...now.lessonsAsked.map((pair) => /** @type {StateEvent} */ ({ op: 'lesson', pair })));
+  else for (const pair of lessons) ev.push({ op: 'lesson', pair });
+  for (const id of now.missed) if (!base.missed.includes(id)) ev.push({ op: 'missed', id });
+  for (const [key, v] of Object.entries(now.cliOffsets)) if (base.cliOffsets[key] !== v) ev.push({ op: 'cliOffset', key, v });
+  for (const key of Object.keys(base.cliOffsets)) if (!(key in now.cliOffsets)) ev.push({ op: 'cliOffset', key, v: null });
   return ev;
 }
 
