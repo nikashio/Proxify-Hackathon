@@ -1,6 +1,6 @@
 ---
 name: memory
-description: Record and maintain project memories with the nsit CLI (decisions, rules, lessons from failed commands, scope, expiry, guards). Use when the user states a lasting rule, a failure teaches something, or a memory hook asks.
+description: Use the nsit CLI to record project memory when the user states a lasting rule or decision, a failure teaches something, or a hook asks.
 ---
 
 # Project memory capture (nsit)

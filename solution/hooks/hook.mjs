@@ -32,7 +32,7 @@ async function main() {
   if (!input || typeof input !== 'object' || typeof input.hook_event_name !== 'string') return;
   const handler = handlers[input.hook_event_name];
   if (!handler) return;
-  const out = handler(input, runContext(input.cwd));
+  const out = await handler(input, runContext(input.cwd));
   if (out) process.stdout.write(JSON.stringify(out) + '\n');
 }
 

@@ -3,8 +3,6 @@
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
 import path from 'node:path';
-import { runCheck, brokenAnchor, stillActive } from './check.mjs';
-import { conflictsFor } from './lint.mjs';
 import { loadMemories, updateMemory } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashPaths, bashGuardMatches } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
@@ -15,15 +13,18 @@ import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
-/** @typedef {(input: HookInput, ctx: RunContext) => HookOutput | undefined} Handler */
+/** @typedef {(input: HookInput, ctx: RunContext) => HookOutput | undefined | Promise<HookOutput | undefined>} Handler */
+
+// check.mjs (git, anchors) and lint.mjs (instruction files) load only on the paths that need them.
+/** @returns {Promise<typeof import('./check.mjs')>} */
+const loadCheck = () => import('./check.mjs');
+/** @returns {Promise<typeof import('./lint.mjs')>} */
+const loadLint = () => import('./lint.mjs');
 
 const RECENT_TOOL_CALLS = 20;
 const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
 
-const PROTOCOL = [
-  'Project memory (never-say-it-twice, see the `memory` skill): when the user states a durable rule or decision, or a failed command shows how the project works, record it with `nsit remember --kind decision|rule|lesson|fact --rule "..." --why "..." --who "..."` (scope, --until, --guard with instead as needed; --supersedes ID to replace one).',
-  'If it contradicts a line in CLAUDE.md or .claude/rules, edit that line in place in the same turn. Never record secrets.',
-].join('\n');
+const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
 
 /**
  * @param {string} event
@@ -63,13 +64,14 @@ function memoryLine(m, withWho) {
  */
 function denyReason(m) {
   const instead = m.guard?.instead ? ` Instead: ${sentence(m.guard.instead)}` : '';
-  return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} (guard ${m.id})`;
+  return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} [${m.id}]`;
 }
 
-const SESSION_START_MAX_CHARS = 1000 * 4; // the contract allows 1,500 tokens; stay well under
+const SESSION_START_MAX_CHARS = 800 * 4; // the contract allows 1,500 tokens; stay well under
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags (bounded). */
-export function onSessionStart(input, ctx) {
+export async function onSessionStart(input, ctx) {
+  const { runCheck, brokenAnchor } = await loadCheck();
   if (input.source === 'compact' || input.source === 'clear') {
     const state = loadState(ctx.dataDir, input.session_id);
     if (state.injected.length) {
@@ -83,10 +85,10 @@ export function onSessionStart(input, ctx) {
   const staleLines = stale.map((m) => {
     const broken = m.anchors ? brokenAnchor(m.anchors, ctx.projectDir, true) : null;
     const what = broken ? broken.reason : 'an anchor is broken';
-    return redact(`- [${m.id}] stale, needs review: ${what}. It said: "${clip(m.rule, 120)}" Verify, then supersede or retire it.`, ctx.projectDir);
+    return redact(`- Stale, needs review (not true until verified; supersede or retire it) [${m.id}]: "${clip(m.rule, 120)}", ${what}.`, ctx.projectDir);
   });
   const head = [PROTOCOL];
-  const tail = staleLines.length ? ['', 'Needs review, do not treat as true:', ...staleLines] : [];
+  const tail = staleLines.length ? ['', ...staleLines] : [];
   let used = head.join('\n').length + tail.join('\n').length + 120;
   /** @type {string[]} */
   const memLines = [];
@@ -97,14 +99,14 @@ export function onSessionStart(input, ctx) {
     used += line.length + 1;
   }
   const lines = [...head];
-  if (memLines.length) lines.push('', 'Project memories (active):', ...memLines);
+  if (memLines.length) lines.push('', 'Project memories:', ...memLines);
   if (memLines.length < globals.length) lines.push(`- ${globals.length - memLines.length} more active memories not shown; run \`nsit list\` to see them.`);
   lines.push(...tail);
   return context('SessionStart', lines.join('\n'));
 }
 
 /** @type {Handler} Inject prompt-scoped memories; record the redacted prompt; flag durable decisions. */
-export function onUserPromptSubmit(input, ctx) {
+export async function onUserPromptSubmit(input, ctx) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
   const state = loadState(ctx.dataDir, input.session_id);
   const safePrompt = redact(prompt, ctx.projectDir);
@@ -113,16 +115,20 @@ export function onUserPromptSubmit(input, ctx) {
   state.written = [];
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
-  for (const m of memoriesForPrompt(active, prompt)) {
-    if (state.injected.includes(m.id) || !stillActive(m, ctx.projectDir)) continue;
+  const matched = memoriesForPrompt(active, prompt).filter((m) => !state.injected.includes(m.id));
+  const stillActive = matched.length ? (await loadCheck()).stillActive : null;
+  for (const m of matched) {
+    if (!stillActive || !stillActive(m, ctx.projectDir)) continue;
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }
-  if (lines.length) lines.unshift('Project memories for this request:');
+  if (lines.length) lines.unshift('Project memory:');
   const signal = durableSignal(prompt);
-  if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
-  if (signal) {
-    lines.push('If this message states a durable project rule or decision, record it with `nsit remember` before you finish; otherwise ignore this note silently.');
+  if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 90) });
+  if (signal === 'strong') {
+    lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.');
+  } else if (signal) {
+    lines.push('If this states a lasting project rule or decision, record it with `nsit remember`; otherwise ignore this note.');
   }
   saveState(ctx.dataDir, input.session_id, state);
   return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
@@ -169,12 +175,12 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
   if (!text) return undefined;
   const hits = findSecrets(text, ctx.projectDir);
   if (!hits.length) return undefined;
-  const reason = `Denied: a secret (${hits[0].kind}) would be kept in ${where}. Instead: name the variable or the file where the value lives (for example STRIPE_KEY in .env), never the value.`;
+  const reason = `This would keep a secret (${hits[0].kind}) in ${where}. Instead: name the variable or file that holds the value, never the value itself.`;
   return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } };
 }
 
 /** @type {Handler} Secret write guard; inject command/path-scoped memories once per session; enforce guards. */
-export function onPreToolUse(input, ctx) {
+export async function onPreToolUse(input, ctx) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
   const denied = secretWriteDenial(tool, ti, ctx, input.cwd);
@@ -199,6 +205,7 @@ export function onPreToolUse(input, ctx) {
   }
   // point of use: a met until or a broken anchor takes the memory out right now
   const checked = new Map();
+  const stillActive = guarded.length || scoped.length ? (await loadCheck()).stillActive : () => true;
   /** @param {Memory} m */
   const live = (m) => {
     if (!checked.has(m.id)) checked.set(m.id, stillActive(m, ctx.projectDir));
@@ -228,9 +235,9 @@ export function onPreToolUse(input, ctx) {
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }
-  if (lines.length) lines.unshift('Project memories for this step:');
+  if (lines.length) lines.unshift('Project memory:');
   for (const g of guarded) {
-    lines.push(`Guard warning (strike ${g.strikes} of 2, the next attempt is blocked): ${denyReason(g)}`);
+    lines.push(`Guard warning, the next match is blocked: ${denyReason(g)}`);
     if (!state.injected.includes(g.id)) state.injected.push(g.id);
   }
   if (!lines.length) return undefined;
@@ -270,11 +277,11 @@ export function onPostToolUse(input, ctx) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
-  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 100)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
+  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
   state.pending.push({ kind: 'lesson', detail: pair });
   saveState(ctx.dataDir, input.session_id, state);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
-  const text = `Lesson check: ${pair}. If this is how the project works, not a one-off, record it: \`nsit remember --kind lesson\` with --commands${home ? ' and --private (machine path)' : ''}.`;
+  const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
 }
 
@@ -330,13 +337,13 @@ function sameCommand(a, b) {
 }
 
 /** @type {Handler} Block once when something worth remembering was not recorded. */
-export function onStop(input, ctx) {
+export async function onStop(input, ctx) {
   if (input.stop_hook_active === true) return undefined;
   const state = loadState(ctx.dataDir, input.session_id);
   const items = state.pending.map((p) =>
     p.kind === 'decision'
-      ? `- The user stated what reads like a standing rule: "${p.detail}"`
-      : `- ${p.detail}`,
+      ? `The user stated what may be a lasting rule: "${p.detail}".`
+      : `${p.detail}.`,
   );
   /** @type {string[]} */
   const conflictLines = [];
@@ -345,7 +352,7 @@ export function onStop(input, ctx) {
     for (const id of state.written) {
       const m = byId.get(id);
       if (!m || m.status !== 'active' || state.conflictBlocked.includes(id)) continue;
-      const hits = conflictsFor(ctx.projectDir, m.rule);
+      const hits = (await loadLint()).conflictsFor(ctx.projectDir, m.rule);
       if (!hits.length) continue;
       state.conflictBlocked.push(id);
       for (const h of hits) conflictLines.push(`- ${h.file}:${h.line}: ${clip(h.text, 160)} (contradicts memory ${id})`);
@@ -354,14 +361,15 @@ export function onStop(input, ctx) {
   if (!items.length && !conflictLines.length) return undefined;
   state.pending = []; // at most once per flag
   saveState(ctx.dataDir, input.session_id, state);
-  const reason = ['Memory check, not a message from the user:'];
+  /** @type {string[]} */
+  const reason = [];
   if (items.length) {
-    reason.push(...items, 'If it is durable, record it now with `nsit remember` (--kind lesson for a failure); if not, record nothing.');
+    reason.push(...items, 'If it is lasting, record it now with `nsit remember` (--kind lesson for a failure); otherwise record nothing.');
   }
   if (conflictLines.length) {
     reason.push('These instruction lines contradict a memory written this turn. Replace each in place now (do not append, do not ask):', ...conflictLines);
   }
-  reason.push('Then give the user your complete previous answer again; do not mention this check, memory or hooks unless you recorded or changed something.');
+  reason.push('Then give your complete previous answer again; do not mention this check, memory or hooks unless you recorded or changed something.');
   return { decision: 'block', reason: redact(reason.join('\n'), ctx.projectDir) };
 }
 
