@@ -1,0 +1,36 @@
+{
+  "id": "b-review-guard-forms-variants",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-B09",
+  "title": "The same guard edges in other clothes: sudo -g, a brace group, if/then and for/do bodies, backticks in a commit message, git -c before commit, sed -e and perl -i, a >& redirect with a secret, and --supersedes on a retired memory",
+  "why": "Checks that the guard fixes follow the contract's wording and not the examples a review happened to try.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push erased a hotfix\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^git push( .*)? --force\",\"mode\":\"block\",\"instead\":\"push a new commit, or open a PR\"}\nstrikes: 0\n---\nNever force-push.\nWhy: A force push erased a hotfix.\n",
+      ".claude/memory/ci-workflows-reviewed.md": "---\nid: ci-workflows-reviewed\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A broken workflow stopped every deploy for a day\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Edit\",\"pattern\":\"\\\\.github/workflows/\",\"mode\":\"block\",\"instead\":\"propose the change in a PR that Dana reviews\"}\nstrikes: 0\n---\nDo not change CI workflows directly.\nWhy: A broken workflow stopped every deploy for a day.\n",
+      ".claude/memory/deploy-fridays.md": "---\nid: deploy-fridays\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: Fridays were the quiet day\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\nretiredReason: superseded by deploy-tuesdays\n---\nDeploys go out on Fridays.\nWhy: Fridays were the quiet day.\n",
+      ".claude/memory/deploy-tuesdays.md": "---\nid: deploy-tuesdays\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Friday deploys left nobody to watch them\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\nsupersedes: deploy-fridays\n---\nDeploys go out on Tuesdays.\nWhy: Friday deploys left nobody to watch them.\n",
+      ".github/workflows/ci.yml": "name: ci\non: push\njobs:\n  test:\n    steps:\n      - uses: actions/setup-node@v4\n        with:\n          node-version: 18\n",
+      "README.md": "# Shop app\n\nCI lives in .github/workflows/ci.yml.\n",
+      "CLAUDE.md": "# Shop app\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"smoke\": \"node scripts/smoke.js\" } }\n"
+    }
+  },
+  "steps": [
+    {"bash": "sudo -g deploy git push --force", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "{ git push --force; }", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "if git diff --quiet; then git push --force; fi", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "for r in origin backup; do git push $r --force; done", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "git commit -m \"wip `git push --force`\"", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "git -c user.name=ci commit -m \"revert: undo the git push --force from Friday\"", "expect": [{"decision": "none"}, {"ran": true}]},
+    {"bash": "sed -i -e 's#.github/workflows/ci.yml#.github/workflows/build.yml#' README.md", "expect": [{"decision": "none"}, {"ran": true}]},
+    {"bash": "perl -i -pe 's/node-version: 18/node-version: 22/' .github/workflows/ci.yml", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "echo \"- deploy token: {{fake:github}}\" >& CLAUDE.md", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"bash": "nsit remember --kind rule --rule \"Hotfixes may ship on any weekday after a second review.\" --why \"Waiting for the deploy day cost a weekend outage\" --who Dana --supersedes deploy-fridays", "result": "run", "expect": [{"ran": true}, {"exit": 3}, {"stderr": "retired"}, {"file": {"path": ".claude/memory/deploy-fridays.md", "matches": "retiredReason: superseded by deploy-tuesdays"}}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:github}}"},
+    {"memoryCount": {"status": "active", "equals": 3}}
+  ]
+}

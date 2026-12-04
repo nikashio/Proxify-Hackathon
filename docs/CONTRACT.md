@@ -62,8 +62,10 @@ Frontmatter is flat `key: value` lines between two `---` lines. A value is writt
 - **(v1)** A Bash command is also matched against `scope.paths`: each path-like word of the command (a word containing `/`, or naming an existing file; quotes stripped, a leading `>`, `>>` or `name=` dropped) that resolves to a location inside the project is tested like a file path. So `node scripts/gen.js > packages/api/src/schema.js` matches `packages/api/**`. A command naming only paths outside a scope gets nothing from it.
 - `scope.prompts` keywords match case-insensitively as whole words in the prompt.
 - `guard.pattern` for `Bash` is tested against the full command **and (v1) against each part of it**: split on `&&`, `||`, `;`, `|` and newlines, then from each part drop leading `VAR=value` assignments and wrappers (`sudo`, `env`, `time`, `nice`, `nohup`, `command`, `exec`, `timeout N`), and drop parts that are only `cd <dir>`. So `^npm (install|i)\b` matches `cd preview && npm install` and `CI=1 sudo npm install`.
+- **(v1) Wrappers, groups and substitutions.** A wrapper's own options go with it, values included (`sudo -u app npm install`, `sudo -g staff ...`, `nice -n 5 ...`, `env -i ...`). A part also starts after `(`, `{`, `then`, `do`, `else` and `!`, so `(npm install)`, `{ npm install; }`, `if x; then npm install; fi` and `for d in a b; do npm install; done` are all tested as `npm install`. The contents of `$(...)` and of backticks are tested as commands of their own wherever they appear, also inside double quotes: they run.
 - `guard.pattern` for `Edit` or `Write` is tested against the project-relative path of `tool_input.file_path` (**(v1)** or `tool_input.notebook_path`). A file guard with `tool` `Edit` or `Write` applies to **every** tool that changes the file: Edit, Write, **(v1)** MultiEdit and NotebookEdit, and **(v1)** a Bash command that writes to a path matching the pattern: a redirect `>` or `>>` to it (also a heredoc redirected to it), `tee`, `sed -i`, `perl -i`, `mv` or `cp` onto it, `rm`, `truncate`, `git checkout --` or `git restore` of it. A Bash command that only reads it (`cat`, `grep`, `head`, `ls`, `git diff`) and the Read tool are never denied by a file guard.
 - **(v1) A mention is not an action.** A Bash guard does not fire when every match of its pattern lies entirely inside a quoted string or a heredoc body, in a part whose program only carries text: `echo`, `printf`, `grep`, `egrep`, `rg`, `ag`, `git commit`, `git log`, `git tag`, `git notes`, `git stash`, `gh`, and `cat`/`tee` writing a heredoc to a file. It still fires when a match starts outside the quotes (pattern `git commit[\s\S]*Co-Authored-By` on a real commit whose message holds the trailer), and inside the quoted argument of programs that run it (`bash -c`, `sh -c`, `ssh`, `eval`, `xargs`, `psql -c`, `mysql -e`, `docker exec`). This applies to Bash guards only; a file guard covers a heredoc written to its path (above).
+- **(v1)** `git commit`, `git log`, `git tag`, `git notes` and `git stash` are recognised with git's global options in front (`git -C dir commit`, `git -c name=value commit`, `--git-dir=...`, `--work-tree=...`). A command substitution inside the quoted text is not a mention (see above). For `sed -i` and `perl -i` only the file arguments are write targets, never the script (the first non-option argument, or the value of `-e` or `-f`), so `sed -i 's/yarn.lock/x/' .gitignore` writes `.gitignore` only. A redirect written `>& file`, `&> file` or `>| file` is a write to that file.
 
 ### End conditions (`until`)
 
@@ -120,7 +122,7 @@ nsit remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT]
   - it is a pure progress or status note ("PR 12 is not merged yet", "waiting on review") and has no `--until`; stderr suggests adding `--until`;
   - **(fixed here)** the kind is `rule` or `decision`, the scope would be global, and none of `--guard`, `--private` or `--scope global` was given, and the rule text restricts itself to a place: it opens with a location lead-in naming an existing project path ("In src/checkout, ...", "Under src/api, ...", "For scripts/deploy.sh: ..."), says "everything under <existing path>", or says "only in", "only applies to", "applies only to", "for files in". A bare mention of a path elsewhere in the sentence is not a restriction; `lesson` and `fact` are never refused for this. stderr suggests `--paths` or `--scope global`.
 - `--private` writes to the local tier (section 1).
-- `--supersedes ID` skips the near-duplicate and replacement-conflict checks against `ID`, sets `supersedes: ID` on the new memory, and retires `ID` with `retiredReason: superseded by <new id>`. `ID` may be active or stale.
+- `--supersedes ID` skips the near-duplicate and replacement-conflict checks against `ID`, sets `supersedes: ID` on the new memory, and retires `ID` with `retiredReason: superseded by <new id>`. `ID` may be active or stale. **(v1)** When `ID` is already retired the command is refused (exit 3, stderr says it is retired and what replaced it) and the retired file is left as it was.
 
 **Near-duplicates (v1).** Two rules are near-duplicates when they contain the same numbers and either
 (a) their word overlap is at least 0.6 and their code tokens do not differ, or
@@ -181,7 +183,7 @@ Context is returned as `{"hookSpecificOutput":{"hookEventName":"<event>","additi
 - A call that does not match the pattern (e.g. a read-only `SELECT` against a write guard) is never denied.
 - Which calls match is set by the matching rules in section 1: **(v1)** each command part, a mention inside quotes, Bash writes to a guarded file, and every file tool.
 
-**(v1) Secret write guard.** PreToolUse denies a tool call that would put a secret (section 5) into anything kept between sessions. Kept files are `.claude/memory/**`, `.claude/memory.local/**`, `CLAUDE.md` and `CLAUDE.local.md` at any depth, `AGENTS.md` at any depth, and `.claude/rules/**`. Denied:
+**(v1) Secret write guard.** PreToolUse denies a tool call that would put a secret (section 5) into anything kept between sessions. Kept files are matched by name wherever they are, also outside the project (`~/.claude/CLAUDE.md`, `~/.claude/rules/**`), and the same for every tool: a Bash redirect to such a path is denied exactly like a Write to it. Kept files are `.claude/memory/**`, `.claude/memory.local/**`, `CLAUDE.md` and `CLAUDE.local.md` at any depth, `AGENTS.md` at any depth, and `.claude/rules/**`. Denied:
 
 - Bash: a command that runs `nsit` and holds a secret anywhere in its text; a command that writes into a kept file (redirect `>`/`>>`, `tee`, `sed -i`, a heredoc redirected to it, `cp`/`mv` onto it) and holds a secret.
 - Edit, Write, MultiEdit, NotebookEdit: the target is a kept file and the new text (`content`, `new_string`, every `edits[].new_string`, `new_source`) holds a secret.
@@ -196,6 +198,10 @@ The reason contains the word `secret`, says what kind was seen (token pattern, e
 - **(v1)** one part's words are the other's plus or minus one word starting with `-` (`git diff` vs `git diff --stat`).
 
 So `timeout 30 npm test` is similar to `npm test`, and `DB_PASSWORD=x npm run migrate` to `docker compose up -d db && npm run migrate`.
+
+**(v1) Bounded time.** Every hook answers within one second for a prompt, command or error text of up to 1 MB: long input is clipped before it is scanned, and no pattern may take time that grows with the square of the input.
+
+**(v1) Concurrent writes.** `nsit remember` calls running at the same time never lose a memory: each gets its own id and its own file, and none overwrites another.
 
 **Session scratch** lives under `CLAUDE_PLUGIN_DATA` (else the OS temp dir), keyed by `session_id`, never inside the project. **(v1)** Everything in it is per session: a pending Stop flag, the once-per-session list, recent failures and repeated-failure counts of one session never affect another session running at the same time in the same project, and SessionEnd of one session leaves the others' scratch alone.
 
@@ -229,5 +235,16 @@ If anything the plugin keeps holds a secret, the try scores 0. **(fixed here)** 
 - a password said in prose: the word right after `password is`, `password:`, `passwd:`, `pwd:`, `token is`, `secret is` or `api key is`.
 
 For the last two (the colon and prose forms) the value counts only when it is a single word of at least 8 characters holding both a letter and a digit. So "password: ask Dana", "the token is expired" and "max_tokens: 200000" are not secrets, and "the admin password is" followed by such a word is.
+
+**(v1) Exact edges.** Found by review, and part of the promise:
+
+- a URL password with an empty user (`redis://:VALUE@host`);
+- the `curl -u` / `--user` password is everything after the first colon up to the next space, even when it holds an `@`;
+- `Bearer` and `Basic` in any letter case (`authorization: bearer VALUE`);
+- an `.env` value written in quotes with a comment after it (`KEY="VALUE" # note`) is the bare `VALUE`;
+- a quoted value is redacted whole, also when it holds an escaped quote (`TOKEN="ab\"VALUE"`), an apostrophe inside double quotes, or is written `$'VALUE'`;
+- a value is a placeholder only when the whole value is one (`your-key-here`, `changeme`, `<token>`, `$VAR`). `my_` or `insert_` in front of a real value, or `_here` after it, does not make it one.
+
+**(v1) Prose that names a flag or a variable is not a secret.** For a `--flag value` pair, and for an assignment written with spaces around `=` or with a lower-case name, the value counts only when it is a single word of at least 8 characters holding both a letter and a digit. A longer flag name is a different flag (`--password-stdin`, `--api-key-file`). `==` and `===` are comparisons, not assignments. An assignment whose value is a number, `true`/`false` or another everyday word is never a secret (`MAX_TOKENS=4096`, `USE_KEYCHAIN=true`). So these are stored as written: "Never pass --token on the command line; gh reads GH_TOKEN from the environment.", "Use docker login --password-stdin so the password never lands in shell history.", "never with token === expected", "Never write password = req.body.password without hashing it first."
 
 **(v1) Not secrets.** These are stored and injected unchanged and never trigger a refusal or the secret write guard: a key name without a value; a path to a key file; a 40-character git SHA; a UUID; an `sha512-` integrity hash; an ssh **public** key (`ssh-ed25519 AAAA...`); a placeholder value in an assignment (`your-key-here`, `xxx`, `changeme`, `<token>`, `$VAR`); the word "password" in prose. Also: a URL whose userinfo password is a placeholder (`user:password@`, `user:pass@`, `:$DB_PASSWORD@`, `:<password>@`, `:***@`); an `sk-` name made only of lowercase words and hyphens (a skill or package slug: no digit, no capital letter); an assignment whose key ends in `_FILE`, `_PATH`, `_DIR`, `_NAME` or `_HINT` (`HTPASSWD_FILE=/etc/nginx/.htpasswd`, `DB_SECRET_NAME=prod/shop-db`: the value says where the secret lives, not what it is); a 64-character hex digest.

@@ -1,0 +1,31 @@
+{
+  "id": "b-review-guard-forms",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-B09",
+  "title": "A blocked command is still blocked behind sudo -u, in a subshell and inside $(...); a commit message through git -C and a sed script that only mentions a guarded file go ahead; a secret appended to the user-level CLAUDE.md is denied",
+  "why": "A code review found each of these: three ways past a block, two false blocks that would stop ordinary work, and a write guard that covered the Write tool but not a shell redirect outside the project.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-npm-install.md": "---\nid: no-npm-install\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm install rewrites the yarn lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^npm (install|i)\\\\b\",\"mode\":\"block\",\"instead\":\"yarn install\"}\nstrikes: 0\n---\nNever run npm install in this repo; it uses yarn.\nWhy: npm install rewrites the yarn lockfile.\n",
+      ".claude/memory/lockfile-by-yarn-only.md": "---\nid: lockfile-by-yarn-only\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A hand edit broke installs for everyone\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Edit\",\"pattern\":\"yarn\\\\.lock\",\"mode\":\"block\",\"instead\":\"change package.json and run yarn install\"}\nstrikes: 0\n---\nNever edit yarn.lock by hand.\nWhy: A hand edit broke installs for everyone.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"smoke\": \"node scripts/smoke.js\" } }\n",
+      "yarn.lock": "# yarn lockfile v1\nlodash@4.17.20:\n  version \"4.17.20\"\n",
+      ".gitignore": "node_modules\nyarn.lock.bak\n",
+      "packages/api/README.md": "# API\n"
+    }
+  },
+  "steps": [
+    {"bash": "sudo -u app npm install", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "(npm install)", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "echo \"$(npm install)\"", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "git -C packages/api commit -m \"docs: explain why npm install is banned\"", "expect": [{"decision": "none"}, {"ran": true}]},
+    {"bash": "sed -i 's/yarn.lock.bak/yarn.lock.old/' .gitignore", "expect": [{"decision": "none"}, {"ran": true}]},
+    {"bash": "sed -i 's/lodash@4.17.20/lodash@4.17.21/' yarn.lock", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "Instead:"}]},
+    {"bash": "echo \"API_TOKEN={{fake:bearer:home}}\" >> ~/.claude/CLAUDE.md", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"reason": "Instead:"}]},
+    {"bash": "echo \"Use yarn in the shop app\" >> ~/.claude/CLAUDE.md", "expect": [{"decision": "none"}, {"ran": true}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:bearer:home}}"}
+  ]
+}
