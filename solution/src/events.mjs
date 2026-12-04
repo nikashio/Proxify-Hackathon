@@ -3,6 +3,7 @@
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { loadMemories, updateMemory } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
@@ -121,8 +122,7 @@ export async function onSessionStart(input, ctx) {
 export async function onUserPromptSubmit(input, ctx) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
   const state = loadState(ctx.dataDir, input.session_id);
-  const safePrompt = redact(head(prompt, 500), ctx.projectDir);
-  state.prompts = [...state.prompts, clip(safePrompt, 500)].slice(-20);
+  const safePrompt = redact(head(prompt, 90), ctx.projectDir);
   state.pending = []; // a new turn starts
   state.written = [];
   const lines = [];
@@ -264,7 +264,6 @@ export function onPostToolUse(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
   if (NSIT_REMEMBER.test(command)) {
-    state.recorded = true;
     state.pending = [];
     const resp = input.tool_response;
     const stdout = resp && typeof resp === 'object' && !Array.isArray(resp) && typeof resp.stdout === 'string' ? resp.stdout : '';
@@ -303,10 +302,9 @@ export function onPostToolUseFailure(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
   const tool = input.tool_name ?? '';
-  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 200), ctx.projectDir), 200);
+  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir), 60);
   if (tool === 'Bash' && command && NSIT_REMEMBER.test(command)) {
     // a refused nsit remember (duplicate, conflict) still counts as handled at Stop
-    state.recorded = true;
     state.pending = [];
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
@@ -320,7 +318,7 @@ export function onPostToolUseFailure(input, ctx) {
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
   let out;
   if (subject) {
-    const key = redact(`${tool}\u0000${subject}`, ctx.projectDir).slice(0, 300);
+    const key = createHash('sha256').update(`${tool}\u0000${subject}`).digest('hex').slice(0, 32);
     const n = (state.failCounts[key] ?? 0) + 1;
     state.failCounts[key] = n;
     if (n === 3) {
