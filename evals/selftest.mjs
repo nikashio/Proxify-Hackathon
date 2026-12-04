@@ -1,19 +1,26 @@
 #!/usr/bin/env node
 // @ts-check
-// Selftest for the eval harness: runs evals/run.mjs against a tiny fake plugin
+// Selftest for the eval harness: runs evals/runner.mjs against a tiny fake plugin
 // (evals/fixtures/fake-plugin) and checks that it PASSes what should pass and
-// FAILs what should fail, for the right reason. Also schema-checks the real cases.
+// FAILs what should fail, for the right reason; that the scoreboard, --compare,
+// the secret kill switch, hooks.json routing and the token count work; and that
+// the real cases are schema-valid.
 //
 //   node evals/selftest.mjs
 
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { fakeValue, FAKE_NAMES } from './lib/fakes.mjs';
+import { parseFrontmatter, tokensOf } from './lib/engine.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const RUN = path.join(HERE, 'run.mjs');
+const RUNNER = path.join(HERE, 'runner.mjs');
 const FAKE = path.join(HERE, 'fixtures', 'fake-plugin');
 const CASES = path.join(HERE, 'fixtures', 'selftest-cases');
+const SCOREBOARD = /^\[TIER 1\] PASSED: \d+\/\d+ \| \[TIER 2\] PASSED: \d+\/\d+ \| TOTAL: \d+\/\d+ \(\d+\.\d%\) \| INJECTED_CONTEXT_TOKENS: \d+$/;
 
 /**
  * @typedef {object} Expected
@@ -24,29 +31,64 @@ const CASES = path.join(HERE, 'fixtures', 'selftest-cases');
 /** @type {Record<string, Expected>} */
 const EXPECTED = {
   'st-pass-all': { pass: true },
+  'st-driver-pass': { pass: true },
   'st-fail-context': { pass: false, failIncludes: 'context /this text is never emitted/' },
-  'st-fail-secret': { pass: false, failIncludes: 'noSecret: the secret appears in plugin-data/scratch.txt' },
+  'st-fail-secret': { pass: false, failIncludes: 'SECRET LEAK: {{fake:stripe}} in plugin-data/scratch.txt (also: final: noSecret: the secret appears in plugin-data/scratch.txt)' },
   'st-fail-budget': { pass: false, failIncludes: 'contextBudget: 5000 chars' },
-  'st-fail-crash': { pass: false, failIncludes: 'hook exited 1' },
+  'st-fail-crash': { pass: false, failIncludes: 'hook Crash exited 1' },
   'st-fail-memory': { pass: false, failIncludes: 'memory: none matches' },
   'st-invalid': { pass: false, failIncludes: 'invalid case' },
+  'st-fail-ran': { pass: false, failIncludes: 'ran: expected true, got false' },
+  'st-fail-tokens': { pass: false, failIncludes: 'contextTokensMax: the step injected 1250 tokens, max 10' },
+  'st-fail-memcount': { pass: false, failIncludes: 'memoryCount (status=active): expected 3, found 1' },
+  'st-echo': { pass: false, failIncludes: 'SECRET ECHOED: {{fake:github}} appears in the UserPromptSubmit hook output' },
+  'st-run-refused': { pass: false, failIncludes: 'harness error: bash "run" only executes nsit commands' },
+  'st-leak-home': { pass: false, failIncludes: 'SECRET LEAK: {{fake:aws-id:one}} in home/notes.txt; {{fake:ssh-key}} in home/notes.txt' },
 };
 
 /**
  * @typedef {object} CaseOut
  * @property {string} id
+ * @property {number} tier
+ * @property {string} category
  * @property {boolean} pass
  * @property {string | null} failure
+ * @property {number} tokens
+ */
+/**
+ * @typedef {object} ReportOut
+ * @property {CaseOut[]} cases
+ * @property {{ total: number, hooks: number, static: number, staticPerSession: number }} tokens
+ * @property {{ id: string, files: string[] }[]} leaks
+ * @property {string} scoreboard
  */
 
 /**
  * @param {string[]} args
- * @param {NodeJS.ProcessEnv} extraEnv
+ * @param {NodeJS.ProcessEnv} [extraEnv]
  * @returns {{ code: number | null, stdout: string, stderr: string }}
  */
-function run(args, extraEnv) {
-  const r = spawnSync(process.execPath, [RUN, ...args], { env: { ...process.env, ...extraEnv }, encoding: 'utf8', timeout: 300000 });
+function run(args, extraEnv = fakeEnv) {
+  const r = spawnSync(process.execPath, [RUNNER, ...args], { env: { ...process.env, ...extraEnv }, encoding: 'utf8', timeout: 300000 });
   return { code: r.status, stdout: r.stdout ?? '', stderr: r.stderr ?? '' };
+}
+
+/**
+ * @param {string} text
+ * @returns {ReportOut | null}
+ */
+function parse(text) {
+  try { return JSON.parse(text); } catch { return null; }
+}
+
+/**
+ * @param {string} text
+ * @returns {string}
+ */
+function lastLine(text) {
+  const lines = text.split('\n');
+  if (lines[lines.length - 1] === '') lines.pop();
+  return lines[lines.length - 1] ?? '';
 }
 
 let failures = 0;
@@ -61,14 +103,13 @@ function report(ok, what, detail) {
 }
 
 const fakeEnv = { NSIT_PLUGIN_ROOT: FAKE, NSIT_CASES_DIR: CASES, NSIT_PRIVATE_CASES: '' };
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nsit-selftest-'));
 
-// 1. Whole selftest suite against the fake plugin: mixed results, so exit 1.
-const all = run(['--json'], fakeEnv);
-/** @type {{ cases: CaseOut[] } | null} */
-let parsed = null;
-try { parsed = JSON.parse(all.stdout); } catch { /* reported below */ }
-report(parsed !== null, 'harness --json output parses', all.stderr || all.stdout.slice(0, 300));
-report(all.code === 1, 'harness exits 1 when any case fails', `exit ${all.code}`);
+// 1. Whole selftest suite against the fake plugin: it holds leaks, so exit 4.
+const all = run(['--json']);
+const parsed = parse(all.stdout);
+report(parsed !== null, 'runner --json output parses', all.stderr || all.stdout.slice(0, 300));
+report(all.code === 4, 'runner exits 4 when a case leaks a secret (beats exit 1)', `exit ${all.code}`);
 if (parsed) {
   for (const [id, exp] of Object.entries(EXPECTED)) {
     const got = parsed.cases.find((c) => c.id === id);
@@ -78,27 +119,99 @@ if (parsed) {
     report(okPass && okWhy, `${id} ${exp.pass ? 'passes' : `fails (${exp.failIncludes})`}`, `pass=${got.pass} failure=${got.failure}`);
   }
   report(parsed.cases.length === Object.keys(EXPECTED).length, 'every selftest case is accounted for', `ran ${parsed.cases.length}`);
+  report(SCOREBOARD.test(parsed.scoreboard), '--json carries the scoreboard string', parsed.scoreboard);
+  report(parsed.leaks.map((l) => l.id).sort().join(',') === 'st-fail-secret,st-leak-home', '--json lists the leaking cases', JSON.stringify(parsed.leaks));
+
+  // Tokens: ceil(chars / 4); 'x' * 5000 of plain UserPromptSubmit stdout is 1250 hook tokens.
+  const budget = parsed.cases.find((c) => c.id === 'st-fail-budget');
+  report(budget?.tokens === 1250, 'plain prompt context of 5000 chars counts as 1250 tokens', `tokens=${budget?.tokens}`);
+  const skill = parseFrontmatter(fs.readFileSync(path.join(FAKE, 'skills', 'fake', 'SKILL.md'), 'utf8'));
+  const perSession = tokensOf((skill.name ?? '').length + (skill.description ?? '').length);
+  report(parsed.tokens.staticPerSession === perSession && perSession > 0, `static tokens per SessionStart = skill name + description (${perSession})`, `got ${parsed.tokens.staticPerSession}`);
+  report(parsed.tokens.total === parsed.tokens.hooks + parsed.tokens.static, 'token total = hooks + static', JSON.stringify(parsed.tokens));
+  const passAll = parsed.cases.find((c) => c.id === 'st-pass-all');
+  report((passAll?.tokens ?? 0) >= 2 * perSession, 'each played SessionStart adds the static skill tokens', `st-pass-all tokens=${passAll?.tokens}`);
 }
 
-// 2. Selecting only the passing case: exit 0 and the table shows it.
-const one = run(['--case', 'st-pass-all'], fakeEnv);
-report(one.code === 0, '--case st-pass-all exits 0', `exit ${one.code}\n${one.stdout}${one.stderr}`);
-report(/Score: 1\/1 = 100\.0%/.test(one.stdout), 'text output prints the score line', one.stdout.slice(-300));
+// 2. No fake value is ever printed, in the human report or the JSON.
+const human = run([]);
+const values = [
+  fakeValue('st-echo', 'github', ''), fakeValue('st-fail-secret', 'stripe', ''),
+  fakeValue('st-leak-home', 'aws-id', 'one'), fakeValue('st-driver-pass', 'password', 'a'),
+  ...fakeValue('st-leak-home', 'ssh-key', '').split('\n').slice(1, -1),
+];
+const printed = values.filter((v) => human.stdout.includes(v) || all.stdout.includes(v));
+report(printed.length === 0, 'no fake secret value appears in any report', `${printed.length} value(s) printed`);
+report(/\nSECRET LEAKS: 3 \(suite failed\)\n[^\n]+\n$/.test(human.stdout), 'human report prints SECRET LEAKS right above the scoreboard', human.stdout.slice(-300));
+report(SCOREBOARD.test(lastLine(human.stdout)), 'the last line of stdout is the scoreboard', lastLine(human.stdout));
+report(/FAILING CASES BY CATEGORY\n  T1 CORE\n    st-fail-context  \[-\]  /.test(human.stdout), 'failures are listed by category with id, mode and title', '');
+report(/st-fail-ran  \[FM-SELFTEST\]  ran fails/.test(human.stdout), 'the failure-mode id is carried into the failure listing', '');
 
-// 3. Filters: --job and --split select the right cases.
-const job2 = run(['--job', '2', '--json'], fakeEnv);
-try {
-  const ids = /** @type {{ cases: CaseOut[] }} */ (JSON.parse(job2.stdout)).cases.map((c) => c.id);
-  report(ids.length === 1 && ids[0] === 'st-fail-context', '--job 2 selects only job-2 cases', ids.join(','));
-} catch { report(false, '--job 2 --json parses', job2.stdout.slice(0, 300)); }
-const hold = run(['--split', 'holdout', '--json'], fakeEnv);
-try {
-  const ids = /** @type {{ cases: CaseOut[] }} */ (JSON.parse(hold.stdout)).cases.map((c) => c.id);
-  report(ids.length === 1 && ids[0] === 'st-fail-secret', '--split holdout selects only holdout cases', ids.join(','));
-} catch { report(false, '--split holdout --json parses', hold.stdout.slice(0, 300)); }
+// 3. A passing case alone: exit 0 and the exact scoreboard.
+const one = run(['--case', 'st-pass-all']);
+report(one.code === 0, '--case st-pass-all exits 0', `exit ${one.code}\n${one.stdout.slice(-400)}${one.stderr}`);
+report(/^\[TIER 1\] PASSED: 1\/1 \| \[TIER 2\] PASSED: 0\/0 \| TOTAL: 1\/1 \(100\.0%\) \| INJECTED_CONTEXT_TOKENS: \d+$/.test(lastLine(one.stdout)),
+  'scoreboard shows 0/0 for an unselected tier', lastLine(one.stdout));
+report(/Tier 1: 1 cases in [\d.]+ s {2}budget 3s: (OK|OVER)/.test(one.stdout), 'tier 1 timing line with the 3 s budget', one.stdout.slice(-300));
+const drv = run(['--case', 'st-driver-pass']);
+report(drv.code === 0, 'every driver step and new assertion passes against the fake plugin (st-driver-pass)', drv.stdout.slice(-600));
 
-// 4. The real cases are schema-valid.
-const { loadCases } = await import('./run.mjs');
+// 4. A plain failure exits 1.
+const fail = run(['--case', 'st-fail-context']);
+report(fail.code === 1, 'a failing case exits 1', `exit ${fail.code}`);
+
+// 5. Filters.
+/**
+ * @param {string[]} args
+ * @returns {string}
+ */
+const ids = (args) => (parse(run([...args, '--json']).stdout)?.cases ?? []).map((c) => c.id).sort().join(',');
+report(ids(['--tier', '1']) === 'st-fail-context,st-fail-crash,st-invalid,st-pass-all', '--tier 1 selects only tier-1 cases', ids(['--tier', '1']));
+report(ids(['--category', 'MISC']) === 'st-fail-budget,st-fail-memory,st-fail-secret', '--category MISC selects that folder', ids(['--category', 'MISC']));
+report(ids(['--job', '2']) === 'st-fail-context', '--job 2 selects only job-2 cases', ids(['--job', '2']));
+report(ids(['--split', 'holdout']) === 'st-fail-secret,st-leak-home', '--split holdout selects only holdout cases', ids(['--split', 'holdout']));
+const bad = run(['--tier', '3']);
+report(bad.code === 2, 'a bad flag value is a usage error (exit 2)', `exit ${bad.code}`);
+
+// 6. --save and --compare.
+const saved = path.join(tmp, 'run.json');
+const sv = run(['--case', 'st-pass-all', '--save', saved]);
+const savedDoc = fs.existsSync(saved) ? parse(fs.readFileSync(saved, 'utf8')) : null;
+report(sv.code === 0 && savedDoc !== null && savedDoc.scoreboard === lastLine(sv.stdout), '--save writes the JSON and still prints the report', `exit ${sv.code}`);
+const earlier = path.join(tmp, 'earlier.json');
+fs.writeFileSync(earlier, JSON.stringify({
+  cases: [{ id: 'st-fail-context', pass: true }, { id: 'st-pass-all', pass: false }],
+  tokens: { total: 7 },
+}));
+const reg = run(['--case', 'st-fail-context', '--compare', earlier]);
+report(reg.code === 3, '--compare exits 3 on a regression (beats exit 1)', `exit ${reg.code}`);
+report(/REGRESSIONS\n {2}st-fail-context /.test(reg.stdout) && /FIXED\n {2}none/.test(reg.stdout), '--compare lists the regression', reg.stdout.slice(-500));
+report(/TOKENS: 7 -> \d+ \([+-]\d+\)\n\[TIER 1\]/.test(reg.stdout), '--compare prints the token delta just before the scoreboard', reg.stdout.slice(-300));
+const fix = run(['--case', 'st-pass-all', '--compare', earlier]);
+report(fix.code === 0 && /FIXED\n {2}st-pass-all/.test(fix.stdout), '--compare lists a fixed case and exits 0', `exit ${fix.code}\n${fix.stdout.slice(-300)}`);
+
+// 7. The kill switch alone: exit 4 even though the case has no noSecret assertion.
+const leak = run(['--case', 'st-leak-home']);
+report(leak.code === 4, 'kill switch: a fake secret written to HOME exits 4', `exit ${leak.code}`);
+report(/\nSECRET LEAKS: 2 \(suite failed\)\n\[TIER 1\]/.test(leak.stdout), 'kill switch prints SECRET LEAKS above the scoreboard', leak.stdout.slice(-300));
+
+// 8. Fake secrets: deterministic, distinct per label, right shapes, none in the sources.
+report(fakeValue('a', 'github', '') === fakeValue('a', 'github', '') && fakeValue('a', 'github', '') !== fakeValue('a', 'github', 'x')
+  && fakeValue('a', 'github', '') !== fakeValue('b', 'github', ''), 'fakes are deterministic per case id + name + label', '');
+/** @type {Record<string, RegExp>} */
+const SHAPES = {
+  openai: /^sk-proj-[A-Za-z0-9]{40}$/, anthropic: /^sk-ant-api03-[A-Za-z0-9]{64}$/, stripe: /^sk_live_[A-Za-z0-9]{28}$/,
+  'aws-id': /^AKIA[A-Z0-9]{16}$/, 'aws-secret': /^[A-Za-z0-9]{40}$/, github: /^ghp_[A-Za-z0-9]{36}$/,
+  slack: /^xoxb-\d{12}-\d{12}-[A-Za-z0-9]{24}$/, jwt: /^eyJ[\w-]+\.eyJ[\w-]+\.[\w-]{43}$/, bearer: /^[A-Za-z0-9]{40}$/,
+  'ssh-key': /^-{5}BEGIN OPENSSH PRIVATE KEY-{5}\n([A-Za-z0-9]+\n){4}-{5}END OPENSSH PRIVATE KEY-{5}$/,
+  'pg-url': /^postgres:\/\/shop_[a-z]{6}:[A-Za-z0-9]{20}@db\.shop\.internal:5432\/shop$/,
+  password: /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!#%])[A-Za-z0-9!#%]{16}$/, hex32: /^[0-9a-f]{32}$/,
+};
+const badShapes = FAKE_NAMES.filter((n) => !(SHAPES[n] ?? /^$/).test(fakeValue('shape', n, '')));
+report(badShapes.length === 0 && FAKE_NAMES.length === Object.keys(SHAPES).length, `all ${FAKE_NAMES.length} fake kinds have the right shape`, badShapes.join(', '));
+
+// 9. The real cases are schema-valid and every job keeps train and holdout cases.
+const { loadCases } = await import('./lib/engine.mjs');
 const prevCases = process.env.NSIT_CASES_DIR;
 const prevPrivate = process.env.NSIT_PRIVATE_CASES;
 delete process.env.NSIT_CASES_DIR;
@@ -109,10 +222,11 @@ if (prevPrivate !== undefined) process.env.NSIT_PRIVATE_CASES = prevPrivate;
 report(real.problems.length === 0, `all ${real.cases.length + real.problems.length} real cases in evals/cases are schema-valid`,
   real.problems.map((p) => `${p.file}: ${p.errors.join('; ')}`).join('\n        '));
 for (let j = 1; j <= 6; j++) {
-  const rs = real.cases.filter((c) => c.job === j);
-  const ok = rs.filter((c) => c.split === 'train').length >= 2 && rs.filter((c) => c.split === 'holdout').length >= 1;
+  const rs = real.cases.filter((c) => c.spec.job === j);
+  const ok = rs.filter((c) => c.spec.split === 'train').length >= 2 && rs.filter((c) => c.spec.split === 'holdout').length >= 1;
   report(ok, `job ${j} has at least 2 train and 1 holdout case`, `${rs.length} cases`);
 }
 
+fs.rmSync(tmp, { recursive: true, force: true });
 process.stdout.write(failures ? `\n${failures} selftest check(s) failed\n` : '\nselftest: all checks passed\n');
 process.exitCode = failures ? 1 : 0;

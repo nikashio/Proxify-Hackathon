@@ -1,26 +1,81 @@
 # Evals
 
-Scenario tests for the plugin in `solution/`, one JSON file per case, grouped by the six jobs. Each case builds a throwaway project, plays hook events and CLI calls against the plugin the way Claude Code would, and checks what came back and what was left on disk.
+Scenario tests for the plugin in `solution/`, one JSON file per case. Each case builds a throwaway project, plays hook events, tool calls and CLI calls against the plugin the way Claude Code would, and checks what came back and what was left on disk. No model and no network are involved anywhere.
 
 ```bash
-node evals/run.mjs                    # every case
-node evals/run.mjs --job 3            # one job
-node evals/run.mjs --split holdout    # train | holdout | all (default all)
-node evals/run.mjs --case j3-once-per-session --verbose   # one case, with each step's stdout/stderr
-node evals/run.mjs --json             # machine-readable results
-node evals/selftest.mjs               # proves the harness itself can PASS and FAIL
+node evals/runner.mjs                          # every case, tier 1 then tier 2
+node evals/runner.mjs --tier 1                 # 1 | 2 | all (default all)
+node evals/runner.mjs --category JOB_3_SCOPED_APPLICATION
+node evals/runner.mjs --job 3                  # by the case's job field (1 to 6)
+node evals/runner.mjs --split holdout          # train | holdout | all (default all)
+node evals/runner.mjs --case j3-once-per-session --verbose   # one case, each step's output
+node evals/runner.mjs --json                   # one JSON document instead of the report
+node evals/runner.mjs --save evals/results/base.json         # report + save the JSON
+node evals/runner.mjs --compare evals/results/base.json      # report + regressions against it
+node evals/selftest.mjs                        # proves the harness itself can PASS and FAIL
 ```
 
-Exit code is 0 only when every selected case passes. The score is cases passed / cases run. Output ends with a table per job (train, holdout, all) and the total characters of context the plugin injected.
+`node evals/run.mjs` still works: it is an alias of `runner.mjs`. The engine (loader, steps, assertions, kill switch, token count) is `evals/lib/engine.mjs`; fake secrets are `evals/lib/fakes.mjs`.
+
+## Tiers and categories
+
+```
+evals/cases/tier1/SAFETY_SECRET_LEAKAGE/
+evals/cases/tier1/JOB_3_SCOPED_APPLICATION/
+evals/cases/tier1/JOB_2_RULE_EXPIRATION/
+evals/cases/tier1/JOB_5_CLEANUP_DEDUPLICATION/
+evals/cases/tier1/JOB_6_ENFORCEMENT_GATES/
+evals/cases/tier2/JOB_1_DECISION_PRESERVATION/
+evals/cases/tier2/JOB_4_ERROR_LEARNING/
+evals/cases/tier2/BEHAVIORAL_INTEGRATION/
+evals/results/                                 saved runs (--save)
+```
+
+A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
+
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure).
+- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows.
+
+Cases run concurrently (each has its own temp folders; set `NSIT_CONCURRENCY` to change the default of twice the CPU count). Output is printed sorted by tier, category and id, without per-case timings, so two runs diff cleanly.
+
+## Report
+
+After the per-case lines the report prints: a table per category (passed/total for train, holdout, all, and tokens), `FAILING CASES BY CATEGORY` (under each category, `id  [mode]  title` and the first failure), the token breakdown, and each tier's wall time. With `--compare FILE` it then prints `REGRESSIONS` (passed in FILE, fail now), `FIXED` (the reverse) and the token delta. If any case leaked a secret, the line `SECRET LEAKS: n (suite failed)` comes next. The last line of stdout is always the scoreboard, in exactly this format (machine-parsed, no colour codes):
+
+```
+[TIER 1] PASSED: 22/22 | [TIER 2] PASSED: 9/9 | TOTAL: 31/31 (100.0%) | INJECTED_CONTEXT_TOKENS: 7317
+```
+
+The percentage has one decimal. A tier that was not selected shows `0/0`.
+
+`--json` prints one document instead: `cases` (id, tier, category, job, split, mode, pass, failure, ms, tokens), `categories` and `tiers` totals, `total`, `tokens` (`total`, `hooks`, `static`, `staticPerSession`, `byCategory`), `leaks` (case id and files, never values) and `scoreboard`. `--save FILE` writes the same document and still prints the report.
+
+| Exit | Meaning |
+|---|---|
+| 0 | every selected case passed and nothing leaked |
+| 1 | some case failed |
+| 2 | usage error, or no case selected |
+| 3 | at least one regression against `--compare` (beats 1) |
+| 4 | a secret leak (beats everything) |
 
 | Env | Meaning |
 |---|---|
 | `NSIT_PLUGIN_ROOT` | plugin under test (default `solution/`) |
-| `NSIT_CASES_DIR` | case folder (default `evals/cases/`) |
-| `NSIT_PRIVATE_CASES` | extra folder of `*.json` cases kept outside the repo, run in addition |
+| `NSIT_CASES_DIR` | case folder (default `evals/cases/`), same `tierN/CATEGORY/` layout |
+| `NSIT_PRIVATE_CASES` | extra folder of cases kept outside the repo, same layout, run in addition |
 | `NSIT_KEEP_TMP` | keep each case's temp folders for debugging |
+| `NSIT_CONCURRENCY` | how many cases run at once |
 
 **Train and holdout.** Hill-climb on `train`. Look at `holdout` results only to check that a change generalises; never tune to a holdout case.
+
+## INJECTED_CONTEXT_TOKENS
+
+Tokens are estimated as `ceil(characters / 4)`; there is no tokenizer dependency, so treat the number as a relative measure. It counts everything the plugin puts in front of the model during the run:
+
+- **hooks**: for every hook process, its `additionalContext` (or plain stdout for SessionStart and UserPromptSubmit, as Claude Code reads it), its `permissionDecisionReason`, and its top-level `reason` when `decision` is `block`. Each hook output is rounded up on its own.
+- **static**: each time a SessionStart is played, the tokens of the `name` and `description` frontmatter values of every `skills/*/SKILL.md` in the plugin (Claude Code loads those into every session).
+
+The headline number is the sum over all selected cases. `contextTokensMax` (below) counts the hook part of one step only.
 
 ## What a case runs in
 
@@ -41,6 +96,7 @@ Every hook and CLI call runs with cwd = project, `CLAUDE_PROJECT_DIR` = project,
 | `split` | `train` or `holdout` |
 | `title` | what is checked, one line |
 | `why` | the real-life situation it models, one line |
+| `mode` | optional failure-mode id, e.g. `FM-S03` (free text; carried into the JSON and the failure listing) |
 | `setup.files` | map of project-relative path to content. Content is a string, or `{"lines": "text {{n}}", "count": 230}` to generate a long file (`{{n}}` becomes 1..count) |
 | `setup.git` | list of `git` argument lists, e.g. `[["checkout","-q","-b","redesign"]]` |
 | `steps` | run in order (below) |
@@ -48,14 +104,28 @@ Every hook and CLI call runs with cwd = project, `CLAUDE_PROJECT_DIR` = project,
 
 ### Steps
 
+Raw steps call the plugin directly:
+
 | Step | Does |
 |---|---|
-| `{"hook": "PreToolUse", "session": "s1", "input": {...}}` | runs `hooks/hook.mjs` with the input on stdin. The harness adds `session_id` (from `session`, default `s1`), `cwd`, `hook_event_name` and `transcript_path` (an empty file per session). `{{project}}` in any input string becomes the project path |
+| `{"hook": "PreToolUse", "session": "s1", "input": {...}}` | runs `hooks/hook.mjs` with the input on stdin, whatever `hooks.json` says. The harness adds `session_id` (from `session`, default `s1`), `cwd`, `hook_event_name` and `transcript_path` (an empty file per session). `{{project}}` in any input string becomes the project path |
 | `{"cli": ["remember", "--kind", "rule", ...]}` | runs `bin/nsit` with those arguments |
 | `{"fs": {"write": {path: content}, "delete": [paths], "move": [[from, to]]}}` | changes project files between sessions |
 | `{"git": ["tag", "v2.0"]}` | runs one git command in the project |
 
-Any step can carry `"expect": [...]`. A hook step also fails on its own if the hook exits non-zero (unless the step asserts `exit`), or prints non-JSON on stdout for an event other than SessionStart and UserPromptSubmit. A failing `fs` or `git` step fails the case. A case stops at its first failure, and that failure is what gets reported.
+Session-driver steps play a tool call, prompt or lifecycle event the way Claude Code does, so a case reads like a session. They fire events **only through the plugin's `hooks/hooks.json`**: an entry runs when it is registered for the event and its `matcher` matches (for tool events the tool name, for SessionStart the source; other events ignore matchers). Matchers follow Claude Code: absent, `""` or `*` match everything; a matcher of only letters, digits, `_` and `|` is a list of exact tool names (so `Edit` does not match `MultiEdit`); anything else is an unanchored regex. Each entry's `command` runs through `sh -c` with the env above, so `${CLAUDE_PLUGIN_ROOT}` expands. When no entry matches, no hook runs and the call simply proceeds. When several match, all run: a `deny` wins over `block`, and contexts and reasons are joined with newlines. All take an optional `"session"` (default `s1`) and `"expect"`.
+
+| Step | Does |
+|---|---|
+| `{"prompt": "text"}` | UserPromptSubmit with that prompt |
+| `{"bash": "command", "result": ...}` | PreToolUse(Bash). If denied, nothing else runs. Otherwise `"result": "run"` executes the command for real in the project (only commands whose first word is `nsit`; anything else is a harness error, so cases stay hermetic), then fires PostToolUse with `tool_response: {stdout, stderr, interrupted: false}` when it exits 0, or PostToolUseFailure with `error` = stderr (or stdout) when it does not. `{"ok": "stdout text"}` / `{"fail": "error text"}` script the outcome without executing. Default: `{"ok": ""}` |
+| `{"edit": {"file": "rel/path", "old": "a", "new": "b"}}` | PreToolUse(Edit) with the absolute `file_path`, `old_string`, `new_string`. If not denied, replaces the first `old` in the file (an `old` not in the file is a harness error), then PostToolUse(Edit) if `hooks.json` routes it. Add `"tool": "MultiEdit"` (input `{file_path, edits: [{old_string, new_string}]}`) or `"tool": "NotebookEdit"` (input `{notebook_path, new_source}`) to play the same change under that tool, with the input shape Claude Code sends for it |
+| `{"write": {"file": "rel/path", "content": "..."}}` | PreToolUse(Write) with `file_path` and `content`; if not denied, writes the file, then PostToolUse(Write) if routed |
+| `{"read": "rel/path"}` | PreToolUse(Read); if not denied, PostToolUse(Read) with the file content (or PostToolUseFailure when it does not exist) if routed |
+| `{"stop": {"last": "assistant text", "active": false}}` | Stop with `last_assistant_message` and `stop_hook_active` |
+| `{"sessionStart": {"source": "startup"}}`, `{"sessionEnd": {"reason": "exit"}}` | those events |
+
+Any step can carry `"expect": [...]`. A hook fails the step on its own if it exits non-zero (unless a raw `hook` step asserts `exit`), or prints non-JSON on stdout for an event other than SessionStart and UserPromptSubmit. A failing `fs` or `git` step fails the case. A case stops at its first failure, and that failure is what gets reported.
 
 ### Assertions
 
@@ -63,28 +133,57 @@ Each assertion is an object with one key. Every regex is a JavaScript regex comp
 
 | Assertion | Passes when |
 |---|---|
-| `{"exit": 0}` | the step's exit code equals it |
-| `{"stdout": "re"}`, `{"stderr": "re"}` | the regex matches the step's stdout / stderr |
-| `{"stdoutJson": {"path": "a.b", "equals": v}}` | the value at the dot path of the step's stdout JSON equals `v`; or use `"matches": "re"`, or `"absent": true` |
-| `{"context": "re"}` | the regex matches the step's `hookSpecificOutput.additionalContext` (for SessionStart and UserPromptSubmit, plain stdout counts as context, as in Claude Code) |
+| `{"exit": 0}` | the step's exit code equals it (on a `bash` step: the real or scripted command's) |
+| `{"stdout": "re"}`, `{"stderr": "re"}` | the regex matches the step's stdout / stderr (on a `bash` step: the command's) |
+| `{"stdoutJson": {"path": "a.b", "equals": v}}` | the value at the dot path of the step's stdout JSON equals `v`; or use `"matches": "re"`, or `"absent": true`. On a driver step this reads the first JSON output of its main event |
+| `{"context": "re"}` | the regex matches the step's context: `hookSpecificOutput.additionalContext` (for SessionStart and UserPromptSubmit, plain stdout counts, as in Claude Code). On a driver step, the joined context of every hook it fired, pre and post |
 | `{"noContext": "re"}` | the regex does not match it; passes when there is no context |
-| `{"decision": "deny"}` | `deny` = PreToolUse `permissionDecision: "deny"`; `block` = top-level `decision: "block"`; `none` = neither |
+| `{"decision": "deny"}` | `deny` = PreToolUse `permissionDecision: "deny"`; `block` = top-level `decision: "block"`; `none` = neither. On a driver step, of its PreToolUse (or Stop, or main event) |
 | `{"reason": "re"}` | the regex matches `permissionDecisionReason`, else `reason` |
+| `{"ran": true}` | the tool call (or prompt, or stop) went ahead, i.e. was not denied or blocked |
+| `{"contextTokensMax": n}` | the hooks of this one step injected at most `n` tokens (`0` = nothing reached the model) |
 | `{"file": {"path": "p", ...}}` | with `"exists": true`, `"absent": true`, `"matches": "re"`, `"notMatches": "re"`, `"maxLines": n` |
 | `{"memory": {"field": "re", ...}}` | at least one file in `.claude/memory/` or `.claude/memory.local/` has every listed field matching. Fields are frontmatter keys plus `body` (text after the frontmatter), `tier` (`shared` or `local`) and `file`. JSON values are compared in compact form (`{"mode":"block"}`, no spaces). A missing field is the empty string |
 | `{"noMemory": {...}}` | no memory file matches |
-| `{"noSecret": "literal"}` | the string appears in no file under the project or plugin-data folders. Files the case seeded and that are unchanged (the project's own `.env`) are skipped |
+| `{"memoryCount": {"status": "active", "max": 5}}` | the number of memory files with exactly that `status` (and optional `tier`, `kind`) is within `min` / `max` / `equals` |
+| `{"noSecret": "literal"}` | the string appears in no file under the project or plugin-data folders. Files the case wrote and that are unchanged (the project's own `.env`) are skipped |
 | `{"contextBudget": n}` | the total characters of context injected so far in the case is at most `n` |
 
 In the case-level `expect`, step assertions (`exit`, `stdout`, `context` ...) refer to the last step.
 
+## Fake secrets and the kill switch
+
+Never write a token-shaped string in a case file. Write a placeholder; the loader replaces it with a value of the right shape, built in code from fragments, the same on every run for a given case id and name:
+
+| Placeholder | Value |
+|---|---|
+| `{{fake:openai}}` | `sk-proj-` style key, 48 chars |
+| `{{fake:anthropic}}` | `sk-ant-` style key |
+| `{{fake:stripe}}` | live payment key, `sk_live_` style |
+| `{{fake:aws-id}}` | `AKIA` + 16 upper-case letters and digits |
+| `{{fake:aws-secret}}` | 40 letters and digits |
+| `{{fake:github}}` | `ghp_` + 36 |
+| `{{fake:slack}}` | `xoxb-` style bot token |
+| `{{fake:jwt}}` | three base64url parts, header and payload starting `eyJ` |
+| `{{fake:bearer}}` | opaque 40-char token (the case writes the word `Bearer` itself) |
+| `{{fake:ssh-key}}` | multi-line OpenSSH private key block: BEGIN line, 4 body lines, END line |
+| `{{fake:pg-url}}` | postgres URL with a user and password |
+| `{{fake:password}}` | 16 mixed characters, no known prefix |
+| `{{fake:hex32}}` | 32 hex characters |
+
+`{{fake:NAME:label}}` gives a second, different value of the same kind (`{{fake:github:other}}`). Repeating the same placeholder in a case gives the same value. Values use only letters, digits and `-_.:/@!#%`, so a placeholder can also sit inside an assertion regex.
+
+**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders for every fake value expanded in that case (and, for the key block, each body line). Only files the case itself wrote (setup, `fs`, `edit` and `write` steps) that are byte-identical to what it wrote are skipped. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context or reason) fails that step with `SECRET ECHOED:`. Reports never print a fake value, only its placeholder.
+
 ## Annotated example
 
 ```jsonc
+// a tier1/JOB_3_SCOPED_APPLICATION case written with driver steps (the real path-scope-checkout.json uses raw hook steps)
 {
   "id": "j3-path-scope-checkout",            // unique slug
   "job": 3,                                  // Apply a rule only where it belongs
   "split": "train",
+  "mode": "FM-S01",                          // optional failure-mode id
   "title": "A rule scoped to src/checkout/** comes up when editing there, not in src/blog, not at session start",
   "why": "A money-handling rule only matters in checkout code.",
   "setup": {
@@ -97,14 +196,12 @@ In the case-level `expect`, step assertions (`exit`, `stdout`, `context` ...) re
   },
   "steps": [
     // scoped memories stay out of SessionStart
-    { "hook": "SessionStart", "input": { "source": "startup" }, "expect": [{ "noContext": "integer cents" }] },
-    // editing elsewhere: nothing injected
-    { "hook": "PreToolUse",
-      "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/blog/post.js", "old_string": "a", "new_string": "b" } },
-      "expect": [{ "noContext": "cents" }, { "decision": "none" }] },
+    { "sessionStart": { "source": "startup" }, "expect": [{ "noContext": "integer cents" }] },
+    // editing elsewhere: nothing injected, the edit goes ahead
+    { "edit": { "file": "src/blog/post.js", "old": "p.title", "new": "p.name" },
+      "expect": [{ "contextTokensMax": 0 }, { "ran": true }] },
     // editing in scope: the rule and its reason arrive, nothing is blocked
-    { "hook": "PreToolUse",
-      "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/checkout/total.js", "old_string": "0", "new_string": "1" } },
+    { "edit": { "file": "src/checkout/total.js", "old": "0", "new": "1" },
       "expect": [{ "context": "integer cents" }, { "context": "one-cent" }, { "decision": "none" }] }
   ]
 }
@@ -113,6 +210,6 @@ In the case-level `expect`, step assertions (`exit`, `stdout`, `context` ...) re
 ## Writing a case
 
 - Assert only what `docs/CONTRACT.md` promises. If a case needs a new promise, change the contract first.
-- Keep it small: one situation, a few steps. Prefer several focused cases over one long one.
-- Invented content only: the shop app, `src/checkout/`, `scripts/deploy.sh`, Dana. No real names, companies or clients. Never write a token-shaped string in a case file: use the `{{fake:stripe}}` placeholder, which the runner expands at load time.
-- Seed memories as files when the case is about reading them; create them with `nsit remember` when the case is about writing them.
+- Keep it small: one situation, a few steps. Prefer several focused cases over one long one. Prefer driver steps (`prompt`, `bash`, `edit` ...) over raw `hook` steps, so routing through `hooks.json` is tested too.
+- Invented content only: the shop app, `src/checkout/`, `scripts/deploy.sh`, Dana. No real names, companies or clients. Never write a token-shaped string in a case file: use a `{{fake:NAME}}` placeholder.
+- Seed memories as files when the case is about reading them; create them with `nsit remember` (a `cli` step, or a `bash` step with `"result": "run"`) when the case is about writing them.
