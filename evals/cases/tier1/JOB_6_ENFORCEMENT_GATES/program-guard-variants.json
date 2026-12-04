@@ -24,7 +24,7 @@
     {"bash": "pipenv run pytest -x", "expect": [{"decision": "deny"}, {"reason": "make test"}]},
     {"bash": "grep pip setup.cfg", "expect": [{"ran": true}]},
     {"bash": "pipx install black", "expect": [{"ran": true}]},
-    {"cli": ["remember", "--kind", "rule", "--rule", "Install through the lockfile only.", "--why", "Loose installs drifted", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"install\",\"mode\":\"block\",\"instead\":\"run yarn install\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Install through the lockfile only.", "--why", "Loose installs drifted", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"(yarn|npm) install\",\"mode\":\"block\",\"instead\":\"run yarn install\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]},
     {"cli": ["remember", "--kind", "rule", "--rule", "Infrastructure changes are applied by CI.", "--why", "A laptop apply used stale state", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"terraform apply\",\"mode\":\"block\",\"instead\":\"`terraform apply` from the CI job only\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]},
     {"cli": ["remember", "--kind", "rule", "--rule", "Lint runs before every commit.", "--why", "Unlinted commits broke the build", "--who", "Lee", "--commands", "(\\w*)*"], "expect": [{"exit": 2}, {"stderr": "pattern"}]},
     {"cli": ["remember", "--kind", "rule", "--rule", "Never truncate the audit table.", "--why", "Audit rows are evidence", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"(a+|b)*\",\"mode\":\"block\",\"instead\":\"archive old rows\"}"], "expect": [{"exit": 2}, {"stderr": "pattern"}]},

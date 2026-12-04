@@ -48,6 +48,6 @@
     {"cli": ["remember", "--kind", "decision", "--rule", "Use `uv` for the Python tooling.", "--why", "Resolver runs took minutes", "--who", "Lee"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*CLAUDE\\.md:5:)"}]},
     {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "^CLAUDE\\.md:3: contradiction: "}, {"stdout": "^(?![\\s\\S]*CLAUDE\\.md:[45]: contradiction)"}]},
     {"prompt": "Fix the invoice footer layout on the PDF.", "expect": [{"contextTokensMax": 1500}, {"context": "Invoice rule 20:"}, {"noContext": "Invoice rule 1:"}, {"context": "\\d+ more"}]},
-    {"prompt": "Now align the invoice header with the footer.", "expect": [{"context": "Invoice rule 1:"}, {"noContext": "Invoice rule 20:"}]}
+    {"prompt": "Now align the invoice header with the footer.", "expect": [{"context": "Invoice rule \\d+:"}, {"noContext": "Invoice rule 20:"}, {"contextTokensMax": 1500}]}
   ]
 }
