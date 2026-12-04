@@ -12,6 +12,7 @@ import path from 'node:path';
 /** @typedef {import('./types.mjs').Scope} Scope */
 /** @typedef {import('./types.mjs').Until} Until */
 /** @typedef {import('./types.mjs').Guard} Guard */
+/** @typedef {import('./types.mjs').GuardMode} GuardMode */
 /** @typedef {import('./types.mjs').JsonValue} JsonValue */
 
 /** Shared, committed store folder, relative to the project. */
@@ -124,7 +125,84 @@ export function loadMemories(projectDir) {
       }
     }
   }
+  if (out.some((m) => m.guard)) {
+    const counts = localStrikeCounts(projectDir);
+    for (const m of out) if (counts.has(m.id)) m.localStrikes = counts.get(m.id);
+  }
   return out;
+}
+
+// ---- guard strikes ---------------------------------------------------------------
+// A strike is counted on this machine only, in `.claude/memory.local/strikes.jsonl`
+// (one JSON line per strike, appended in one write), never in the committed memory
+// file: a warning must not leave `git status` dirty or block a teammate who never
+// broke the rule. The file is append-only, so parallel hooks cannot lose a strike.
+// The `strikes:` value in a memory file is still read and added (a strike written by
+// an older version, or one a team chose to commit).
+
+/** Local strike log, in the local tier folder. */
+export const STRIKES_FILE = 'strikes.jsonl';
+
+/**
+ * @param {string} projectDir
+ * @returns {string}
+ */
+export function strikesPath(projectDir) {
+  return path.join(tierPath(projectDir, 'local'), STRIKES_FILE);
+}
+
+/**
+ * Strikes counted on this machine, by memory id.
+ * @param {string} projectDir
+ * @returns {Map<string, number>}
+ */
+export function localStrikeCounts(projectDir) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+  let text = '';
+  try { text = fs.readFileSync(strikesPath(projectDir), 'utf8'); } catch { return counts; }
+  for (const line of text.split('\n')) {
+    if (!line) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e && typeof e.id === 'string') counts.set(e.id, (counts.get(e.id) ?? 0) + 1);
+    } catch { /* a damaged line: skip it */ }
+  }
+  return counts;
+}
+
+/**
+ * Count one strike for a memory on this machine. Returns the memory with its
+ * local strike count read back after the append, so strikes from parallel hooks count.
+ * @param {string} projectDir
+ * @param {Memory} memory
+ * @returns {Memory}
+ */
+export function addStrike(projectDir, memory) {
+  const file = strikesPath(projectDir);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  ensureLocalExcluded(projectDir);
+  fs.appendFileSync(file, JSON.stringify({ id: memory.id, at: new Date().toISOString() }) + '\n');
+  return { ...memory, localStrikes: localStrikeCounts(projectDir).get(memory.id) ?? 1 };
+}
+
+/**
+ * All strikes of a memory: the committed value plus this machine's.
+ * @param {Memory} memory
+ * @returns {number}
+ */
+export function totalStrikes(memory) {
+  return (memory.strikes || 0) + (memory.localStrikes || 0);
+}
+
+/**
+ * The guard's mode in force: a watch guard blocks from its second strike on.
+ * @param {Memory} memory
+ * @returns {GuardMode | null}
+ */
+export function guardMode(memory) {
+  if (!memory.guard) return null;
+  return memory.guard.mode === 'block' || totalStrikes(memory) >= 2 ? 'block' : 'watch';
 }
 
 /**
@@ -404,6 +482,7 @@ export function updateMemory(memory, change) {
   }
   change(fresh);
   writeAtomic(fresh.file, formatMemory(fresh));
+  if (memory.localStrikes) fresh.localStrikes = memory.localStrikes; // derived, never written
   return fresh;
 }
 

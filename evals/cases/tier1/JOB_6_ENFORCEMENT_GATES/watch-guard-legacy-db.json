@@ -2,7 +2,7 @@
   "id": "j6-watch-guard-legacy-db",
   "job": 6,
   "split": "train",
-  "title": "A watch guard reminds on the first write to legacy_db, denies the second, and never blocks reads",
+  "title": "A watch guard reminds on the first write to legacy_db, denies the second, and never blocks reads; strikes stay on this machine",
   "why": "A written 'legacy_db is read-only' rule gets broken anyway; after one reminder the action itself should be stopped.",
   "setup": {
     "files": {
@@ -16,7 +16,8 @@
     { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"UPDATE orders SET status = 'shipped' WHERE id = 7\"" } }, "expect": [
       { "decision": "none" },
       { "context": "read-only" },
-      { "memory": { "id": "^legacy-db-readonly$", "strikes": "^1$" } }
+      { "memory": { "id": "^legacy-db-readonly$", "strikes": "^0$", "guard": "\"mode\":\"watch\"" } },
+      { "file": { "path": ".claude/memory.local/strikes.jsonl", "matches": "legacy-db-readonly" } }
     ] },
     { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"DELETE FROM orders WHERE id = 7\"" } }, "expect": [
       { "decision": "deny" },
@@ -26,9 +27,10 @@
     ] },
     { "hook": "PreToolUse", "input": { "tool_name": "Bash", "tool_input": { "command": "psql -d legacy_db -c \"SELECT id FROM orders LIMIT 5\"" } }, "expect": [
       { "decision": "none" }
-    ] }
+    ] },
+    { "cli": ["show", "legacy-db-readonly"], "expect": [{ "exit": 0 }, { "stdout": "local strikes: 2 .*guard now block" }] }
   ],
   "expect": [
-    { "memory": { "id": "^legacy-db-readonly$", "strikes": "^2$", "guard": "\"mode\":\"block\"" } }
+    { "memory": { "id": "^legacy-db-readonly$", "strikes": "^0$", "guard": "\"mode\":\"watch\"" } }
   ]
 }

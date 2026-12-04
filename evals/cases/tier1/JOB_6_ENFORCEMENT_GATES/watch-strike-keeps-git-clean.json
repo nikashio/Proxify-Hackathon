@@ -1,0 +1,174 @@
+{
+  "id": "j6-watch-strike-keeps-git-clean",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R11",
+  "title": "A watch guard warns, then blocks, then still blocks in a new session, and the committed memory file and git status never change",
+  "why": "Counting strikes in the committed memory file left git status dirty after a warning, and the next teammate to pull was blocked on a rule they never broke.",
+  "setup": {
+    "files": {
+      "package.json": "{\"name\":\"shop\"}\n",
+      "yarn.lock": "# yarn\n",
+      ".claude/memory/use-yarn-not-npm.md": "---\nid: use-yarn-not-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrites the yarn lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"watch\",\"instead\":\"use `yarn`\"}\nstrikes: 0\n---\nThis repo uses yarn; never run npm.\nWhy: npm rewrites the yarn lockfile.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "npm install",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        },
+        {
+          "context": "yarn"
+        }
+      ]
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "diff",
+        "--cached",
+        "--exit-code",
+        "--stat"
+      ]
+    },
+    {
+      "bash": "npm run build",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Instead: use `yarn`"
+        }
+      ]
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "diff",
+        "--cached",
+        "--exit-code",
+        "--stat"
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      }
+    },
+    {
+      "bash": "npm test",
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "diff",
+        "--cached",
+        "--exit-code",
+        "--stat"
+      ]
+    },
+    {
+      "cli": [
+        "show",
+        "use-yarn-not-npm"
+      ],
+      "expect": [
+        {
+          "stdout": "local strikes: 3 .*guard now block"
+        },
+        {
+          "stdout": "strikes: 0"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "list"
+      ],
+      "expect": [
+        {
+          "stdout": "use-yarn-not-npm .*guard block"
+        }
+      ]
+    },
+    {
+      "bash": "rm .claude/memory.local/strikes.jsonl",
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "strike log"
+        }
+      ]
+    },
+    {
+      "bash": "rm -rf .claude/memory.local",
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "strike log"
+        }
+      ]
+    },
+    {
+      "write": {
+        "file": ".claude/memory.local/strikes.jsonl",
+        "content": ""
+      },
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^use-yarn-not-npm$",
+        "strikes": "^0$",
+        "guard": "\"mode\":\"watch\""
+      }
+    },
+    {
+      "file": {
+        "path": ".git/info/exclude",
+        "matches": "^/\\.claude/memory\\.local/$"
+      }
+    }
+  ]
+}

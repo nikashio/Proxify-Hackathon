@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadMemories, updateMemory } from './store.mjs';
+import { loadMemories, addStrike, guardMode, strikesPath } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
@@ -258,12 +258,19 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
     byFile.set(canonical(m.file), m);
     byId.set(m.id, m);
   }
-  /** @param {string} reason */
+  /**
+   * @param {string} reason
+   * @returns {HookOutput}
+   */
   const deny = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
 
   if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
-    const hit = file ? byFile.get(canonical(path.resolve(ctx.projectDir, file))) : undefined;
+    const target = file ? canonical(path.resolve(ctx.projectDir, file)) : '';
+    if (target && target === canonical(strikesPath(ctx.projectDir))) {
+      return deny('Cannot edit the guard strike log directly: it is how a warned guard knows to block. A guard is lifted only when the user asks, via `nsit retire`.');
+    }
+    const hit = target ? byFile.get(target) : undefined;
     if (hit && await live(hit)) {
       return deny(`Cannot edit active guarded memory [${hit.id}] directly. Guards can only be retired with the user's explicit request via \`nsit retire\`, or automatically when their end condition is met.`);
     }
@@ -272,8 +279,13 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
       ...bashWritesAnywhere(ti.command, ctx.projectDir, cwd),
       ...bashInlineCodeFiles(ti.command).map((f) => path.resolve(cwd || ctx.projectDir, f)),
     ];
+    const strikes = canonical(strikesPath(ctx.projectDir));
     for (const t of targets) {
-      const hit = byFile.get(canonical(t));
+      const c = canonical(t);
+      if (c === strikes || strikes.startsWith(c + path.sep)) {
+        return deny('Cannot modify or delete the guard strike log directly: it is how a warned guard knows to block. A guard is lifted only when the user asks, via `nsit retire`.');
+      }
+      const hit = byFile.get(c);
       if (hit && await live(hit)) {
         return deny(`Cannot modify or delete active guarded memory [${hit.id}] directly. Guards can only be retired with the user's explicit request via \`nsit retire\`, or automatically when their end condition is met.`);
       }
@@ -339,11 +351,9 @@ export async function onPreToolUse(input, ctx) {
     return checked.get(m.id);
   };
   guarded = guarded.filter(live);
-  guarded = guarded.map((g) => updateMemory(g, (m) => {
-    m.strikes = (m.strikes || 0) + 1;
-    if (m.guard && m.guard.mode === 'watch' && m.strikes >= 2) m.guard.mode = 'block';
-  }));
-  const blocking = guarded.filter((g) => g.guard?.mode === 'block');
+  // a strike is counted on this machine, never in the committed memory file
+  guarded = guarded.map((g) => addStrike(ctx.projectDir, g));
+  const blocking = guarded.filter((g) => guardMode(g) === 'block');
   if (blocking.length) {
     return {
       hookSpecificOutput: {

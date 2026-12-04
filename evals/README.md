@@ -33,8 +33,8 @@ evals/results/                                 saved runs (--save)
 
 A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
 
-- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 82 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
-- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (41 cases today).
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 93 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
+- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (42 cases today).
 
 Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
 
@@ -116,6 +116,7 @@ Raw steps call the plugin directly:
 | `{"cli": ["remember", "--kind", "rule", ...]}` | runs `bin/nsit` with those arguments |
 | `{"fs": {"write": {path: content}, "delete": [paths], "move": [[from, to]]}}` | changes project files between sessions |
 | `{"git": ["tag", "v2.0"]}` | runs one git command in the project |
+| `{"parallel": [step, step, ...]}` | starts its sub-steps at the same time, the way Claude Code fires the hooks of one turn's tool calls at once. Sub-steps are `hook`, `cli` or driver steps (`prompt`, `bash`, `edit`, `write`, `read`, `stop`), at least 2, each with its own `session` and `expect`, without `cwd` or `timeout`. Each sub-step's `expect` is checked against its own result; the parallel step's own `expect` sees their contexts joined and a deny if any sub-step was denied |
 
 Any driver, `cli` or raw `hook` step may carry `"timeout": seconds` (above 0, at most 20, the default limit): every process the step starts (each hook, the CLI, a command run for real) is killed after that long, with its whole process group, and the step fails with `timed out after N ms`. Use it to check a promise of bounded time, for example `"timeout": 3` on a Bash call that must not hang on a slow pattern.
 

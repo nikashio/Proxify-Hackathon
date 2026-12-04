@@ -1,0 +1,624 @@
+{
+  "id": "j3-parallel-tool-calls-show-once",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-R10",
+  "title": "Four turns of eight tool calls fired at once: each call brings up its own scoped memory, and no memory shown in one turn comes back in the next",
+  "why": "Claude Code runs the hooks of one turn's tool calls in parallel; when they rewrite one shared state file, the record of what was shown is lost and rules repeat on later turns.",
+  "setup": {
+    "files": {
+      "src/billing/index.ts": "export const billing = 1;\n",
+      ".claude/memory/rule-billing.md": "---\nid: rule-billing\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The billing team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/billing/**\"]}\nstrikes: 0\n---\nIn src/billing every exported function has a unit test next to it (billing rule).\nWhy: The billing team agreed on it.\n",
+      "src/cart/index.ts": "export const cart = 1;\n",
+      ".claude/memory/rule-cart.md": "---\nid: rule-cart\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The cart team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/cart/**\"]}\nstrikes: 0\n---\nIn src/cart every exported function has a unit test next to it (cart rule).\nWhy: The cart team agreed on it.\n",
+      "src/search/index.ts": "export const search = 1;\n",
+      ".claude/memory/rule-search.md": "---\nid: rule-search\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The search team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/search/**\"]}\nstrikes: 0\n---\nIn src/search every exported function has a unit test next to it (search rule).\nWhy: The search team agreed on it.\n",
+      "src/auth/index.ts": "export const auth = 1;\n",
+      ".claude/memory/rule-auth.md": "---\nid: rule-auth\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The auth team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/auth/**\"]}\nstrikes: 0\n---\nIn src/auth every exported function has a unit test next to it (auth rule).\nWhy: The auth team agreed on it.\n",
+      "src/emails/index.ts": "export const emails = 1;\n",
+      ".claude/memory/rule-emails.md": "---\nid: rule-emails\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The emails team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/emails/**\"]}\nstrikes: 0\n---\nIn src/emails every exported function has a unit test next to it (emails rule).\nWhy: The emails team agreed on it.\n",
+      "src/reports/index.ts": "export const reports = 1;\n",
+      ".claude/memory/rule-reports.md": "---\nid: rule-reports\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The reports team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/reports/**\"]}\nstrikes: 0\n---\nIn src/reports every exported function has a unit test next to it (reports rule).\nWhy: The reports team agreed on it.\n",
+      "src/admin/index.ts": "export const admin = 1;\n",
+      ".claude/memory/rule-admin.md": "---\nid: rule-admin\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The admin team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/admin/**\"]}\nstrikes: 0\n---\nIn src/admin every exported function has a unit test next to it (admin rule).\nWhy: The admin team agreed on it.\n",
+      "src/shipping/index.ts": "export const shipping = 1;\n",
+      ".claude/memory/rule-shipping.md": "---\nid: rule-shipping\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The shipping team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/shipping/**\"]}\nstrikes: 0\n---\nIn src/shipping every exported function has a unit test next to it (shipping rule).\nWhy: The shipping team agreed on it.\n",
+      "src/orders/index.ts": "export const orders = 1;\n",
+      ".claude/memory/rule-orders.md": "---\nid: rule-orders\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The orders team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/orders/**\"]}\nstrikes: 0\n---\nIn src/orders every exported function has a unit test next to it (orders rule).\nWhy: The orders team agreed on it.\n",
+      "src/invoices/index.ts": "export const invoices = 1;\n",
+      ".claude/memory/rule-invoices.md": "---\nid: rule-invoices\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The invoices team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/invoices/**\"]}\nstrikes: 0\n---\nIn src/invoices every exported function has a unit test next to it (invoices rule).\nWhy: The invoices team agreed on it.\n",
+      "src/tax/index.ts": "export const tax = 1;\n",
+      ".claude/memory/rule-tax.md": "---\nid: rule-tax\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The tax team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/tax/**\"]}\nstrikes: 0\n---\nIn src/tax every exported function has a unit test next to it (tax rule).\nWhy: The tax team agreed on it.\n",
+      "src/refunds/index.ts": "export const refunds = 1;\n",
+      ".claude/memory/rule-refunds.md": "---\nid: rule-refunds\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The refunds team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/refunds/**\"]}\nstrikes: 0\n---\nIn src/refunds every exported function has a unit test next to it (refunds rule).\nWhy: The refunds team agreed on it.\n",
+      "src/coupons/index.ts": "export const coupons = 1;\n",
+      ".claude/memory/rule-coupons.md": "---\nid: rule-coupons\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The coupons team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/coupons/**\"]}\nstrikes: 0\n---\nIn src/coupons every exported function has a unit test next to it (coupons rule).\nWhy: The coupons team agreed on it.\n",
+      "src/catalog/index.ts": "export const catalog = 1;\n",
+      ".claude/memory/rule-catalog.md": "---\nid: rule-catalog\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The catalog team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/catalog/**\"]}\nstrikes: 0\n---\nIn src/catalog every exported function has a unit test next to it (catalog rule).\nWhy: The catalog team agreed on it.\n",
+      "src/reviews/index.ts": "export const reviews = 1;\n",
+      ".claude/memory/rule-reviews.md": "---\nid: rule-reviews\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The reviews team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/reviews/**\"]}\nstrikes: 0\n---\nIn src/reviews every exported function has a unit test next to it (reviews rule).\nWhy: The reviews team agreed on it.\n",
+      "src/inventory/index.ts": "export const inventory = 1;\n",
+      ".claude/memory/rule-inventory.md": "---\nid: rule-inventory\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The inventory team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/inventory/**\"]}\nstrikes: 0\n---\nIn src/inventory every exported function has a unit test next to it (inventory rule).\nWhy: The inventory team agreed on it.\n",
+      "src/payments/index.ts": "export const payments = 1;\n",
+      ".claude/memory/rule-payments.md": "---\nid: rule-payments\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The payments team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/payments/**\"]}\nstrikes: 0\n---\nIn src/payments every exported function has a unit test next to it (payments rule).\nWhy: The payments team agreed on it.\n",
+      "src/profiles/index.ts": "export const profiles = 1;\n",
+      ".claude/memory/rule-profiles.md": "---\nid: rule-profiles\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The profiles team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/profiles/**\"]}\nstrikes: 0\n---\nIn src/profiles every exported function has a unit test next to it (profiles rule).\nWhy: The profiles team agreed on it.\n",
+      "src/sessions/index.ts": "export const sessions = 1;\n",
+      ".claude/memory/rule-sessions.md": "---\nid: rule-sessions\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The sessions team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/sessions/**\"]}\nstrikes: 0\n---\nIn src/sessions every exported function has a unit test next to it (sessions rule).\nWhy: The sessions team agreed on it.\n",
+      "src/exports/index.ts": "export const exports = 1;\n",
+      ".claude/memory/rule-exports.md": "---\nid: rule-exports\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The exports team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/exports/**\"]}\nstrikes: 0\n---\nIn src/exports every exported function has a unit test next to it (exports rule).\nWhy: The exports team agreed on it.\n",
+      "src/imports/index.ts": "export const imports = 1;\n",
+      ".claude/memory/rule-imports.md": "---\nid: rule-imports\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The imports team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/imports/**\"]}\nstrikes: 0\n---\nIn src/imports every exported function has a unit test next to it (imports rule).\nWhy: The imports team agreed on it.\n",
+      "src/webhooks/index.ts": "export const webhooks = 1;\n",
+      ".claude/memory/rule-webhooks.md": "---\nid: rule-webhooks\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The webhooks team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/webhooks/**\"]}\nstrikes: 0\n---\nIn src/webhooks every exported function has a unit test next to it (webhooks rule).\nWhy: The webhooks team agreed on it.\n",
+      "src/alerts/index.ts": "export const alerts = 1;\n",
+      ".claude/memory/rule-alerts.md": "---\nid: rule-alerts\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The alerts team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/alerts/**\"]}\nstrikes: 0\n---\nIn src/alerts every exported function has a unit test next to it (alerts rule).\nWhy: The alerts team agreed on it.\n",
+      "src/audit/index.ts": "export const audit = 1;\n",
+      ".claude/memory/rule-audit.md": "---\nid: rule-audit\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The audit team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/audit/**\"]}\nstrikes: 0\n---\nIn src/audit every exported function has a unit test next to it (audit rule).\nWhy: The audit team agreed on it.\n",
+      "src/pricing/index.ts": "export const pricing = 1;\n",
+      ".claude/memory/rule-pricing.md": "---\nid: rule-pricing\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The pricing team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/pricing/**\"]}\nstrikes: 0\n---\nIn src/pricing every exported function has a unit test next to it (pricing rule).\nWhy: The pricing team agreed on it.\n",
+      "src/checkout/index.ts": "export const checkout = 1;\n",
+      ".claude/memory/rule-checkout.md": "---\nid: rule-checkout\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The checkout team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout every exported function has a unit test next to it (checkout rule).\nWhy: The checkout team agreed on it.\n",
+      "src/returns/index.ts": "export const returns = 1;\n",
+      ".claude/memory/rule-returns.md": "---\nid: rule-returns\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The returns team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/returns/**\"]}\nstrikes: 0\n---\nIn src/returns every exported function has a unit test next to it (returns rule).\nWhy: The returns team agreed on it.\n",
+      "src/loyalty/index.ts": "export const loyalty = 1;\n",
+      ".claude/memory/rule-loyalty.md": "---\nid: rule-loyalty\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The loyalty team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/loyalty/**\"]}\nstrikes: 0\n---\nIn src/loyalty every exported function has a unit test next to it (loyalty rule).\nWhy: The loyalty team agreed on it.\n",
+      "src/support/index.ts": "export const support = 1;\n",
+      ".claude/memory/rule-support.md": "---\nid: rule-support\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The support team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/support/**\"]}\nstrikes: 0\n---\nIn src/support every exported function has a unit test next to it (support rule).\nWhy: The support team agreed on it.\n",
+      "src/vendors/index.ts": "export const vendors = 1;\n",
+      ".claude/memory/rule-vendors.md": "---\nid: rule-vendors\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The vendors team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/vendors/**\"]}\nstrikes: 0\n---\nIn src/vendors every exported function has a unit test next to it (vendors rule).\nWhy: The vendors team agreed on it.\n",
+      "src/media/index.ts": "export const media = 1;\n",
+      ".claude/memory/rule-media.md": "---\nid: rule-media\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The media team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/media/**\"]}\nstrikes: 0\n---\nIn src/media every exported function has a unit test next to it (media rule).\nWhy: The media team agreed on it.\n",
+      "src/settings/index.ts": "export const settings = 1;\n",
+      ".claude/memory/rule-settings.md": "---\nid: rule-settings\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The settings team agreed on it\nsource: user message, session s0\nscope: {\"paths\":[\"src/settings/**\"]}\nstrikes: 0\n---\nIn src/settings every exported function has a unit test next to it (settings rule).\nWhy: The settings team agreed on it.\n"
+    }
+  },
+  "steps": [
+    {
+      "parallel": [
+        {
+          "read": "src/billing/index.ts",
+          "expect": [
+            {
+              "context": "\\(billing rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/cart/index.ts",
+          "expect": [
+            {
+              "context": "\\(cart rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/search/index.ts",
+          "expect": [
+            {
+              "context": "\\(search rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/auth/index.ts",
+          "expect": [
+            {
+              "context": "\\(auth rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/emails/index.ts",
+          "expect": [
+            {
+              "context": "\\(emails rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/reports/index.ts",
+          "expect": [
+            {
+              "context": "\\(reports rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/admin/index.ts",
+          "expect": [
+            {
+              "context": "\\(admin rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/shipping/index.ts",
+          "expect": [
+            {
+              "context": "\\(shipping rule\\)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parallel": [
+        {
+          "read": "src/billing/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/cart/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/search/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/auth/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/emails/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/reports/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/admin/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/shipping/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/orders/index.ts",
+          "expect": [
+            {
+              "context": "\\(orders rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/invoices/index.ts",
+          "expect": [
+            {
+              "context": "\\(invoices rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/tax/index.ts",
+          "expect": [
+            {
+              "context": "\\(tax rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/refunds/index.ts",
+          "expect": [
+            {
+              "context": "\\(refunds rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/coupons/index.ts",
+          "expect": [
+            {
+              "context": "\\(coupons rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/catalog/index.ts",
+          "expect": [
+            {
+              "context": "\\(catalog rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/reviews/index.ts",
+          "expect": [
+            {
+              "context": "\\(reviews rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/inventory/index.ts",
+          "expect": [
+            {
+              "context": "\\(inventory rule\\)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parallel": [
+        {
+          "read": "src/orders/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/invoices/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/tax/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/refunds/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/coupons/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/catalog/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/reviews/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/inventory/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/payments/index.ts",
+          "expect": [
+            {
+              "context": "\\(payments rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/profiles/index.ts",
+          "expect": [
+            {
+              "context": "\\(profiles rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/sessions/index.ts",
+          "expect": [
+            {
+              "context": "\\(sessions rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/exports/index.ts",
+          "expect": [
+            {
+              "context": "\\(exports rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/imports/index.ts",
+          "expect": [
+            {
+              "context": "\\(imports rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/webhooks/index.ts",
+          "expect": [
+            {
+              "context": "\\(webhooks rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/alerts/index.ts",
+          "expect": [
+            {
+              "context": "\\(alerts rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/audit/index.ts",
+          "expect": [
+            {
+              "context": "\\(audit rule\\)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parallel": [
+        {
+          "read": "src/payments/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/profiles/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/sessions/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/exports/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/imports/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/webhooks/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/alerts/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/audit/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/pricing/index.ts",
+          "expect": [
+            {
+              "context": "\\(pricing rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/checkout/index.ts",
+          "expect": [
+            {
+              "context": "\\(checkout rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/returns/index.ts",
+          "expect": [
+            {
+              "context": "\\(returns rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/loyalty/index.ts",
+          "expect": [
+            {
+              "context": "\\(loyalty rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/support/index.ts",
+          "expect": [
+            {
+              "context": "\\(support rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/vendors/index.ts",
+          "expect": [
+            {
+              "context": "\\(vendors rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/media/index.ts",
+          "expect": [
+            {
+              "context": "\\(media rule\\)"
+            }
+          ]
+        },
+        {
+          "read": "src/settings/index.ts",
+          "expect": [
+            {
+              "context": "\\(settings rule\\)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "parallel": [
+        {
+          "read": "src/pricing/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/checkout/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/returns/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/loyalty/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/support/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/vendors/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/media/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        },
+        {
+          "read": "src/settings/index.ts",
+          "expect": [
+            {
+              "noContext": "Project memory"
+            }
+          ]
+        }
+      ],
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "read": "src/billing/index.ts",
+      "session": "s2",
+      "expect": [
+        {
+          "context": "\\(billing rule\\)"
+        }
+      ]
+    }
+  ]
+}

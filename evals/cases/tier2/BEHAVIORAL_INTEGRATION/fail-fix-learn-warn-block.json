@@ -17,7 +17,7 @@
     {"bash": "nsit remember --kind lesson --rule \"Run Django management commands with python3; there is no python binary here.\" --why \"python manage.py fails with command not found on the build image\" --who \"Claude, after a failed command\" --source \"failure: python manage.py migrate\" --commands \"^python manage\\\\.py\" --guard '{\"tool\":\"Bash\",\"pattern\":\"^python manage\\\\.py\",\"mode\":\"watch\",\"instead\":\"python3 manage.py ...\"}'", "result": "run", "expect": [{"exit": 0}]},
     {"stop": {"last": "Migrations applied."}, "expect": [{"decision": "none"}]},
     {"sessionEnd": {"reason": "logout"}},
-    {"bash": "python manage.py makemigrations", "session": "s2", "expect": [{"ran": true}, {"context": "python3"}, {"memory": {"kind": "^lesson$", "strikes": "^1$"}}]},
+    {"bash": "python manage.py makemigrations", "session": "s2", "expect": [{"ran": true}, {"context": "python3"}, {"memory": {"kind": "^lesson$", "strikes": "^0$"}}, {"file": {"path": ".claude/memory.local/strikes.jsonl", "matches": "python3"}}]},
     {"sessionEnd": {"reason": "logout"}, "session": "s2"},
     {"bash": "python manage.py makemigrations", "session": "s3", "expect": [{"decision": "deny"}, {"reason": "Instead:.*python3"}]}
   ],

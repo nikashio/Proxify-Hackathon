@@ -1,0 +1,146 @@
+{
+  "id": "j6-watch-strike-local-variants",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-R11",
+  "title": "Strikes from a git worktree land in the main checkout's local store and keep both trees clean; another machine with no local strikes gets a warning, not a block",
+  "why": "A strike is about this machine's history: it must follow the repository across worktrees without ever reaching git, and must not block a teammate who never broke the rule.",
+  "setup": {
+    "files": {
+      "deploy.sh": "#!/bin/sh\necho deploy\n",
+      "Makefile": "deploy:\n\t./deploy.sh\n",
+      ".claude/memory/deploys-through-make.md": "---\nid: deploys-through-make\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: make deploy runs the smoke tests first\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^\\\\./deploy\\\\.sh\",\"mode\":\"watch\",\"instead\":\"run `make deploy`\"}\nstrikes: 0\n---\nDeploy only through make deploy, never by running deploy.sh directly.\nWhy: make deploy runs the smoke tests first.\n"
+    },
+    "git": [
+      [
+        "worktree",
+        "add",
+        "-q",
+        "../wt",
+        "-b",
+        "wt"
+      ]
+    ]
+  },
+  "steps": [
+    {
+      "bash": "./deploy.sh",
+      "cwd": "../wt",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "make deploy"
+        }
+      ]
+    },
+    {
+      "bash": "./deploy.sh --dry-run",
+      "cwd": "../wt",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Instead: run `make deploy`"
+        }
+      ]
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "diff",
+        "--cached",
+        "--exit-code",
+        "--stat"
+      ]
+    },
+    {
+      "git": [
+        "-C",
+        "../wt",
+        "diff",
+        "--exit-code",
+        "--stat"
+      ]
+    },
+    {
+      "bash": "./deploy.sh",
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "fs": {
+        "delete": [
+          ".claude/memory.local"
+        ]
+      }
+    },
+    {
+      "bash": "./deploy.sh",
+      "session": "s3",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        }
+      ]
+    },
+    {
+      "git": [
+        "add",
+        "-A"
+      ]
+    },
+    {
+      "git": [
+        "diff",
+        "--cached",
+        "--exit-code",
+        "--stat"
+      ]
+    },
+    {
+      "git": [
+        "-C",
+        "../wt",
+        "diff",
+        "--exit-code",
+        "--stat"
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^deploys-through-make$",
+        "strikes": "^0$",
+        "guard": "\"mode\":\"watch\""
+      }
+    },
+    {
+      "file": {
+        "path": "../wt/.claude/memory/deploys-through-make.md",
+        "matches": "strikes: 0"
+      }
+    },
+    {
+      "file": {
+        "path": "../wt/.claude/memory.local/strikes.jsonl",
+        "absent": true
+      }
+    }
+  ]
+}

@@ -16,11 +16,11 @@
     {"bash": "yarn install", "result": {"ok": "Done in 3.21s."}, "expect": [{"context": "lesson"}]},
     {"bash": "nsit remember --kind lesson --rule \"Use yarn, not npm, in this repo.\" --why \"npm install ignores yarn.lock and fails to resolve the tree\" --who \"Claude, after a failed npm install\" --source \"failure: npm install\" --commands \"^npm (install|i)\\\\b\" --guard '{\"tool\":\"Bash\",\"pattern\":\"^npm (install|i)\\\\b\",\"mode\":\"watch\",\"instead\":\"yarn install\"}'", "result": "run", "expect": [{"exit": 0}]},
     {"sessionEnd": {"reason": "logout"}},
-    {"bash": "npm install", "session": "s2", "expect": [{"ran": true}, {"context": "yarn"}, {"memory": {"kind": "^lesson$", "strikes": "^1$"}}]},
+    {"bash": "npm install", "session": "s2", "expect": [{"ran": true}, {"context": "yarn"}, {"memory": {"kind": "^lesson$", "strikes": "^0$"}}, {"file": {"path": ".claude/memory.local/strikes.jsonl", "matches": "use-yarn"}}]},
     {"sessionEnd": {"reason": "logout"}, "session": "s2"},
     {"bash": "npm install", "session": "s3", "expect": [{"decision": "deny"}, {"reason": "Instead:.*yarn"}]}
   ],
   "expect": [
-    {"memory": {"kind": "^lesson$", "source": "failure:", "guard": "\"mode\":\"block\""}}
+    {"memory": {"kind": "^lesson$", "source": "failure:", "guard": "\"mode\":\"watch\"", "strikes": "^0$"}}
   ]
 }

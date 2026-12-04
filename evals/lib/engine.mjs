@@ -144,12 +144,15 @@ export function tokensOf(chars) {
 /** @typedef {StepBase & { stop: { last?: string, active?: boolean } }} StopStep */
 /** @typedef {StepBase & { sessionStart: { source?: string } }} SessionStartStep */
 /** @typedef {StepBase & { sessionEnd: { reason?: string } }} SessionEndStep */
+/** @typedef {{ parallel: Step[], expect?: Assertion[] }} ParallelStep */
 /**
  * @typedef {HookStep | CliStep | FsStep | GitStep | PromptStep | BashStep | EditStep | WriteStep
- *   | ReadStep | StopStep | SessionStartStep | SessionEndStep} Step
+ *   | ReadStep | StopStep | SessionStartStep | SessionEndStep | ParallelStep} Step
  */
 
-export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit', 'write', 'read', 'stop', 'sessionStart', 'sessionEnd'];
+export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit', 'write', 'read', 'stop', 'sessionStart', 'sessionEnd', 'parallel'];
+/** Step kinds a parallel step may hold: the ones that play hooks or the CLI. */
+const PARALLEL_KINDS = ['hook', 'cli', 'prompt', 'bash', 'edit', 'write', 'read', 'stop'];
 
 /** @typedef {1 | 2} Tier */
 /** @typedef {'train' | 'holdout'} Split */
@@ -534,6 +537,18 @@ function validateStep(s, where) {
   if (s.cwd !== undefined && !(str(s.cwd) && !path.isAbsolute(String(s.cwd)))) errs.push(`${where}: cwd must be a relative folder`);
   if (s.cwd !== undefined && (kind === 'fs' || kind === 'git')) errs.push(`${where}: cwd is not for fs or git steps (they run in the project)`);
   if (s.timeout !== undefined && !(typeof s.timeout === 'number' && s.timeout > 0 && s.timeout <= STEP_TIMEOUT_MS / 1000)) errs.push(`${where}: timeout must be a number of seconds above 0, at most ${STEP_TIMEOUT_MS / 1000}`);
+  if (kind === 'parallel') {
+    if (!Array.isArray(v) || v.length < 2) errs.push(`${where}: parallel must be an array of at least 2 steps`);
+    else {
+      v.forEach((sub, i) => {
+        const at = `${where} parallel ${i + 1}`;
+        if (!isObj(sub) || !PARALLEL_KINDS.some((k) => k in sub)) errs.push(`${at} must be one of ${PARALLEL_KINDS.join('|')}`);
+        else if (sub.cwd !== undefined || sub.timeout !== undefined) errs.push(`${at}: cwd and timeout are not supported inside a parallel step`);
+        else errs.push(...validateStep(sub, at));
+      });
+    }
+    if (s.session !== undefined) errs.push(`${where}: session goes on each sub-step of a parallel step`);
+  }
   if (kind === 'hook' && !str(v)) errs.push(`${where}: hook must be an event name`);
   if ((kind === 'cli' || kind === 'git') && !(Array.isArray(v) && v.every(str))) errs.push(`${where}: ${kind} must be a string array`);
   if (kind === 'fs' && !isObj(v)) errs.push(`${where}: fs must be an object`);
@@ -1046,6 +1061,30 @@ async function runStepIn(step, index, env) {
   /** @param {{ result: StepResult, implicit: string | null }} out */
   const done = (out) => { out.result.tokens = env.hookTokens - tokensBefore; return out; };
 
+  if ('parallel' in step) {
+    // sub-steps start together, as Claude Code fires the hooks of one turn's tool calls at once
+    const outs = await Promise.all(step.parallel.map((sub, i) => runStepIn(sub, i, env)));
+    /** @type {string | null} */
+    let implicit = null;
+    outs.forEach((o, i) => {
+      if (implicit) return;
+      if (o.implicit) { implicit = `parallel ${i + 1}: ${o.implicit}`; return; }
+      for (const a of step.parallel[i].expect ?? []) {
+        const msg = check(a, o.result, env);
+        if (msg) { implicit = `parallel ${i + 1} ${o.result.label.replace(/^step \d+ ?/, '')}: ${msg}`; return; }
+      }
+    });
+    const contexts = outs.map((o) => o.result.context).filter((c) => typeof c === 'string' && c);
+    const denied = outs.find((o) => o.result.decision !== 'none');
+    return done({
+      result: {
+        ...base, label: `step ${n} (parallel x${outs.length})`, kind: 'driver',
+        context: contexts.length ? contexts.join('\n') : undefined,
+        decision: denied ? denied.result.decision : 'none', reason: denied?.result.reason, ran: !denied,
+      },
+      implicit,
+    });
+  }
   if ('hook' in step) {
     const session = step.session ?? 's1';
     const input = /** @type {JsonObject} */ (substitute(step.input ?? {}, env.project));

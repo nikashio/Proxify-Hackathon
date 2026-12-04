@@ -5,6 +5,8 @@
 // The patterns below describe shapes only; no example token is written anywhere.
 
 import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { findFiles } from './walk.mjs';
 
 /**
@@ -200,27 +202,62 @@ function looksLikePath(value) {
 }
 
 /**
- * Is this .env value worth treating as a secret?
- * Values under secret-looking keys always count (length >= 4). Values under ordinary
- * config keys (DB_USER=postgres, AWS_REGION=eu-west-1, APP_NAME=orderflow) count only
- * when the value itself has credential shape (URL credentials, strong word, or long
- * mixed-case/encoded token), so normal project terms are not falsely refused.
+ * Is this .env value worth treating as a secret, and why?
+ * Values under secret-looking keys always count (length >= 4): 'secret-key'. Values under
+ * ordinary config keys (DB_USER=postgres, AWS_REGION=eu-west-1, APP_NAME=orderflow) count
+ * only when the value itself has credential shape (URL credentials, strong word, or long
+ * mixed-case/encoded token): 'shape'; envValues then drops those the repo already commits.
  * @param {string} value
  * @param {string} key
- * @returns {boolean}
+ * @returns {'secret-key' | 'shape' | null}
  */
-function envValueCounts(value, key) {
+function envValueShape(value, key) {
   const v = value.trim();
-  if (isPlaceholder(v) || looksLikePath(v)) return false;
-  if (COMMON_VALUES.has(v.toLowerCase())) return false;
-  if (/^\d+(?:\.\d+)*$/.test(v)) return false; // ports, versions, counts
-  if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return false;
-  if (ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key)) return v.length >= 4;
-  if (/:\/\/[^\s/:@'"]+:[^\s/@'"]+@/.test(v)) return true;
-  if (CLOUD_REGION.test(v) || proseTerm(v)) return false;
-  if (strongWord(v)) return true;
-  if (v.length >= 16 && !/\s/.test(v) && (/[A-Z]/.test(v) && /[a-z]/.test(v) || /[+/=]/.test(v))) return true;
-  return false;
+  if (isPlaceholder(v) || looksLikePath(v)) return null;
+  if (COMMON_VALUES.has(v.toLowerCase())) return null;
+  if (/^\d+(?:\.\d+)*$/.test(v)) return null; // ports, versions, counts
+  if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return null;
+  if (ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key)) return v.length >= 4 ? 'secret-key' : null;
+  if (/:\/\/[^\s/:@'"]+:[^\s/@'"]+@/.test(v)) return 'shape';
+  if (CLOUD_REGION.test(v) || proseTerm(v)) return null;
+  if (strongWord(v)) return 'shape';
+  if (v.length >= 16 && !/\s/.test(v) && (/[A-Z]/.test(v) && /[a-z]/.test(v) || /[+/=]/.test(v))) return 'shape';
+  return null;
+}
+
+/** Most values sent to one `git grep` (a .env rarely has more ordinary keys than this). */
+const MAX_PUBLIC_CHECK = 200;
+
+/**
+ * The values that already appear in the repository's tracked files, other than the
+ * .env files themselves: public configuration (an app id in app.json, a site URL in
+ * the README), not a secret. One `git grep` over the tracked files; outside git, or
+ * when git fails or is slow, nothing counts as public.
+ * @param {string} projectDir
+ * @param {string[]} values
+ * @param {string[]} envFiles absolute paths of the .env files read
+ * @returns {Set<string>}
+ */
+function publicInRepo(projectDir, values, envFiles) {
+  /** @type {Set<string>} */
+  const found = new Set();
+  if (!values.length) return found;
+  const args = ['grep', '-F', '-I', '-o', '-h', '--no-color'];
+  for (const v of values.slice(0, MAX_PUBLIC_CHECK)) args.push('-e', v);
+  args.push('--', '.');
+  for (const f of envFiles) {
+    const rel = path.relative(projectDir, f);
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel)) args.push(`:(exclude,literal)${rel.split(path.sep).join('/')}`);
+  }
+  try {
+    const r = spawnSync('git', args, { cwd: projectDir, encoding: 'utf8', timeout: 2000, maxBuffer: 4 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'] });
+    if (r.status !== 0 || typeof r.stdout !== 'string') return found; // 1 = no match; anything else: not a repo, or git failed
+    const wanted = new Set(values);
+    for (const line of r.stdout.split('\n')) if (wanted.has(line)) found.add(line);
+  } catch {
+    // no git: nothing is public
+  }
+  return found;
 }
 
 /** @type {Map<string, string[]>} */
@@ -238,6 +275,8 @@ export function envValues(projectDir) {
   if (cached) return cached;
   /** @type {Set<string>} */
   const values = new Set();
+  /** @type {Set<string>} */
+  const secretKeyed = new Set();
   const files = findFiles(projectDir, 4, (n) => (n === '.envrc' || /^\.env(?:\..+)?$/.test(n)) && !/\.(?:example|sample|template|dist|defaults)$/i.test(n), 50);
   for (const full of files) {
     let text = '';
@@ -253,9 +292,15 @@ export function envValues(projectDir) {
       const q = /^(["'])((?:\\.|(?!\1).)*)\1/.exec(v); // quoted, maybe followed by a # comment
       if (q) v = q[2];
       else v = v.replace(/\s+#.*$/, '').trim();
-      if (envValueCounts(v, m[1])) values.add(v);
+      const how = envValueShape(v, m[1]);
+      if (how === 'secret-key') secretKeyed.add(v);
+      else if (how === 'shape') values.add(v);
     }
   }
+  // an ordinary key's value that the repo already commits elsewhere is public config;
+  // a value under a secret-looking key stays a secret even when it was committed by mistake
+  for (const v of publicInRepo(projectDir, [...values].filter((v) => !secretKeyed.has(v)), files)) values.delete(v);
+  for (const v of secretKeyed) values.add(v);
   const list = [...values].sort((a, b) => b.length - a.length);
   envCache.set(projectDir, list);
   return list;

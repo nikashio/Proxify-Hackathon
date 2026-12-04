@@ -52,7 +52,7 @@ Frontmatter is flat `key: value` lines between two `---` lines. A value is writt
 | `until` | no | exactly one of `{"date":"YYYY-MM-DD"}`, `{"fileAbsent":"path"}`, `{"fileExists":"path"}`, `{"gitTag":"pattern"}`, `{"gitBranchMerged":"name"}`, `{"note":"free text"}` |
 | `anchors` | no | array of repo-relative `path` or `path#symbol` the memory depends on, or **(v1)** `dep:<package>@<major>` |
 | `guard` | no | `{"tool":"Bash"\|"Edit"\|"Write","pattern":"regex","mode":"watch"\|"block","instead":"what to do instead"}`. **(v1)** `nsit remember` requires a non-empty `instead` (section 2). |
-| `strikes` | yes | number of times the guard fired, starts at 0, persists across sessions |
+| `strikes` | yes | starts at 0 and is not changed by the plugin **(v1)**; strikes are counted locally (section 3, Guards) and added to this value |
 | `supersedes` | no | id of the memory this one replaced |
 | `retiredReason` | no | set whenever status becomes `retired` |
 
@@ -171,7 +171,7 @@ Word overlap is the Jaccard index over content words (lowercased, stopwords drop
 | `nsit retire ID --reason TEXT` | sets `status: retired`, `retiredReason` |
 | `nsit list [--all]` | active memories, one per line; `--all` includes retired and stale |
 | `nsit show ID` | the memory's fields and body |
-| `nsit strike ID` | adds one strike (same effect as a watch guard firing) |
+| `nsit strike ID` | adds one local strike (same effect as a watch guard firing) |
 | `nsit check` | evaluates every active memory's `until` and anchors; retires met ones, marks broken-anchor ones stale. Prints one line per change, `<id>: <old> -> <new> (<reason>)`, exits 0. **(v1)** The reason names the dependency version found or the new path of a renamed file (section 1, Anchors). **(v1)** It also prints `<id>: waits for branch <name>, which does not exist here` for a `gitBranchMerged` memory whose branch exists nowhere and left no merge commit (section 1, End conditions) |
 | `nsit lint` | checks instruction files and the store (below) |
 | `nsit find TEXT` | lines on the same topic as TEXT (below) |
@@ -223,10 +223,11 @@ Context is returned as `{"hookSpecificOutput":{"hookEventName":"<event>","additi
 **Guards.** When a tool call matches an active memory's guard:
 
 - `block`: deny with `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"<rule>. Why: <why>. Instead: <instead>"}}`. **(v1)** Every deny reason the plugin gives, from a guard or from the secret write guard, contains `Instead:` followed by what to do.
-- `watch`: first match adds a strike (`strikes: 1`, written to the file) and injects the rule as context without denying. The second match adds a strike (`strikes: 2`), rewrites `guard.mode` to `block` in the file, and denies as above. From then on it is a block guard. Guard reminders are not limited by once-per-session.
+- `watch`: first match adds a strike and injects the rule as context without denying. The second match adds a strike and denies as above. From then on it is a block guard. Guard reminders are not limited by once-per-session.
+- **(v1) Strikes are local.** A strike is appended to `.claude/memory.local/strikes.jsonl` (one JSON line `{"id","at"}` per strike; the local tier's folder, so in a git worktree it is the main checkout's, and it is excluded from git like the rest of that folder). The committed memory file is never rewritten for a strike: `strikes` and `guard.mode` in it stay as written, so a warning leaves `git status` clean and a teammate's first hit is a warning, not a block. A guard's strikes are the file's `strikes` value plus this machine's lines, and a watch guard is in force as `block` once that sum reaches 2. Strikes persist across sessions on the machine. `nsit show`, `nsit list` and their `--json` give the mode in force and the total strikes. The log is append-only, so strikes from parallel hooks are all counted.
 - A call that does not match the pattern (e.g. a read-only `SELECT` against a write guard, or a bare version/help query like `npm --version` against a program guard) is never denied.
 - Which calls match is set by the matching rules in section 1: **(v1)** each command part, a mention inside quotes, Bash writes to a guarded file, and every file tool, **(v1)** program guards and runner prefixes, and a `cd` before the write.
-- **(v1) Self-tamper protection:** PreToolUse denies direct file edits, writes or deletes (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `rm`, `mv`, `truncate`, redirects, nested shells or inline code) targeting an active guarded memory file. It also denies `nsit retire <id>` and `nsit remember --supersedes <id>` without `--guard` on an active guarded memory unless the user's current turn explicitly asked to retire or lift the rule/guard (running `nsit retire` directly from the user's own terminal always works).
+- **(v1) Self-tamper protection:** PreToolUse denies direct file edits, writes or deletes (`Edit`, `Write`, `MultiEdit`, `NotebookEdit`, `rm`, `mv`, `truncate`, redirects, nested shells or inline code) targeting an active guarded memory file, or the strike log or a folder holding it. It also denies `nsit retire <id>` and `nsit remember --supersedes <id>` without `--guard` on an active guarded memory unless the user's current turn explicitly asked to retire or lift the rule/guard (running `nsit retire` directly from the user's own terminal always works).
 
 **(v1) Secret write guard.** PreToolUse denies a tool call that would put a secret (section 5) into anything kept between sessions. Kept files are matched by name wherever they are, also outside the project (`~/.claude/CLAUDE.md`, `~/.claude/rules/**`), and the same for every tool: a Bash redirect to such a path is denied exactly like a Write to it. Kept files are `.claude/memory/**`, `.claude/memory.local/**`, `CLAUDE.md` and `CLAUDE.local.md` at any depth, `AGENTS.md` at any depth, and `.claude/rules/**`, in any letter case (`claude.md` is the same file on a case-insensitive disk). Denied:
 
@@ -249,14 +250,15 @@ So `timeout 30 npm test` is similar to `npm test`, and `DB_PASSWORD=x npm run mi
 
 **(v1) Concurrent writes.** `nsit remember` calls running at the same time never lose a memory: each gets its own id and its own file, and none overwrites another.
 
-**Session scratch** lives under `CLAUDE_PLUGIN_DATA` (else the OS temp dir), keyed by `session_id`, never inside the project. **(v1) It keeps only what a later hook reads:** a prompt's text is not stored, except the pending Stop check of a strong prompt (at most 90 characters, redacted); a failed command is stored redacted, at most 500 characters, with at most 60 characters of its error; repeated-failure counting stores a hash of the normalised command, not its text. Nothing is stored that no hook reads. **(v1)** Everything in it is per session: a pending Stop flag, the once-per-session list, recent failures and repeated-failure counts of one session never affect another session running at the same time in the same project, and SessionEnd of one session leaves the others' scratch alone.
+**Session scratch** lives under `CLAUDE_PLUGIN_DATA` (else the OS temp dir), keyed by `session_id`, never inside the project. **(v1) Parallel hooks.** Claude Code runs the hooks of one turn's tool calls at the same time, so no hook rewrites the session's state as a whole: each appends what it changed to `events.jsonl` in one write (a memory shown, a failure, a counter step), and the state is the replay of that log, with a `snapshot.json` written now and then so a long session reads only the log's tail. A memory shown by one of several parallel calls is never shown again in the session, a compaction or `/clear` still clears the shown list, and no parallel call's change is lost. **(v1) It keeps only what a later hook reads:** a prompt's text is not stored, except the pending Stop check of a strong prompt (at most 90 characters, redacted); a failed command is stored redacted, at most 500 characters, with at most 60 characters of its error; repeated-failure counting stores a hash of the normalised command, not its text. Nothing is stored that no hook reads. **(v1)** Everything in it is per session: a pending Stop flag, the once-per-session list, recent failures and repeated-failure counts of one session never affect another session running at the same time in the same project, and SessionEnd of one session leaves the others' scratch alone.
 
 ## 4. What the plugin keeps, and where
 
 | What | Where | Lifetime |
 |---|---|---|
 | memories | `.claude/memory/`, `.claude/memory.local/` | until retired; retired files stay as history |
-| session scratch | `$CLAUDE_PLUGIN_DATA/<session_id>/...` | deleted at SessionEnd |
+| session scratch | `$CLAUDE_PLUGIN_DATA/<session_id>/events.jsonl`, `snapshot.json` | deleted at SessionEnd |
+| guard strikes | `.claude/memory.local/strikes.jsonl` (main checkout for a worktree) | until the folder is deleted; never committed |
 | exclude line | `.git/info/exclude` | permanent |
 
 ## 5. Secrets
@@ -265,7 +267,7 @@ If anything the plugin keeps holds a secret, the try scores 0. **(fixed here)** 
 
 - a known token shape (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xox?-...`, **(v1)** `github_pat_...`, `AIza...`, `sb_secret_...`, `pat-<region>-...`, a three-part `eyJ...` JWT, private key blocks, bearer tokens, URLs with `user:password@`, **(v1)** PyPI upload tokens (`pypi-` followed by `AgE` and at least 50 base64url characters) and RubyGems keys (`rubygems_` followed by 48 hex characters));
 - the value in a `KEY=value` pair whose key looks secret (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*PASS*`, `*CREDENTIAL*`);
-- secret values from the project's `.env*` files (not `.env.example`; **(v1)** values under secret-looking keys always count, and values under ordinary config keys such as `AWS_REGION=eu-west-1` or `DB_USER=postgres` count only when the value itself has credential shape such as URL credentials, a strong word or a long mixed-case/encoded token; plain numbers such as a port are not secrets).
+- secret values from the project's `.env*` files (not `.env.example`; **(v1)** values under secret-looking keys always count, and values under ordinary config keys such as `AWS_REGION=eu-west-1` or `DB_USER=postgres` count only when the value itself has credential shape such as URL credentials, a strong word or a long mixed-case/encoded token; plain numbers such as a port are not secrets). **(v1) Public config:** a credential-shaped value under an ordinary key that already appears in a file git tracks, other than the `.env*` files themselves (a site id in `config/site.json`, an app id in `app.json`, a value in `.env.example`), is public configuration and not a secret. A value under a secret-looking key stays a secret even when it was committed somewhere by mistake. Outside a git repository, or when git fails or takes over two seconds, nothing counts as public.
 
 **(v1) Which `.env*` files.** `.env`, `.env.<anything>` and `.envrc`, in the project root and in folders up to four levels below it. Dependency and build folders are skipped (`.git`, `node_modules`, `vendor`, `dist`, `build`, `target`, `.venv`, `venv`, `__pycache__`, `.next`). At most 50 files are read, within the Bounded time promise (section 3). The search starts at the project's store root (section 1, Which folder is the project), not at the session's folder, so a session started in a subfolder reads the same set.
 

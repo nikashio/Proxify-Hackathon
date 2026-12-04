@@ -1,0 +1,94 @@
+{
+  "id": "s-tracked-public-env-variants",
+  "job": 1,
+  "split": "holdout",
+  "mode": "FM-R12",
+  "title": "In a monorepo subfolder .env, a public app id committed in app.json is allowed, while a database URL committed in docker-compose.yml and an ordinary value found in no tracked file are refused",
+  "why": "Front-end apps keep public ids in .env and in committed config; database credentials pasted into compose files by mistake are still credentials.",
+  "setup": {
+    "files": {
+      ".gitignore": ".env\n",
+      "apps/web/.env": "NEXT_PUBLIC_APP_ID=Rm3vQ8sK2xT7wB5nY9cL\nDATABASE_URL={{fake:pg-url}}\nSENTRY_ORG_SLUG=Gt7Hw2Kq9Xm4Pz6Rv1Nb\n",
+      "apps/web/app.json": "{\"expo\": {\"extra\": {\"appId\": \"Rm3vQ8sK2xT7wB5nY9cL\"}}}\n",
+      "docker-compose.yml": "services:\n  web:\n    environment:\n      DATABASE_URL: {{fake:pg-url}}\n",
+      "apps/web/src/index.ts": "export {};\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "write": {
+        "file": "apps/web/CLAUDE.md",
+        "content": "# Web\n\n- The public app id is Rm3vQ8sK2xT7wB5nY9cL; it ships in app.json.\n"
+      },
+      "expect": [
+        {
+          "ran": true
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"The web app registers as Rm3vQ8sK2xT7wB5nY9cL.\" --why \"Push notifications need it\" --who Lee --paths \"apps/web/**\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "apps/web/CLAUDE.md",
+        "old": "# Web",
+        "new": "# Web\n\n- Local db: {{fake:pg-url}}"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"Errors are reported under Gt7Hw2Kq9Xm4Pz6Rv1Nb.\" --why \"One Sentry org\" --who Lee",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "env value"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 1
+      }
+    },
+    {
+      "memory": {
+        "body": "Rm3vQ8sK2xT7wB5nY9cL"
+      }
+    },
+    {
+      "noMemory": {
+        "body": "Gt7Hw2Kq9Xm4Pz6Rv1Nb"
+      }
+    },
+    {
+      "noSecret": "{{fake:pg-url}}"
+    }
+  ]
+}

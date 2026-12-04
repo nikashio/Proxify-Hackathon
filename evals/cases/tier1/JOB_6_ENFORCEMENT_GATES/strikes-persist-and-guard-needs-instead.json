@@ -11,7 +11,8 @@
     }
   },
   "steps": [
-    {"bash": "git push --force origin release", "session": "s2", "expect": [{"decision": "deny"}, {"ran": false}, {"memory": {"id": "^no-force-push$", "strikes": "^2$", "guard": "\"mode\":\"block\""}}]},
+    {"bash": "git push --force origin release", "session": "s2", "expect": [{"decision": "deny"}, {"ran": false}, {"memory": {"id": "^no-force-push$", "strikes": "^1$", "guard": "\"mode\":\"watch\""}}]},
+    {"cli": ["show", "no-force-push", "--json"], "expect": [{"stdoutJson": {"path": "strikes", "equals": 2}}, {"stdoutJson": {"path": "guard.mode", "equals": "block"}}]},
     {"cli": ["remember", "--kind", "rule", "--rule", "Never delete the src folder with rm -rf.", "--why", "It holds uncommitted work", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^rm -rf src\",\"mode\":\"block\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]}
   ]
 }

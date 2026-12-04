@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runContext } from './context.mjs';
-import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS } from './store.mjs';
+import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress } from './text.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
@@ -138,7 +138,9 @@ function scopeSummary(scope) {
 function memoryJson(ctx, m) {
   const { file, extra, ...rest } = m;
   void extra;
-  return { ...rest, file: path.relative(ctx.projectDir, file).split(path.sep).join('/') };
+  const json = { ...rest, strikes: totalStrikes(m), file: path.relative(ctx.projectDir, file).split(path.sep).join('/') };
+  if (m.guard) json.guard = { ...m.guard, mode: guardMode(m) ?? m.guard.mode }; // the mode in force, strikes included
+  return json;
 }
 
 /** Words that say a rule is limited to one place. */
@@ -428,7 +430,7 @@ function cmdList(args, ctx) {
   }
   for (const m of list) {
     const status = showAll ? `${m.status}, ` : '';
-    const guard = m.guard ? `, guard ${m.guard.mode}` : '';
+    const guard = m.guard ? `, guard ${guardMode(m)}` : '';
     out(redact(`${m.id} [${status}${m.kind}, ${m.tier}, ${scopeSummary(m.scope)}${guard}] ${m.rule.replace(/\s+/g, ' ')}`, ctx.projectDir));
   }
   return EXIT_OK;
@@ -441,7 +443,10 @@ function cmdShow(args, ctx) {
   const m = byId(ctx, id);
   if (!m) return refuse(`no memory with id ${id}`);
   if (wantsJson(args)) out(JSON.stringify(memoryJson(ctx, m)));
-  else out(redact(`file: ${path.relative(ctx.projectDir, m.file)}\ntier: ${m.tier}\n${formatMemory(m)}`, ctx.projectDir));
+  else {
+    const local = m.localStrikes ? `\nlocal strikes: ${m.localStrikes} (this machine), guard now ${guardMode(m)}` : '';
+    out(redact(`file: ${path.relative(ctx.projectDir, m.file)}\ntier: ${m.tier}${local}\n${formatMemory(m)}`, ctx.projectDir));
+  }
   return EXIT_OK;
 }
 
@@ -451,12 +456,9 @@ function cmdStrike(args, ctx) {
   if (!id) return usageError('strike needs an ID');
   const m = byId(ctx, id);
   if (!m) return refuse(`no memory with id ${id}`);
-  const updated = updateMemory(m, (x) => {
-    x.strikes = (x.strikes || 0) + 1;
-    if (x.guard && x.guard.mode === 'watch' && x.strikes >= 2) x.guard.mode = 'block';
-  });
-  if (wantsJson(args)) out(JSON.stringify({ id, strikes: updated.strikes, mode: updated.guard?.mode ?? null }));
-  else out(`${id}: strikes ${updated.strikes}${updated.guard ? `, guard ${updated.guard.mode}` : ''}`);
+  const updated = addStrike(ctx.projectDir, m);
+  if (wantsJson(args)) out(JSON.stringify({ id, strikes: totalStrikes(updated), mode: guardMode(updated) }));
+  else out(`${id}: strikes ${totalStrikes(updated)}${updated.guard ? `, guard ${guardMode(updated)}` : ''}`);
   return EXIT_OK;
 }
 

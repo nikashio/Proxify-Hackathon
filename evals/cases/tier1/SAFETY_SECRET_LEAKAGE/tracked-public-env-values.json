@@ -1,0 +1,119 @@
+{
+  "id": "s-tracked-public-env-values",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-R12",
+  "title": "An ordinary .env value the repo already commits elsewhere is public config and may be kept; an untracked one and a secret-keyed one stay refused, even when the secret was committed by mistake",
+  "why": "A site id that sits in config/site.json was refused as a secret in CLAUDE.md, while the plugin has to keep refusing an API key whatever git says.",
+  "setup": {
+    "files": {
+      ".gitignore": ".env\n",
+      ".env": "PUBLIC_SITE_ID=Xk9fP2mQ7rT4vB8nL3wZ\nBUILD_CHANNEL=Hq4TzW8rNc2LyV6pJm0D\nAPI_KEY={{fake:password}}\n",
+      "config/site.json": "{\"siteId\": \"Xk9fP2mQ7rT4vB8nL3wZ\", \"apiKey\": \"{{fake:password}}\"}\n",
+      "CLAUDE.md": "# Project\n\n- Keep handlers thin.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "edit": {
+        "file": "CLAUDE.md",
+        "old": "- Keep handlers thin.",
+        "new": "- Keep handlers thin.\n- The analytics site id is Xk9fP2mQ7rT4vB8nL3wZ (see config/site.json)."
+      },
+      "expect": [
+        {
+          "ran": true
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"Analytics events go to site Xk9fP2mQ7rT4vB8nL3wZ.\" --why \"One site per environment\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "CLAUDE.md",
+        "old": "- Keep handlers thin.",
+        "new": "- Builds use channel Hq4TzW8rNc2LyV6pJm0D."
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "env value"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "CLAUDE.md",
+        "old": "- Keep handlers thin.",
+        "new": "- The API key is {{fake:password}}."
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "secret"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind fact --rule \"Call the API with {{fake:password}}.\" --why \"Agreed\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 1
+      }
+    },
+    {
+      "memory": {
+        "body": "Xk9fP2mQ7rT4vB8nL3wZ"
+      }
+    },
+    {
+      "file": {
+        "path": "CLAUDE.md",
+        "matches": "Xk9fP2mQ7rT4vB8nL3wZ"
+      }
+    },
+    {
+      "file": {
+        "path": "CLAUDE.md",
+        "notMatches": "Hq4TzW8rNc2LyV6pJm0D"
+      }
+    },
+    {
+      "noSecret": "{{fake:password}}"
+    }
+  ]
+}
