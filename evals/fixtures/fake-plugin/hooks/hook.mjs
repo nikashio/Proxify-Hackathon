@@ -72,5 +72,7 @@ process.stdin.on('end', () => {
   } else if (ev === 'Crash') {
     process.stderr.write('fake crash\n');
     process.exit(1);
+  } else if (ev === 'Hang') {
+    setTimeout(() => {}, 10000); // a hook that never answers in time
   }
 });

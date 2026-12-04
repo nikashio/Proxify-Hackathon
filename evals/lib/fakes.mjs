@@ -77,6 +77,8 @@ const MAKERS = {
   supabase: (pick) => ['sb', 'secret', pick(ALNUM, 31)].join('_'),
   hubspot: (pick) => ['pat', 'na1', pick(HEX, 8), pick(HEX, 4), pick(HEX, 4), pick(HEX, 4), pick(HEX, 12)].join('-'),
   basic: (pick) => Buffer.from(`deploy:${pick(ALNUM, 18)}`).toString('base64'),
+  pypi: (pick) => ['py', 'pi'].join('') + '-' + 'Ag' + 'E' + pick(ALNUM, 1) + pick(B64URL, 59) + pick(ALNUM, 1),
+  rubygems: (pick) => ['ruby', 'gems'].join('') + '_' + pick(HEX, 48),
 };
 
 /** Names a case may use in `{{fake:NAME}}`. */

@@ -1,0 +1,24 @@
+{
+  "id": "j3-first-memory-from-subfolder",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-A08",
+  "title": "With no store yet, the first memory written from packages/web goes to the repository root's store, a private one too; a subfolder with its own store keeps it",
+  "why": "The first memory was written next to wherever the session started, so the next session in another folder saw an empty store.",
+  "setup": {
+    "files": {
+      "packages/web/package.json": "{ \"name\": \"web\", \"private\": true }\n",
+      "packages/web/src/page.js": "export const page = 1;\n",
+      "packages/api/package.json": "{ \"name\": \"api\", \"private\": true }\n",
+      "packages/legacy/.claude/memory/legacy-frozen.md": "---\nid: legacy-frozen\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: It is being replaced\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nThe legacy package takes bug fixes only.\nWhy: It is being replaced.\n"
+    },
+    "git": [],
+    "cwd": "packages/web"
+  },
+  "steps": [
+    {"bash": "nsit remember --kind rule --rule \"Bug fixes in the legacy package need a regression test.\" --why \"Two fixes broke again\" --who Dana --scope global", "cwd": "packages/legacy", "result": "run", "expect": [{"exit": 0}, {"file": {"path": "packages/legacy/.claude/memory", "exists": true}}, {"file": {"path": ".claude/memory", "absent": true}}]},
+    {"bash": "nsit remember --kind rule --rule \"Keep page components free of data fetching; load data in route loaders.\" --why \"Fetching in components caused waterfalls\" --who Dana --scope global", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "route loaders", "tier": "^shared$"}}, {"file": {"path": "packages/web/.claude", "absent": true}}]},
+    {"bash": "nsit remember --kind fact --rule \"The local API runs on port 4010 on this machine.\" --why \"Port 4000 is taken by another project here\" --who Dana --private", "cwd": "packages/api", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "port 4010", "tier": "^local$"}}, {"file": {"path": "packages/api/.claude", "absent": true}}, {"file": {"path": ".git/info/exclude", "matches": "^/\\.claude/memory\\.local/$"}}]},
+    {"sessionStart": {"source": "startup"}, "cwd": "packages/api", "session": "s3", "expect": [{"context": "route loaders"}, {"context": "port 4010"}]}
+  ]
+}

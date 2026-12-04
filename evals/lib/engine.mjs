@@ -120,10 +120,11 @@ export function tokensOf(chars) {
  * @typedef {object} StepBase
  * @property {string} [session]      default "s1"
  * @property {string} [cwd]          folder this step's session runs in, relative to the project; may name a sibling inside the case's temp root (a git worktree at ../wt). Default setup.cwd, else the project
+ * @property {number} [timeout]      seconds (above 0, at most 20): every process this step runs is killed after that long, which fails the step
  * @property {Assertion[]} [expect]
  */
 /** @typedef {StepBase & { hook: string, input?: JsonObject }} HookStep */
-/** @typedef {{ cli: string[], cwd?: string, expect?: Assertion[] }} CliStep */
+/** @typedef {{ cli: string[], cwd?: string, timeout?: number, expect?: Assertion[] }} CliStep */
 /**
  * @typedef {object} FsOps
  * @property {Record<string, string>} [write]
@@ -220,6 +221,7 @@ export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit',
  * @property {number} staticTokens running total of skill-frontmatter tokens (per SessionStart)
  * @property {FakeBook} fakes
  * @property {string[]} log        verbose lines
+ * @property {number} [stepTimeoutMs] the running step's own time limit (step `timeout`), else STEP_TIMEOUT_MS
  */
 
 /**
@@ -433,8 +435,12 @@ function exec(cmd, args, opts) {
     /** @type {string | null} */
     let error = null;
     let done = false;
-    const child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env, stdio: ['pipe', 'pipe', 'pipe'] });
-    const timer = setTimeout(() => { error = `timed out after ${opts.timeoutMs ?? STEP_TIMEOUT_MS} ms`; child.kill('SIGKILL'); }, opts.timeoutMs ?? STEP_TIMEOUT_MS);
+    // Own process group, so a timeout kills what `sh -c` started too, not only the shell.
+    const child = spawn(cmd, args, { cwd: opts.cwd, env: opts.env, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+    const kill = () => {
+      try { if (child.pid && process.platform !== 'win32') process.kill(-child.pid, 'SIGKILL'); else child.kill('SIGKILL'); } catch { child.kill('SIGKILL'); }
+    };
+    const timer = setTimeout(() => { error = `timed out after ${opts.timeoutMs ?? STEP_TIMEOUT_MS} ms`; kill(); }, opts.timeoutMs ?? STEP_TIMEOUT_MS);
     child.stdout.on('data', (c) => out.push(c));
     child.stderr.on('data', (c) => err.push(c));
     child.on('error', (e) => {
@@ -527,6 +533,7 @@ function validateStep(s, where) {
   if (s.session !== undefined && !str(s.session)) errs.push(`${where}: session must be a string`);
   if (s.cwd !== undefined && !(str(s.cwd) && !path.isAbsolute(String(s.cwd)))) errs.push(`${where}: cwd must be a relative folder`);
   if (s.cwd !== undefined && (kind === 'fs' || kind === 'git')) errs.push(`${where}: cwd is not for fs or git steps (they run in the project)`);
+  if (s.timeout !== undefined && !(typeof s.timeout === 'number' && s.timeout > 0 && s.timeout <= STEP_TIMEOUT_MS / 1000)) errs.push(`${where}: timeout must be a number of seconds above 0, at most ${STEP_TIMEOUT_MS / 1000}`);
   if (kind === 'hook' && !str(v)) errs.push(`${where}: hook must be an event name`);
   if ((kind === 'cli' || kind === 'git') && !(Array.isArray(v) && v.every(str))) errs.push(`${where}: ${kind} must be a string array`);
   if (kind === 'fs' && !isObj(v)) errs.push(`${where}: fs must be an object`);
@@ -938,7 +945,7 @@ async function fireEvent(env, session, event, fields, target) {
   const payload = payloadFor(env, session, event, fields);
   const results = await Promise.all(commands.map((h) => exec('sh', ['-c', h.command], {
     cwd: env.sessionDir, env: childEnv(env), input: payload,
-    timeoutMs: typeof h.timeout === 'number' ? Math.min(h.timeout * 1000, STEP_TIMEOUT_MS) : STEP_TIMEOUT_MS,
+    timeoutMs: Math.min(typeof h.timeout === 'number' ? h.timeout * 1000 : STEP_TIMEOUT_MS, stepLimit(env)),
   })));
   const outputs = results.map((r) => readHook(env, event, r, false));
   const decision = outputs.some((o) => o.decision === 'deny') ? 'deny' : outputs.some((o) => o.decision === 'block') ? 'block' : 'none';
@@ -953,6 +960,58 @@ async function fireEvent(env, session, event, fields, target) {
 }
 
 /**
+ * The time limit for processes of the running step.
+ * @param {CaseEnv} env
+ * @returns {number}
+ */
+function stepLimit(env) {
+  return env.stepTimeoutMs ?? STEP_TIMEOUT_MS;
+}
+
+/** Programs a `"result": "run"` command may chain with `nsit`: they only print or set the exit code. */
+const RUN_COMPANIONS = new Set(['echo', 'printf', 'true', 'false']);
+
+/**
+ * Check that a command run for real is hermetic: split on `&&`, `||`, `;`, `|` and newlines outside
+ * quotes; every part's program is `nsit` or a companion that only prints, and at least one is `nsit`.
+ * No substitutions, redirects, background jobs or groups. Returns the first offending word, or '' when it may run.
+ * @param {string} command
+ * @returns {string}
+ */
+export function runnablePrograms(command) {
+  /** @type {string[]} */
+  const parts = [];
+  let cur = '';
+  /** @type {string | null} */
+  let quote = null;
+  for (let i = 0; i < command.length; i++) {
+    const ch = command[i];
+    if (quote) {
+      if (ch === '\\' && quote === '"' && i + 1 < command.length) { cur += ch + command[++i]; continue; }
+      if (quote === '"' && (ch === '`' || (ch === '$' && command[i + 1] === '('))) return ch === '`' ? '`' : '$(';
+      if (ch === quote) quote = null;
+      cur += ch;
+      continue;
+    }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue; }
+    if ('`()<>{}'.includes(ch) || (ch === '$' && command[i + 1] === '(')) return ch;
+    if (ch === ';' || ch === '\n' || ch === '|' || ch === '&') {
+      if ((ch === '&' || ch === '|') && command[i + 1] === ch) i++;
+      else if (ch === '&') return '&';
+      parts.push(cur);
+      cur = '';
+      continue;
+    }
+    cur += ch;
+  }
+  parts.push(cur);
+  const programs = parts.map((p) => p.trim().split(/\s+/)[0] ?? '').filter((w) => w !== '');
+  const bad = programs.find((w) => w !== 'nsit' && !RUN_COMPANIONS.has(w));
+  if (bad !== undefined) return bad;
+  return programs.includes('nsit') ? '' : programs[0] ?? '(empty)';
+}
+
+/**
  * Run one step. Returns its result plus an implicit failure (crash, bad output,
  * failed fs/git op, echoed secret), if any.
  * @param {Step} step
@@ -961,6 +1020,8 @@ async function fireEvent(env, session, event, fields, target) {
  * @returns {Promise<{ result: StepResult, implicit: string | null }>}
  */
 async function runStep(step, index, env) {
+  const limit = /** @type {{ timeout?: number }} */ (step).timeout;
+  env.stepTimeoutMs = typeof limit === 'number' ? limit * 1000 : undefined;
   const stepCwd = /** @type {{ cwd?: string }} */ (step).cwd;
   if (stepCwd === undefined) return runStepIn(step, index, env);
   const saved = env.sessionDir;
@@ -987,7 +1048,7 @@ async function runStepIn(step, index, env) {
     const session = step.session ?? 's1';
     const input = /** @type {JsonObject} */ (substitute(step.input ?? {}, env.project));
     const payload = payloadFor(env, session, step.hook, input);
-    const r = await exec(process.execPath, [path.join(env.pluginRoot, 'hooks', 'hook.mjs')], { cwd: env.sessionDir, env: childEnv(env), input: payload });
+    const r = await exec(process.execPath, [path.join(env.pluginRoot, 'hooks', 'hook.mjs')], { cwd: env.sessionDir, env: childEnv(env), input: payload, timeoutMs: stepLimit(env) });
     const wantsExit = (step.expect ?? []).some((a) => 'exit' in a);
     const o = readHook(env, step.hook, r, wantsExit);
     return done({
@@ -997,7 +1058,7 @@ async function runStepIn(step, index, env) {
   }
   if ('cli' in step) {
     const args = step.cli.map((a) => a.split('{{project}}').join(env.project));
-    const r = await exec(path.join(env.pluginRoot, 'bin', 'nsit'), args, { cwd: env.sessionDir, env: childEnv(env) });
+    const r = await exec(path.join(env.pluginRoot, 'bin', 'nsit'), args, { cwd: env.sessionDir, env: childEnv(env), timeoutMs: stepLimit(env) });
     const stderr = r.stderr + (r.error ? `\n${r.error}` : '');
     return done({
       result: { ...base, label: `step ${n} (nsit ${args[0] ?? ''})`, kind: 'cli', exitCode: r.code, stdout: r.stdout, stderr, json: parseJson(r.stdout) },
@@ -1095,9 +1156,9 @@ async function runDriverStep(step, n, env, base) {
     /** @type {{ code: number | null, stdout: string, stderr: string }} */
     let cmd;
     if (outcome === 'run') {
-      const first = step.bash.trim().split(/\s+/)[0];
-      if (first !== 'nsit') throw new Error(`bash "run" only executes nsit commands (cases stay hermetic); got "${first}"`);
-      const r = await exec('sh', ['-c', step.bash], { cwd: env.sessionDir, env: childEnv(env) });
+      const bad = runnablePrograms(step.bash);
+      if (bad) throw new Error(`bash "run" only executes nsit commands, chained only with echo, printf, true or false (cases stay hermetic); got "${bad}"`);
+      const r = await exec('sh', ['-c', step.bash], { cwd: env.sessionDir, env: childEnv(env), timeoutMs: stepLimit(env) });
       cmd = { code: r.code, stdout: r.stdout, stderr: r.stderr + (r.error ? `\n${r.error}` : '') };
     } else if ('ok' in outcome) cmd = { code: 0, stdout: outcome.ok, stderr: '' };
     else cmd = { code: 1, stdout: '', stderr: outcome.fail };

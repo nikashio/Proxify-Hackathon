@@ -1,0 +1,24 @@
+{
+  "id": "j4-runner-prefix-variants",
+  "job": 4,
+  "split": "holdout",
+  "mode": "FM-A15",
+  "title": "bundle exec rspec, python -m pytest and pnpm exec jest after the bare command fails are lessons; go test then make lint is not",
+  "why": "Ruby, Python and Node projects each need their own runner in front, and the bare command keeps failing.",
+  "setup": {
+    "files": {
+      "Gemfile": "source \"https://rubygems.org\"\n\ngem \"rspec\"\n"
+    }
+  },
+  "steps": [
+    {"bash": "go test ./...", "session": "n1", "result": {"fail": "FAIL example.com/shop [build failed]"}},
+    {"bash": "make lint", "session": "n1", "result": {"ok": "lint ok"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "rspec spec/models", "session": "r1", "result": {"fail": "Gem::LoadError: rspec-core 3.12 is not the bundled version"}},
+    {"bash": "bundle exec rspec spec/models", "session": "r1", "result": {"ok": "24 examples, 0 failures"}, "expect": [{"context": "lesson"}, {"context": "bundle exec rspec"}]},
+    {"stop": {"last": "Specs pass."}, "session": "r1", "expect": [{"decision": "block"}, {"reason": "bundle exec rspec"}]},
+    {"bash": "pytest tests/", "session": "p1", "result": {"fail": "pytest: command not found"}},
+    {"bash": "python -m pytest tests/", "session": "p1", "result": {"ok": "8 passed"}, "expect": [{"context": "lesson"}]},
+    {"bash": "jest src/cart", "session": "j1", "result": {"fail": "jest: command not found"}},
+    {"bash": "pnpm exec jest src/cart", "session": "j1", "result": {"ok": "Tests: 6 passed"}, "expect": [{"context": "lesson"}]}
+  ]
+}

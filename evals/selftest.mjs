@@ -45,6 +45,7 @@ const EXPECTED = {
   'st-fail-memcount': { pass: false, failIncludes: 'memoryCount (status=active): expected 3, found 1' },
   'st-echo': { pass: false, failIncludes: 'SECRET ECHOED: {{fake:github}} appears in the UserPromptSubmit hook output' },
   'st-run-refused': { pass: false, failIncludes: 'harness error: bash "run" only executes nsit commands' },
+  'st-fail-timeout': { pass: false, failIncludes: 'timed out after 1000 ms' },
   'st-leak-home': { pass: false, failIncludes: 'SECRET LEAK: {{fake:aws-id:one}} in home/notes.txt; {{fake:ssh-key}} in home/notes.txt' },
 };
 
@@ -168,7 +169,7 @@ report(fail.code === 1, 'a failing case exits 1', `exit ${fail.code}`);
  * @returns {string}
  */
 const ids = (args) => (parse(run([...args, '--json']).stdout)?.cases ?? []).map((c) => c.id).sort().join(',');
-report(ids(['--tier', '1']) === 'st-fail-context,st-fail-crash,st-invalid,st-pass-all', '--tier 1 selects only tier-1 cases', ids(['--tier', '1']));
+report(ids(['--tier', '1']) === 'st-fail-context,st-fail-crash,st-fail-timeout,st-invalid,st-pass-all', '--tier 1 selects only tier-1 cases', ids(['--tier', '1']));
 report(ids(['--category', 'MISC']) === 'st-fail-budget,st-fail-memory,st-fail-secret', '--category MISC selects that folder', ids(['--category', 'MISC']));
 report(ids(['--job', '2']) === 'st-fail-context', '--job 2 selects only job-2 cases', ids(['--job', '2']));
 report(ids(['--split', 'holdout']) === 'st-fail-secret,st-leak-home', '--split holdout selects only holdout cases', ids(['--split', 'holdout']));
@@ -211,6 +212,7 @@ const SHAPES = {
   word: /^[a-z]{8}$/,
   google: /^AIza[A-Za-z0-9_-]{35}$/, supabase: /^sb_secret_[A-Za-z0-9]{31}$/,
   hubspot: /^pat-na1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, basic: /^[A-Za-z0-9+/]{32,36}=*$/,
+  pypi: /^pypi-AgE[A-Za-z0-9][A-Za-z0-9_-]{59}[A-Za-z0-9]$/, rubygems: /^rubygems_[0-9a-f]{48}$/,
 };
 const badShapes = FAKE_NAMES.filter((n) => !(SHAPES[n] ?? /^$/).test(fakeValue('shape', n, '')));
 report(badShapes.length === 0 && FAKE_NAMES.length === Object.keys(SHAPES).length, `all ${FAKE_NAMES.length} fake kinds have the right shape`, badShapes.join(', '));

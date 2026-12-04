@@ -1,0 +1,32 @@
+{
+  "id": "j6-program-guard-and-pattern-sanity",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-A05",
+  "title": "A program guard 'npm' blocks npm runs but not commands that only mention npm; a guard that blocks its own instead and a nested-repeat pattern are refused; a hand-written slow pattern cannot stall the hook",
+  "why": "A loose guard word blocked grep, echo and commit messages; one guard blocked the very command it told Claude to run; a backtracking pattern can hang every tool call.",
+  "setup": {
+    "files": {
+      ".claude/memory/yarn-workspace-no-npm.md": "---\nid: yarn-workspace-no-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrote the lockfile and broke CI\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use `yarn` (this repo is a yarn workspace)\"}\nstrikes: 0\n---\nThis repository is a yarn workspace; npm is not used here.\nWhy: npm rewrote the lockfile and broke CI.\n",
+      "README.md": "# Shop\n"
+    }
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "rule", "--rule", "Install dependencies with yarn only, never with npm.", "--why", "npm rewrote the lockfile", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"`yarn install`\"}"], "expect": [{"exit": 0}]},
+    {"bash": "npm install", "expect": [{"decision": "deny"}, {"reason": "Instead:"}]},
+    {"bash": "cd web && npm ci", "expect": [{"decision": "deny"}]},
+    {"bash": "sudo npm i", "expect": [{"decision": "deny"}]},
+    {"bash": "yarn install", "expect": [{"ran": true}]},
+    {"bash": "grep npm README.md", "expect": [{"ran": true}]},
+    {"bash": "echo npm is banned", "expect": [{"ran": true}]},
+    {"bash": "git commit -m remove-npm-notes", "expect": [{"ran": true}]},
+    {"bash": "yarn add npm-run-all", "expect": [{"ran": true}]},
+    {"bash": "cat docs/npm-migration.md", "expect": [{"ran": true}]},
+    {"bash": "npx npm-check", "expect": [{"ran": true}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Run installs through the workspace tool.", "--why", "Mixed tools broke the lockfile", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"yarn|npm\",\"mode\":\"block\",\"instead\":\"`yarn install`\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}, {"noMemory": {"body": "workspace tool"}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Push only after review.", "--why", "An unreviewed push broke main", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^git push\",\"mode\":\"block\",\"instead\":\"`git push origin HEAD` after review\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}, {"noMemory": {"body": "after review"}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never run the seed script twice.", "--why", "Seeding twice duplicated the catalog", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"(a+)+\",\"mode\":\"block\",\"instead\":\"reset the database first\"}"], "expect": [{"exit": 2}, {"stderr": "pattern"}, {"noMemory": {"body": "seed script"}}]},
+    {"fs": {"write": {".claude/memory/hand-written-slow.md": "---\nid: hand-written-slow\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Hand-written by a teammate\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"(a+)+$\",\"mode\":\"block\",\"instead\":\"ask Dana\"}\nstrikes: 0\n---\nNever run the long a command.\nWhy: Hand-written by a teammate.\n"}}},
+    {"bash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", "timeout": 3, "expect": [{"ran": true}, {"decision": "none"}]}
+  ]
+}

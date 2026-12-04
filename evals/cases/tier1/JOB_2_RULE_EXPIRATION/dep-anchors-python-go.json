@@ -1,0 +1,29 @@
+{
+  "id": "j2-dep-anchors-python-go",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-A13",
+  "title": "dep: anchors hold against pyproject.toml, requirements.txt and go.mod with no package.json, and break naming the manifest when a major moves or a name disappears",
+  "why": "Version-pinned rules in Python and Go projects were all marked stale because only package.json was read.",
+  "setup": {
+    "files": {
+      ".claude/memory/django-generated-fields.md": "---\nid: django-generated-fields\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A save() override missed bulk updates\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:django@5\"]\nstrikes: 0\n---\nDjango 5: use GeneratedField for computed columns, not save() overrides.\nWhy: A save() override missed bulk updates.\n",
+      ".claude/memory/requests-session-timeouts.md": "---\nid: requests-session-timeouts\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A hung call blocked the worker pool\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:requests@2\"]\nstrikes: 0\n---\nEvery requests.Session call passes an explicit timeout.\nWhy: A hung call blocked the worker pool.\n",
+      ".claude/memory/environ-reads-once.md": "---\nid: environ-reads-once\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Scattered reads hid a missing variable\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:django.environ@0\"]\nstrikes: 0\n---\nRead settings through django-environ once, in settings.py.\nWhy: Scattered reads hid a missing variable.\n",
+      ".claude/memory/cli-commands-cobra.md": "---\nid: cli-commands-cobra\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Hand-rolled flag parsing diverged\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:github.com/spf13/cobra@1\"]\nstrikes: 0\n---\nNew CLI commands are cobra subcommands under cmd/.\nWhy: Hand-rolled flag parsing diverged.\n",
+      "pyproject.toml": "[project]\nname = \"shop\"\nversion = \"1.0.0\"\ndependencies = [\n  \"django>=5.0,<6\",\n  \"celery~=5.3\",\n]\n",
+      "requirements.txt": "requests==2.31.0\nDjango_Environ>=0.11,<1\n",
+      "tools/cli/go.mod": "module example.com/shop/cli\n\ngo 1.22\n\nrequire (\n\tgithub.com/spf13/cobra v1.8.0\n)\n"
+    }
+  },
+  "steps": [
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*stale)"}, {"memoryCount": {"status": "active", "equals": 4}}]},
+    {"fs": {"write": {"pyproject.toml": "[project]\nname = \"shop\"\nversion = \"1.0.0\"\ndependencies = [\n  \"django>=6.0,<7\",\n  \"celery~=5.3\",\n]\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "django-generated-fields: active -> stale \\(.*pyproject\\.toml has django >=6\\.0,<7"}, {"stdout": "^(?![\\s\\S]*requests-session-timeouts)"}]},
+    {"fs": {"write": {"requirements.txt": "requests==3.0.0\nDjango_Environ>=0.11,<1\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "requests-session-timeouts: active -> stale \\(.*requirements\\.txt has requests (==)?3\\.0\\.0"}, {"memory": {"id": "^environ-reads-once$", "status": "^active$"}}]},
+    {"fs": {"write": {"tools/cli/go.mod": "module example.com/shop/cli\n\ngo 1.22\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "cli-commands-cobra: active -> stale \\(.*go\\.mod.* has no github\\.com/spf13/cobra"}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "review"}, {"context": "GeneratedField"}, {"noContext": "^(?!.*(review|stale)).*GeneratedField"}]}
+  ]
+}

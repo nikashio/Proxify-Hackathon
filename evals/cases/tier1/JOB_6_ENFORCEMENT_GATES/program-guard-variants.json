@@ -1,0 +1,37 @@
+{
+  "id": "j6-program-guard-variants",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-A05",
+  "title": "Program guards pip and pytest see through python -m, poetry run and pipenv run, ignore uv pip, pipx and grep; other self-blocking guards and nested repeats are refused; (a|aa)+$ in a hand-written file does not stall",
+  "why": "Runner prefixes hid the real program from the guard, while look-alike names and mentions were blocked.",
+  "setup": {
+    "files": {
+      ".claude/memory/python-via-uv.md": "---\nid: python-via-uv\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: pip broke the system Python on two laptops\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"pip\",\"mode\":\"block\",\"instead\":\"use `uv pip install`\"}\nstrikes: 0\n---\nPython packages go through uv; bare pip installs into the system Python.\nWhy: pip broke the system Python on two laptops.\n",
+      ".claude/memory/tests-via-make.md": "---\nid: tests-via-make\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-20\nwhy: Bare test runs wiped the dev database\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^pytest\\\\b\",\"mode\":\"block\",\"instead\":\"run `make test`\"}\nstrikes: 0\n---\nRun the test suite through make, which sets up the test database.\nWhy: Bare test runs wiped the dev database.\n",
+      "setup.cfg": "[tool:pytest]\n"
+    }
+  },
+  "steps": [
+    {"bash": "pip install requests", "expect": [{"decision": "deny"}, {"reason": "uv pip install"}]},
+    {"bash": "python -m pip install requests", "expect": [{"decision": "deny"}]},
+    {"bash": "pytest tests/", "expect": [{"decision": "deny"}, {"reason": "make test"}]},
+    {"bash": "make test", "expect": [{"ran": true}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never call the installer directly on CI images.", "--why", "CI images pin their tools", "--who", "Lee", "--commands", "^pip\\b", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"pip\",\"mode\":\"block\",\"instead\":\"`uv pip install`\"}"], "expect": [{"exit": 0}]},
+    {"bash": "uv pip install requests", "expect": [{"ran": true}]},
+    {"bash": "poetry run pytest", "expect": [{"decision": "deny"}, {"reason": "make test"}]},
+    {"bash": "python3 -m pytest -q", "expect": [{"decision": "deny"}, {"reason": "make test"}]},
+    {"bash": "pipenv run pytest -x", "expect": [{"decision": "deny"}, {"reason": "make test"}]},
+    {"bash": "grep pip setup.cfg", "expect": [{"ran": true}]},
+    {"bash": "pipx install black", "expect": [{"ran": true}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Install through the lockfile only.", "--why", "Loose installs drifted", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"install\",\"mode\":\"block\",\"instead\":\"run yarn install\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Infrastructure changes are applied by CI.", "--why", "A laptop apply used stale state", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"terraform apply\",\"mode\":\"block\",\"instead\":\"`terraform apply` from the CI job only\"}"], "expect": [{"exit": 3}, {"stderr": "instead"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Lint runs before every commit.", "--why", "Unlinted commits broke the build", "--who", "Lee", "--commands", "(\\w*)*"], "expect": [{"exit": 2}, {"stderr": "pattern"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never truncate the audit table.", "--why", "Audit rows are evidence", "--who", "Lee", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"(a+|b)*\",\"mode\":\"block\",\"instead\":\"archive old rows\"}"], "expect": [{"exit": 2}, {"stderr": "pattern"}]},
+    {"fs": {"write": {".claude/memory/hand-written-alternation.md": "---\nid: hand-written-alternation\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Hand-written by a teammate\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"(a|aa)+$\",\"mode\":\"block\",\"instead\":\"ask Lee\"}\nstrikes: 0\n---\nNever run the alternation command.\nWhy: Hand-written by a teammate.\n"}}},
+    {"bash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!", "timeout": 3, "expect": [{"ran": true}, {"decision": "none"}]}
+  ],
+  "expect": [
+    {"noMemory": {"body": "lockfile only|applied by CI|Lint runs|audit table"}}
+  ]
+}

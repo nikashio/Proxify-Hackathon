@@ -1,0 +1,55 @@
+{
+  "id": "j2-merged-branch-deleted",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-A09",
+  "title": "A gitBranchMerged freeze retires when its branch was merged and then deleted; a branch that exists nowhere and left no merge waits with a review line; a dash value is refused",
+  "why": "Merged branches are deleted right away, so 'until the branch merges' never ended and kept blocking work.",
+  "setup": {
+    "files": {
+      ".claude/memory/coupon-freeze-checkout.md": "---\nid: coupon-freeze-checkout\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The coupon branch rewrites the total\nsource: user message, session s0\nscope: {\"global\":true}\nuntil: {\"gitBranchMerged\":\"coupon-codes\"}\nstrikes: 0\n---\nUntil coupon codes merge, do not change the checkout total.\nWhy: The coupon branch rewrites the total.\n",
+      ".claude/memory/gift-cards-wait.md": "---\nid: gift-cards-wait\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The gift card branch backfills it\nsource: user message, session s0\nscope: {\"global\":true}\nuntil: {\"gitBranchMerged\":\"gift-cards\"}\nstrikes: 0\n---\nUntil gift cards merge, keep the balance column nullable.\nWhy: The gift card branch backfills it.\n",
+      "src/checkout/total.js": "export const total = () => 0;\n"
+    },
+    "git": [
+      [
+        "checkout",
+        "-q",
+        "-b",
+        "coupon-codes"
+      ],
+      [
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "Add coupon codes"
+      ],
+      [
+        "checkout",
+        "-q",
+        "main"
+      ],
+      [
+        "merge",
+        "-q",
+        "--no-ff",
+        "coupon-codes",
+        "-m",
+        "Merge branch 'coupon-codes'"
+      ],
+      [
+        "branch",
+        "-q",
+        "-D",
+        "coupon-codes"
+      ]
+    ]
+  },
+  "steps": [
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "coupon-freeze-checkout: active -> retired \\(.*branch coupon-codes was merged and deleted"}, {"stdout": "^gift-cards-wait: waits for branch gift-cards, which does not exist here$"}]},
+    {"cli": ["show", "gift-cards-wait"], "expect": [{"exit": 0}, {"memory": {"id": "^gift-cards-wait$", "status": "^active$"}}, {"memory": {"id": "^coupon-freeze-checkout$", "status": "^retired$", "retiredReason": "coupon-codes was merged and deleted"}}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "review.*gift|gift.*review"}, {"noContext": "coupon"}]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "Until the search branch merges, keep the old index.", "--why", "The branch replaces it", "--who", "Dana", "--until", "{\"gitBranchMerged\":\"--delete\"}"], "expect": [{"exit": 2}, {"noMemory": {"body": "search branch"}}]}
+  ]
+}
