@@ -77,7 +77,7 @@ export function localRoot(projectDir) {
 }
 
 /**
- * The store's project folder for a session folder: the folder itself, or the
+ * repository root when the folder has no store of its own (the first memory goes there too).
  * repository root when the folder has no store of its own and the root has one.
  * Reads the file system only; never runs git.
  * @param {string} dir
@@ -88,7 +88,7 @@ export function resolveProject(dir) {
   if (hasStore(dir)) return dir;
   let cur = path.resolve(dir);
   for (let i = 0; i < 40; i++) {
-    if (fs.existsSync(path.join(cur, '.git'))) return cur !== path.resolve(dir) && hasStore(cur) ? cur : dir;
+    if (fs.existsSync(path.join(cur, '.git'))) return cur; // the repository root's store, also for the first memory
     const up = path.dirname(cur);
     if (up === cur) break;
     cur = up;
