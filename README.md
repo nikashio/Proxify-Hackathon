@@ -137,16 +137,18 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 119 cases in two tiers: 71 fast deterministic checks and 48 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 133 cases in two tiers: 85 fast deterministic checks and 48 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passes 48 of the first 109 cases and lets 21 fake secrets reach disk. The current one passes all 119 with none. The 10 newest cases check the notices and the history; adding them left the tokens injected on the other 109 cases unchanged at 18,268. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 133 with none. The 10 newest cases check the notices and the history; adding them left the tokens injected on the other 123 cases unchanged at TOKENS_PLACEHOLDER. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 
 A last audit asked what a judge would hit on an unseen repository that is not JavaScript. It confirmed 15 gaps with repros: passwords in a sentence with words in between, `.env` files in monorepo subfolders, `cd config && echo x > prod.yml` slipping past a file guard, a guard pattern `npm` blocking `grep npm README.md`, a guard that blocked its own alternative, a slow guard regex stalling every tool call, the first memory landing in a subfolder, a merged and deleted branch never retiring its rule, hundreds of stale memories blowing the session start budget, and dependency anchors and tool conflicts that only knew `package.json` and npm. They became 21 more cases (88 of 109 passed before the fixes) and were fixed the same way.
+
+A second review then attacked those fixes themselves. A guard that named a runner or wrapper (`npx`, `sudo`) never fired, and a guard that was only a flag (`--no-verify`) was taken for a program name. `bash -c`, `eval` or a variable carried a write past a file guard and a token into `CLAUDE.md`. The first `"pkg[extra]"` line in `pyproject.toml` ended the dependency list, so every rule anchored on a later package went stale. Everyday phrasings ("the password was ...", "... is the staging password", `mysql --password=...`) were stored, while "the password field is input#password1" was refused. A generated script of 100,000 short commands held a hook for 14 seconds. These became 14 more cases, all failing before the fixes, and were fixed the same way.
 
 ## Repository layout
 
@@ -162,5 +164,6 @@ try-plugin, check  helpers from the challenge starter
 
 - Capture depends on Claude running `nsit remember`. The hooks nudge and the Stop hook insists on clear cases, but a rule said in an unusual way can still be missed.
 - Duplicate and contradiction checks compare words and code tokens. They catch paraphrases that share a command or file name, not two sentences that mean the same thing in different words.
-- Secret detection is pattern based. A short password with no keyword next to it is not recognised. It leans towards refusing: a sentence such as "the token lifetime is 30minutes" is refused as a secret and has to be reworded.
+- Secret detection is pattern based. Not recognised: a short password with no keyword next to it, a password separated from its keyword by a comma clause ("the key, for the record, is ..."), and a plain-word password after a lower-case name (`password=sunshine` inside a connection string).
+- File guards follow a write through nested shells, `eval`, variables, folders and globs. They do not see `find -delete`, `find -exec rm {}`, `patch`, or a file written by an interpreter one-liner (`python -c`, `node -e`). The secret write guard does cover a one-liner that names the instruction file.
 - A branch that was squash merged and deleted leaves no trace in git. Its memory stays active and is listed for review at session start instead of being retired.

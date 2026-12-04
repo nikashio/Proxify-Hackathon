@@ -1,0 +1,85 @@
+{
+  "id": "j2-dep-manifests-variants",
+  "job": 2,
+  "split": "holdout",
+  "mode": "FM-R05",
+  "title": "Cargo.toml with [[bin]], a renamed package, a range and a sub-table; a Gemfile with parentheses, two constraints and a git source; package.json with a BOM, a git URL, || and optionalDependencies; composer.json with |; go.mod with a one-line require: every anchor holds, and three moved majors go stale naming their manifest",
+  "why": "Real manifests use every form their format allows; a reader that knows one form marks good rules stale.",
+  "setup": {
+    "files": {
+      ".claude/memory/serde-derive.md": "---\nid: serde-derive\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:serde@1\"]\nstrikes: 0\n---\nserde 1: derive on every wire type.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/tokio-runtime.md": "---\nid: tokio-runtime\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:tokio@1\"]\nstrikes: 0\n---\ntokio 1: one multi-thread runtime in main.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/reqwest-client.md": "---\nid: reqwest-client\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:reqwest@0\"]\nstrikes: 0\n---\nreqwest 0.x: share one Client.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/clap-derive.md": "---\nid: clap-derive\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:clap@4\"]\nstrikes: 0\n---\nclap 4: derive API only.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/rails-zeitwerk.md": "---\nid: rails-zeitwerk\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:rails@7\"]\nstrikes: 0\n---\nRails 7: zeitwerk naming for every new file.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/pg-gem.md": "---\nid: pg-gem\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:pg@1\"]\nstrikes: 0\n---\npg 1.x: use exec_params.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/sidekiq-queues.md": "---\nid: sidekiq-queues\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:sidekiq@7\"]\nstrikes: 0\n---\nSidekiq 7: capsules for the slow queue.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/react-concurrent.md": "---\nid: react-concurrent\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:react@18\"]\nstrikes: 0\n---\nReact 18: createRoot everywhere.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/fsevents-optional.md": "---\nid: fsevents-optional\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:fsevents@2\"]\nstrikes: 0\n---\nfsevents 2 stays optional.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/left-pad-fork.md": "---\nid: left-pad-fork\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:left-pad@1\"]\nstrikes: 0\n---\nleft-pad comes from our fork.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/laravel-routes.md": "---\nid: laravel-routes\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:laravel/framework@11\"]\nstrikes: 0\n---\nLaravel 11: routes register in bootstrap/app.php.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/pgx-pool.md": "---\nid: pgx-pool\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:github.com/jackc/pgx/v5@5\"]\nstrikes: 0\n---\npgx 5: pgxpool for every service.\nWhy: Agreed when the dependency was adopted.\n",
+      ".claude/memory/cobra-commands.md": "---\nid: cobra-commands\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Agreed when the dependency was adopted\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:github.com/spf13/cobra@1\"]\nstrikes: 0\n---\ncobra 1: subcommands under cmd/.\nWhy: Agreed when the dependency was adopted.\n",
+      "tools/cli/Cargo.toml": "[package]\nname = \"shop-cli\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"shopctl\"\npath = \"src/main.rs\"\n\n[dependencies]\nserde = { version = \"1.0\", features = [\"derive\"] }\ntokio = { version = \">=1.30, <2\", features = [\"full\"] }\nhttp_client = { package = \"reqwest\", version = \"0.12\" }\n\n[dependencies.clap]\nversion = \"4.5\"\nfeatures = [\"derive\"]\n",
+      "Gemfile": "source \"https://rubygems.org\"\n\ngem(\"rails\", \"~> 7.1\", \">= 7.1.3\")\ngem 'pg', '>= 1.1', '< 2.0'\ngem \"sidekiq\", github: \"sidekiq/sidekiq\"\n",
+      "package.json": "﻿{\n  \"name\": \"shop-web\",\n  \"dependencies\": {\n    \"left-pad\": \"git+https://github.com/example/left-pad.git#v1.3.0\",\n    \"react\": \"^17 || ^18\"\n  },\n  \"optionalDependencies\": { \"fsevents\": \"^2.3.3\" }\n}\n",
+      "legacy/composer.json": "{ \"require\": { \"php\": \"^8.2\", \"laravel/framework\": \"^10.0|^11.0\" } }\n",
+      "services/sync/go.mod": "module example.com/shop/sync\n\ngo 1.22\n\nrequire github.com/spf13/cobra v1.8.0 // indirect\n\nrequire (\n\tgithub.com/jackc/pgx/v5 v5.6.0\n)\n"
+    }
+  },
+  "steps": [
+    {
+      "cli": [
+        "check"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*stale)"
+        },
+        {
+          "memoryCount": {
+            "status": "active",
+            "equals": 13
+          }
+        }
+      ]
+    },
+    {
+      "fs": {
+        "write": {
+          "tools/cli/Cargo.toml": "[package]\nname = \"shop-cli\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"shopctl\"\npath = \"src/main.rs\"\n\n[dependencies]\nserde = { version = \"1.0\", features = [\"derive\"] }\ntokio = { version = \"2\", features = [\"full\"] }\nhttp_client = { package = \"reqwest\", version = \"0.12\" }\n\n[dependencies.clap]\nversion = \"4.5\"\nfeatures = [\"derive\"]\n",
+          "Gemfile": "source \"https://rubygems.org\"\n\ngem(\"rails\", \"~> 8.0\")\ngem 'pg', '>= 1.1', '< 2.0'\ngem \"sidekiq\", github: \"sidekiq/sidekiq\"\n",
+          "package.json": "﻿{\n  \"name\": \"shop-web\",\n  \"dependencies\": {\n    \"left-pad\": \"git+https://github.com/example/left-pad.git#v1.3.0\",\n    \"react\": \"^19\"\n  },\n  \"optionalDependencies\": { \"fsevents\": \"^2.3.3\" }\n}\n"
+        }
+      }
+    },
+    {
+      "cli": [
+        "check"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "tokio-runtime: active -> stale \\(.*Cargo\\.toml has tokio 2"
+        },
+        {
+          "stdout": "rails-zeitwerk: active -> stale \\(.*Gemfile has rails ~> 8\\.0"
+        },
+        {
+          "stdout": "react-concurrent: active -> stale \\(.*package\\.json has react \\^19"
+        },
+        {
+          "memoryCount": {
+            "status": "active",
+            "equals": 10
+          }
+        }
+      ]
+    }
+  ]
+}

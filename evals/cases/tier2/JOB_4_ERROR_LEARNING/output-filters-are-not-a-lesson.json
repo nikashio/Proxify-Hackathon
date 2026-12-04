@@ -1,0 +1,26 @@
+{
+  "id": "j4-output-filters-are-not-a-lesson",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-05",
+  "title": "Two unrelated commands that both end in an output filter (| head, | tail, | cut) are not a lesson; a changed program in front of the same filter still is",
+  "why": "Seen in real use (flywheel e89849bb): a file listing that ended in `| head -40` failed, an unrelated script that ended in `| head -3` worked, and the pair was reported as \"failed, then worked\".",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "docs/setup.md": "Install with yarn.\n"
+    }
+  },
+  "steps": [
+    {"bash": "sed -n 1,40p docs/setup.md; cat docs/missing.md | head -40", "result": {"fail": "cat: docs/missing.md: No such file or directory"}},
+    {"bash": "node scripts/report.js --since 2026-12-01 | head -3", "result": {"ok": "3 lines"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "git log --stat | cut -c1-80", "result": {"fail": "fatal: bad revision"}},
+    {"bash": "ls -la src | cut -c1-120", "result": {"ok": "total 0"}, "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"bash": "npm test | tail -5", "result": {"fail": "npm error Missing script: test"}},
+    {"bash": "yarn test | tail -5", "result": {"ok": "14 tests passed"}, "expect": [{"context": "lesson"}, {"context": "yarn test"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"equals": 0}}
+  ]
+}

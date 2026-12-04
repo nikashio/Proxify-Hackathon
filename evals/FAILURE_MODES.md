@@ -123,6 +123,19 @@ Gaps found by a pre-submission audit of the plugin against its own contract and 
 | FM-A14 | Package manager conflicts knew only Node tools: a switch to `uv` or `gradle` left the old `pip` or `mvn` line unflagged | pre-submission audit | j5-swapped-order-and-tool-families, j5-order-family-budget-variants |
 | FM-A15 | A command that worked once a runner was put in front (`uv pip install`, `poetry run pytest`, `bundle exec rspec`) was not seen as a lesson | pre-submission audit | j4-runner-prefix-lesson, j4-runner-prefix-variants |
 
+## Second review of the audit fixes (FM-R)
+
+Gaps found by attacking the audit fixes themselves, the way a judge would; each was reproduced against the hooks and the CLI before the case was written, and each case fails on the code as it stood before. Source "second review".
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-R01 | A guard that named a runner or wrapper itself (`npx`, `sudo`, `^poetry`) never fired, because those words were skipped to find the real program; a guard that was only a flag (`--no-verify`) was taken for a program name; an option with a value (`npx -p x`, `uv run --with x`), `python -u -m`, `python3.12 -m` or `tool@version` hid the program; a script guard (`deploy.sh`) was dodged with `bash deploy.sh` | second review | j6-guard-names-a-runner, j6-guard-runner-options-variants, j6-script-name-guards |
+| FM-R02 | A multi-word guard blocked unquoted mentions (`echo git push --force is banned`, `grep -rn git push docs/`, a `# comment`), while the real command got through when a shell or `psql` read it from a pipe, a here-string or a heredoc, or `find -exec` ran it | second review | j6-unquoted-text-and-piped-shell |
+| FM-R03 | A guarded file, or an instruction file with a token, was written through `bash -c`, `sudo sh -c`, `eval`, a variable, a script piped into bash, a folder delete, a glob, `mv`, `dd`, `install`, `ln`, `curl -o`, `git checkout`, a lower-case `claude.md` or a python one-liner | second review | j6-nested-shell-writes, j6-nested-shell-writes-variants, s-kept-file-nested-shell-secret, s-kept-file-nested-shell-secret-variants |
+| FM-R04 | Passwords in everyday phrasings were stored ("the password was ...", "with password ...", "... is the staging password", "changed the password to ...", "pw: ...", `mysql --password=`, `MYSQL_PWD=`, `redis-cli -a`, `docker login -p`, `htpasswd -b`), while "use pbkdf2_sha256 as the password hasher" and "the password field is input#password1" were refused | second review | s-prose-phrasing-gaps, s-prose-phrasing-variants, s-cli-credential-forms-variants |
+| FM-R05 | The first `"pkg[extra]"` line ended the `pyproject.toml` dependency list, a commented-out line counted as declared, `>=4.2,<6` held only for 4, and `[[bin]]`, a renamed Cargo package, Gemfile parentheses, a git URL with digits, a BOM, `requirements/` folders and `optionalDependencies` were misread, so good rules went stale | second review | j2-dep-manifests-real-world, j2-dep-manifests-variants |
+| FM-R06 | A regex guard ran once per command part, so a generated script of 100,000 short commands held the hook for 14 seconds | second review | j6-long-command-bounded-time |
+
 ## Visibility (FM-V)
 
 The owner used the plugin every day and could not tell whether it did anything, or what it let slip. Source "owner request": these come from using the plugin, not from the mined history.

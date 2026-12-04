@@ -141,7 +141,7 @@ export function tokensOf(chars) {
 /** @typedef {{ git: string[], expect?: Assertion[] }} GitStep */
 /** @typedef {StepBase & { prompt: string }} PromptStep */
 /** @typedef {'run' | { ok: string } | { fail: string }} BashResult */
-/** @typedef {StepBase & { bash: string, result?: BashResult }} BashStep */
+/** @typedef {StepBase & { bash: string | FileGen, result?: BashResult }} BashStep */
 /** @typedef {'Edit' | 'MultiEdit' | 'NotebookEdit'} EditTool */
 /** @typedef {{ file: string, old: string, new: string, tool?: EditTool }} EditSpec */
 /** @typedef {StepBase & { edit: EditSpec, tool?: EditTool }} EditStep */
@@ -550,7 +550,9 @@ function validateStep(s, where) {
   if ((kind === 'cli' || kind === 'git') && !(Array.isArray(v) && v.every(str))) errs.push(`${where}: ${kind} must be a string array`);
   if (kind === 'fs' && !isObj(v)) errs.push(`${where}: fs must be an object`);
   if (kind === 'hook' && s.input !== undefined && !isObj(s.input)) errs.push(`${where}: input must be an object`);
-  if ((kind === 'prompt' || kind === 'bash' || kind === 'read') && !str(v)) errs.push(`${where}: ${kind} must be a string`);
+  const longBash = kind === 'bash' && isObj(v) && typeof v.lines === 'string' && typeof v.count === 'number' && v.count >= 1 && v.count <= 200000;
+  if ((kind === 'prompt' || kind === 'bash' || kind === 'read') && !str(v) && !longBash) errs.push(`${where}: ${kind} must be a string${kind === 'bash' ? ' or {lines, count 1..200000}' : ''}`);
+  if (longBash && s.result === 'run') errs.push(`${where}: a generated bash command cannot be "run"`);
   if (kind === 'bash' && s.result !== undefined) {
     const r = s.result;
     const ok = r === 'run' || (isObj(r) && Object.keys(r).length === 1 && (str(r.ok) || str(r.fail)));
@@ -1178,18 +1180,20 @@ async function runDriverStep(step, n, env, base) {
     return finish('sessionEnd', await fire('SessionEnd', { reason: step.sessionEnd.reason ?? 'exit' }, ''), {});
   }
   if ('bash' in step) {
-    const toolInput = { command: step.bash };
+    // {lines, count}: a long command of many lines, for checks of bounded time
+    const command = typeof step.bash === 'string' ? step.bash : materialise(step.bash).trimEnd();
+    const toolInput = { command };
     const pre = await fire('PreToolUse', { tool_name: 'Bash', tool_input: toolInput }, 'Bash');
     // scrub before clipping: a fake cut in half could not be scrubbed from the report later
-    const label = `bash ${clip(env.fakes.scrub(step.bash), 40)}`;
+    const label = `bash ${clip(env.fakes.scrub(command), 40)}`;
     if (pre.decision === 'deny' || pre.implicit) return finish(label, pre, { ran: pre.decision !== 'deny' });
     const outcome = step.result ?? { ok: '' };
     /** @type {{ code: number | null, stdout: string, stderr: string }} */
     let cmd;
     if (outcome === 'run') {
-      const bad = runnablePrograms(step.bash);
+      const bad = runnablePrograms(command);
       if (bad) throw new Error(`bash "run" only executes nsit commands, chained only with echo, printf, true or false (cases stay hermetic); got "${bad}"`);
-      const r = await exec('sh', ['-c', step.bash], { cwd: env.sessionDir, env: childEnv(env), timeoutMs: stepLimit(env) });
+      const r = await exec('sh', ['-c', command], { cwd: env.sessionDir, env: childEnv(env), timeoutMs: stepLimit(env) });
       cmd = { code: r.code, stdout: r.stdout, stderr: r.stderr + (r.error ? `\n${r.error}` : '') };
     } else if ('ok' in outcome) cmd = { code: 0, stdout: outcome.ok, stderr: '' };
     else cmd = { code: 1, stdout: '', stderr: outcome.fail };
