@@ -63,7 +63,7 @@ function denyReason(m) {
   return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} (guard ${m.id})`;
 }
 
-const SESSION_START_MAX_CHARS = 1000 * 4; // the contract allows 1,500 tokens; stay well under
+const SESSION_START_MAX_CHARS = 800 * 4; // the contract allows 1,500 tokens; stay well under
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags (bounded). */
 export function onSessionStart(input, ctx) {
@@ -80,10 +80,10 @@ export function onSessionStart(input, ctx) {
   const staleLines = stale.map((m) => {
     const broken = m.anchors ? brokenAnchor(m.anchors, ctx.projectDir, true) : null;
     const what = broken ? broken.reason : 'an anchor is broken';
-    return redact(`- [${m.id}] stale, needs review: ${what}. It said: "${clip(m.rule, 120)}" Verify, then supersede or retire it.`, ctx.projectDir);
+    return redact(`- Stale, needs review (not true until verified; supersede or retire it) [${m.id}]: "${clip(m.rule, 120)}", ${what}.`, ctx.projectDir);
   });
   const head = [PROTOCOL];
-  const tail = staleLines.length ? ['', 'Needs review, do not treat as true:', ...staleLines] : [];
+  const tail = staleLines.length ? ['', ...staleLines] : [];
   let used = head.join('\n').length + tail.join('\n').length + 120;
   /** @type {string[]} */
   const memLines = [];
@@ -94,7 +94,7 @@ export function onSessionStart(input, ctx) {
     used += line.length + 1;
   }
   const lines = [...head];
-  if (memLines.length) lines.push('', 'Project memories (active):', ...memLines);
+  if (memLines.length) lines.push('', 'Project memories:', ...memLines);
   if (memLines.length < globals.length) lines.push(`- ${globals.length - memLines.length} more active memories not shown; run \`nsit list\` to see them.`);
   lines.push(...tail);
   return context('SessionStart', lines.join('\n'));
