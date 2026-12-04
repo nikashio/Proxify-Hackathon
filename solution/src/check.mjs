@@ -49,6 +49,51 @@ function inProject(projectDir, rel) {
   return r.startsWith('..') || path.isAbsolute(r) ? null : abs;
 }
 
+/** @type {Map<string, 'merged' | 'open' | 'merged-deleted' | 'missing' | 'unknown'>} */
+const branchCache = new Map();
+
+/**
+ * Where a `gitBranchMerged` branch stands: merged into HEAD, still open, merged and
+ * deleted (a merge commit subject names it), missing (exists nowhere, no merge found),
+ * or unknown (no git, or a value starting with `-`, which is never handed to git).
+ * @param {string} projectDir
+ * @param {string} name
+ * @returns {'merged' | 'open' | 'merged-deleted' | 'missing' | 'unknown'}
+ */
+export function branchState(projectDir, name) {
+  const key = `${projectDir}\u0000${name}`;
+  const cached = branchCache.get(key);
+  if (cached) return cached;
+  /** @type {'merged' | 'open' | 'merged-deleted' | 'missing' | 'unknown'} */
+  let state = 'unknown';
+  if (!name.startsWith('-')) {
+    const refs = git(projectDir, ['for-each-ref', '--format=%(refname)', `refs/heads/${name}`, `refs/remotes/origin/${name}`]);
+    const ref = refs && refs.status === 0 ? refs.stdout.split('\n').filter(Boolean).find((r) => r === `refs/heads/${name}` || r === `refs/remotes/origin/${name}`) : undefined;
+    if (refs && ref) {
+      const r = git(projectDir, ['merge-base', '--is-ancestor', ref, 'HEAD']);
+      state = r && r.status === 0 ? 'merged' : 'open';
+    } else if (refs) {
+      const log = git(projectDir, ['log', '--merges', '--format=%s', 'HEAD']);
+      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const subject = new RegExp(`^(?:Merge branch '${esc}'(?: into .*)?|Merge pull request #\\d+ from [^/\\s]+/${esc})$`, 'm');
+      state = log && log.status === 0 && subject.test(log.stdout) ? 'merged-deleted' : 'missing';
+    }
+  }
+  branchCache.set(key, state);
+  return state;
+}
+
+/**
+ * The branch a memory waits for when that branch exists nowhere and left no merge, or null.
+ * @param {Memory} m
+ * @param {string} projectDir
+ * @returns {string | null}
+ */
+export function waitingBranch(m, projectDir) {
+  const name = m.until?.gitBranchMerged;
+  return name && m.status === 'active' && branchState(projectDir, name) === 'missing' ? name : null;
+}
+
 /**
  * The reason an end condition is met, or null.
  * @param {Until} until
@@ -71,9 +116,10 @@ export function untilMet(until, projectDir) {
     return r && r.status === 0 && r.stdout.trim() ? `until met: tag ${until.gitTag} exists` : null;
   }
   if (until.gitBranchMerged) {
-    if (until.gitBranchMerged.startsWith('-')) return null;
-    const r = git(projectDir, ['merge-base', '--is-ancestor', until.gitBranchMerged, 'HEAD']);
-    return r && r.status === 0 ? `until met: branch ${until.gitBranchMerged} is merged` : null;
+    const b = branchState(projectDir, until.gitBranchMerged);
+    if (b === 'merged') return `until met: branch ${until.gitBranchMerged} is merged`;
+    if (b === 'merged-deleted') return `until met: branch ${until.gitBranchMerged} was merged and deleted`;
+    return null;
   }
   return null;
 }
@@ -160,9 +206,10 @@ export function brokenAnchor(anchors, projectDir, withRenames = false) {
 /**
  * Evaluate every active (and stale) memory; write status changes.
  * @param {string} projectDir
+ * @param {boolean} [withRenames] look up renamed files for the reason (nsit check; SessionStart does it only for the lines it shows)
  * @returns {{ changes: CheckChange[], memories: Memory[] }}
  */
-export function runCheck(projectDir) {
+export function runCheck(projectDir, withRenames = true) {
   const memories = loadMemories(projectDir);
   /** @type {CheckChange[]} */
   const changes = [];
@@ -175,7 +222,7 @@ export function runCheck(projectDir) {
       changes.push({ id: m.id, from, to: 'retired', reason: met });
       continue;
     }
-    const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir, from === 'active') : null;
+    const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir, withRenames && from === 'active') : null;
     if (broken && from === 'active') {
       Object.assign(m, updateMemory(m, (x) => { x.status = 'stale'; }));
       changes.push({ id: m.id, from, to: 'stale', reason: broken.reason });

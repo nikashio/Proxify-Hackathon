@@ -70,6 +70,30 @@ function memoryLine(m, withWho) {
 }
 
 /**
+ * Lines for scoped memories, most recent first, within the per-call budget; the ones
+ * shown are marked as injected, the rest stay unshown for the next matching call.
+ * @param {Memory[]} list
+ * @param {import('./scratch.mjs').SessionState} state
+ * @returns {string[]}
+ */
+function injectWithinBudget(list, state) {
+  if (!list.length) return [];
+  const sorted = [...list].sort((x, y) => (y.when || '').localeCompare(x.when || ''));
+  const lines = ['Project memory:'];
+  let used = 100;
+  for (const m of sorted) {
+    const line = memoryLine(m, false);
+    if (lines.length > 1 && used + line.length + 1 > INJECT_MAX_CHARS) break;
+    lines.push(line);
+    used += line.length + 1;
+    state.injected.push(m.id);
+  }
+  const more = sorted.length - (lines.length - 1);
+  if (more > 0) lines.push(`- ${more} more memories match; they come up at the next matching call.`);
+  return lines;
+}
+
+/**
  * Deny reason for a guard: "<rule>. Why: <why>. Instead: <instead>".
  * @param {Memory} m
  * @returns {string}
@@ -80,10 +104,14 @@ function denyReason(m) {
 }
 
 const SESSION_START_MAX_CHARS = 800 * 4; // the contract allows 1,500 tokens; stay well under
+/** Stale and needs-review lines shown at session start, most recent first. */
+const MAX_REVIEW_LINES = 10;
+/** Memories injected by one PreToolUse or UserPromptSubmit call: at most 1,500 tokens. */
+const INJECT_MAX_CHARS = 1500 * 4;
 
-/** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags (bounded). */
+/** @type {Handler} Run `check`, then inject the capture protocol, global memories and review lines (bounded). */
 export async function onSessionStart(input, ctx) {
-  const { runCheck, brokenAnchor } = await loadCheck();
+  const { runCheck, brokenAnchor, waitingBranch } = await loadCheck();
   if (input.source === 'compact' || input.source === 'clear') {
     const state = loadState(ctx.dataDir, input.session_id);
     if (state.injected.length) {
@@ -91,17 +119,11 @@ export async function onSessionStart(input, ctx) {
       saveState(ctx.dataDir, input.session_id, state);
     }
   }
-  const { memories } = runCheck(ctx.projectDir);
-  const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort((x, y) => (y.when || '').localeCompare(x.when || ''));
-  const stale = memories.filter((m) => m.status === 'stale');
-  const staleLines = stale.map((m) => {
-    const broken = m.anchors ? brokenAnchor(m.anchors, ctx.projectDir, true) : null;
-    const what = broken ? broken.reason : 'an anchor is broken';
-    return redact(`- Stale, needs review (not true until verified; supersede or retire it) [${m.id}]: "${clip(m.rule, 120)}", ${what}.`, ctx.projectDir);
-  });
-  const head = [PROTOCOL];
-  const tail = staleLines.length ? ['', ...staleLines] : [];
-  let used = head.join('\n').length + tail.join('\n').length + 120;
+  const { memories } = runCheck(ctx.projectDir, false);
+  const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
+  const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
+  const review = memories.filter((m) => m.status === 'stale' || waitingBranch(m, ctx.projectDir)).sort(byWhen);
+  let used = PROTOCOL.length + 200;
   /** @type {string[]} */
   const memLines = [];
   for (const m of globals) {
@@ -110,10 +132,22 @@ export async function onSessionStart(input, ctx) {
     memLines.push(line);
     used += line.length + 1;
   }
-  const lines = [...head];
+  /** @type {string[]} */
+  const reviewLines = [];
+  for (const m of review.slice(0, MAX_REVIEW_LINES)) {
+    const branch = m.status === 'stale' ? null : waitingBranch(m, ctx.projectDir);
+    const broken = !branch && m.anchors ? brokenAnchor(m.anchors, ctx.projectDir, true) : null;
+    const what = branch ? `waits for branch ${branch}, which does not exist here` : broken ? broken.reason : 'an anchor is broken';
+    const line = redact(`- ${branch ? 'Needs review' : 'Stale, needs review'} (not true until verified; supersede or retire it) [${m.id}]: "${clip(m.rule, 120)}", ${what}.`, ctx.projectDir);
+    if (used + line.length + 1 > SESSION_START_MAX_CHARS) break;
+    reviewLines.push(line);
+    used += line.length + 1;
+  }
+  const lines = [PROTOCOL];
   if (memLines.length) lines.push('', 'Project memories:', ...memLines);
   if (memLines.length < globals.length) lines.push(`- ${globals.length - memLines.length} more active memories not shown; run \`nsit list\` to see them.`);
-  lines.push(...tail);
+  if (reviewLines.length) lines.push('', ...reviewLines);
+  if (reviewLines.length < review.length) lines.push(`- ${review.length - reviewLines.length} more memories need review; run \`nsit list --all\`.`);
   return context('SessionStart', lines.join('\n'));
 }
 
@@ -128,12 +162,7 @@ export async function onUserPromptSubmit(input, ctx) {
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   const matched = memoriesForPrompt(active, prompt).filter((m) => !state.injected.includes(m.id));
   const stillActive = matched.length ? (await loadCheck()).stillActive : null;
-  for (const m of matched) {
-    if (!stillActive || !stillActive(m, ctx.projectDir)) continue;
-    state.injected.push(m.id);
-    lines.push(memoryLine(m, false));
-  }
-  if (lines.length) lines.unshift('Project memory:');
+  lines.push(...injectWithinBudget(matched.filter((m) => !!stillActive && stillActive(m, ctx.projectDir)), state));
   const signal = durableSignal(head(prompt, 4000));
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 90) });
   if (signal === 'strong') {
@@ -240,13 +269,7 @@ export async function onPreToolUse(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   const guardIds = guarded.map((g) => g.id);
   const lines = [];
-  for (const m of scoped) {
-    if (guardIds.includes(m.id) || state.injected.includes(m.id) || m.scope.global) continue;
-    if (!live(m)) continue;
-    state.injected.push(m.id);
-    lines.push(memoryLine(m, false));
-  }
-  if (lines.length) lines.unshift('Project memory:');
+  lines.push(...injectWithinBudget(scoped.filter((m) => !guardIds.includes(m.id) && !state.injected.includes(m.id) && !m.scope.global && live(m)), state));
   for (const g of guarded) {
     lines.push(`Guard warning, the next match is blocked: ${denyReason(g)}`);
     if (!state.injected.includes(g.id)) state.injected.push(g.id);

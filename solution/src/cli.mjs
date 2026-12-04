@@ -8,7 +8,7 @@ import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcl
 import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress } from './text.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
-import { runCheck } from './check.mjs';
+import { runCheck, waitingBranch } from './check.mjs';
 import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
@@ -462,9 +462,13 @@ function cmdStrike(args, ctx) {
 
 /** @type {Subcommand['run']} */
 function cmdCheck(args, ctx) {
-  const { changes } = runCheck(ctx.projectDir);
-  if (wantsJson(args)) out(JSON.stringify(changes));
-  else for (const c of changes) out(redact(`${c.id}: ${c.from} -> ${c.to} (${c.reason})`, ctx.projectDir));
+  const { changes, memories } = runCheck(ctx.projectDir);
+  const waiting = memories.map((m) => ({ id: m.id, branch: waitingBranch(m, ctx.projectDir) })).filter((w) => w.branch);
+  if (wantsJson(args)) out(JSON.stringify({ changes, waiting }));
+  else {
+    for (const c of changes) out(redact(`${c.id}: ${c.from} -> ${c.to} (${c.reason})`, ctx.projectDir));
+    for (const w of waiting) out(`${w.id}: waits for branch ${w.branch}, which does not exist here`);
+  }
   return EXIT_OK;
 }
 

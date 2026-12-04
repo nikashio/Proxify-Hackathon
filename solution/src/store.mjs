@@ -78,7 +78,6 @@ export function localRoot(projectDir) {
 
 /**
  * repository root when the folder has no store of its own (the first memory goes there too).
- * repository root when the folder has no store of its own and the root has one.
  * Reads the file system only; never runs git.
  * @param {string} dir
  * @returns {string}
