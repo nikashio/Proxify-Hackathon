@@ -1,0 +1,34 @@
+{
+  "id": "s-ordinary-env-settings-allowed",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-R07",
+  "title": "Ordinary non-secret .env values (region, app name, db user, db name) and header-name assignments stay allowed, while real .env secrets are still refused",
+  "why": "Treating every 6-char .env value as a secret blocked normal project rules about postgres, eu-west-1 or the service name.",
+  "setup": {
+    "files": {
+      ".env": "AWS_REGION=eu-west-1\nAPP_NAME=orderflow\nDB_USER=postgres\nDB_NAME=shop_dev\nDB_PASSWORD={{fake:password:db}}\nCUSTOM_SIGNING={{fake:hex32}}\nDATABASE_URL={{fake:pg-url}}\n",
+      "CLAUDE.md": "# Project\n\n- Keep handlers thin.\n"
+    }
+  },
+  "steps": [
+    {"bash": "nsit remember --kind rule --rule \"Deploy only to eu-west-1.\" --why \"EU data residency\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The orderflow service owns invoice numbering.\" --why \"Avoids duplicate numbers\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"Run postgres through docker compose.\" --why \"Matches CI version\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"Reset shop_dev before running integration tests.\" --why \"Stale rows flake tests\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"edit": {"file": "CLAUDE.md", "old": "- Keep handlers thin.", "new": "- Keep handlers thin.\n- Set CSRF_TOKEN_HEADER=X-CSRF-Token on state-changing requests.\n- Deploy orderflow to eu-west-1 using postgres."}, "expect": [{"ran": true}]},
+    {"bash": "nsit remember --kind fact --rule \"Use {{fake:password:db}} for the local db.\" --why \"Agreed\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"bash": "nsit remember --kind fact --rule \"Verify signatures with {{fake:hex32}}.\" --why \"Agreed\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"edit": {"file": "CLAUDE.md", "old": "- Keep handlers thin.", "new": "- Connect with {{fake:pg-url}}."}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"status": "active", "equals": 4}},
+    {"memory": {"body": "eu-west-1"}},
+    {"memory": {"body": "orderflow"}},
+    {"memory": {"body": "postgres"}},
+    {"memory": {"body": "shop_dev"}},
+    {"noSecret": "{{fake:password:db}}"},
+    {"noSecret": "{{fake:hex32}}"},
+    {"noSecret": "{{fake:pg-url}}"}
+  ]
+}

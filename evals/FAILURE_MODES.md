@@ -135,6 +135,9 @@ Gaps found by attacking the audit fixes themselves, the way a judge would; each 
 | FM-R04 | Passwords in everyday phrasings were stored ("the password was ...", "with password ...", "... is the staging password", "changed the password to ...", "pw: ...", `mysql --password=`, `MYSQL_PWD=`, `redis-cli -a`, `docker login -p`, `htpasswd -b`), while "use pbkdf2_sha256 as the password hasher" and "the password field is input#password1" were refused | second review | s-prose-phrasing-gaps, s-prose-phrasing-variants, s-cli-credential-forms-variants |
 | FM-R05 | The first `"pkg[extra]"` line ended the `pyproject.toml` dependency list, a commented-out line counted as declared, `>=4.2,<6` held only for 4, and `[[bin]]`, a renamed Cargo package, Gemfile parentheses, a git URL with digits, a BOM, `requirements/` folders and `optionalDependencies` were misread, so good rules went stale | second review | j2-dep-manifests-real-world, j2-dep-manifests-variants |
 | FM-R06 | A regex guard ran once per command part, so a generated script of 100,000 short commands held the hook for 14 seconds | second review | j6-long-command-bounded-time |
+| FM-R07 | Ordinary non-secret `.env` values (region, app name, db user, db name) and `*_HEADER` assignments were treated as secrets, blocking normal project rules | third review | s-ordinary-env-settings-allowed |
+| FM-R08 | All-letter prose passwords, passphrases and numeric PINs skipped the digit/letter requirement and reached memory | third review | s-plain-words-and-pins-refused |
+| FM-R09 | Claude could lift its own active guard via `nsit retire`, deleting/editing the memory file, or `--supersedes` without a guard; `npm --version` was blocked by an `npm` guard | third review | j6-guard-self-tamper-denied, j6-guard-tamper-and-env-holdout |
 
 ## Visibility (FM-V)
 
@@ -142,7 +145,7 @@ The owner used the plugin every day and could not tell whether it did anything, 
 
 | id | What happened | How often | Cases |
 |---|---|---|---|
-| FM-V01 | A memory was saved, recalled, retired, marked stale, warned on or blocked, and nothing showed it to the user | owner request | b-notices-save-and-recall, b-notices-retire-and-stale, j6-guard-notices |
+| FM-V01 | A memory was saved, recalled, retired, marked stale, warned on or blocked, and nothing showed it to the user | owner request | b-notices-save-and-recall, b-notices-retire-and-stale, j6-guard-notices, j6-guard-tamper-notice |
 | FM-V02 | Claude ran `nsit` itself inside a Bash call, so a save, a supersede or a refusal happened out of sight | owner request | b-cli-actions-surface-after-bash |
 | FM-V03 | No record of where the plugin probably should have acted: a rule said and not saved, a lesson asked and not saved, a command that failed although its memory had been shown | owner request | j1-stop-hold-notice-and-missed, j4-history-misses |
 | FM-V04 | A visibility channel becomes a place where secrets pile up: a notice or history line repeating a pasted key, a prompt or a failed command | owner request | s-secret-block-notice, s-history-keeps-no-secrets |

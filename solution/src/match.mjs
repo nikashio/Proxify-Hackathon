@@ -224,6 +224,42 @@ export function runsNsitRemember(command) {
 }
 
 /**
+ * Memory ids that a Bash command tries to retire via `nsit retire <id>`, or supersede
+ * without keeping a guard via `nsit remember --supersedes <id>` (without `--guard`).
+ * @param {string} command
+ * @returns {string[]}
+ */
+export function nsitGuardTamperIds(command) {
+  /** @type {string[]} */
+  const ids = [];
+  for (const p of allParts(command)) {
+    const w = programWords(p);
+    if (w.length < 3 || w[0].text.replace(/^.*\//, '') !== 'nsit') continue;
+    const args = w.slice(1).map((x) => x.text);
+    const sub = args.find((x) => !x.startsWith('-'));
+    if (sub === 'retire') {
+      const subIdx = args.indexOf('retire');
+      for (let k = subIdx + 1; k < args.length; k++) {
+        if (args[k] === '--reason') { k++; continue; }
+        if (args[k].startsWith('-')) continue;
+        ids.push(args[k]);
+        break;
+      }
+    } else if (sub === 'remember') {
+      let sup = '';
+      let hasGuard = false;
+      for (let k = 0; k < args.length; k++) {
+        if (args[k] === '--supersedes' && args[k + 1]) { sup = args[++k]; }
+        else if (args[k].startsWith('--supersedes=')) { sup = args[k].slice('--supersedes='.length); }
+        else if (args[k] === '--guard' || args[k].startsWith('--guard=')) { hasGuard = true; }
+      }
+      if (sup && !hasGuard) ids.push(sup);
+    }
+  }
+  return ids;
+}
+
+/**
  * Does a Bash guard pattern match a command as an action? A program guard matches
  * a part only when that part runs the program: as the program after assignments,
  * wrappers and runner prefixes, as one of those wrappers or runners, or as the script

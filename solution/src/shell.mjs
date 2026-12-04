@@ -444,6 +444,7 @@ export function runs(part) {
   const names = commandHeads(part.words).heads.map((h) => base(part.words[h].text));
   const w = programWords(part);
   if (!w.length) return names;
+  if (!names.length && w.length === 2 && /^(?:--version|-v|-V|--help|-h)$/.test(w[1].text)) return [];
   const prog = base(w[0].text).replace(/(?<=.)@.*$/, '');
   names.push(prog);
   if (INTERPRETERS.has(prog) || PYTHON.test(prog)) {

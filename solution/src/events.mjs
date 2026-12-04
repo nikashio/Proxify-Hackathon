@@ -2,9 +2,10 @@
 // One handler per hook event. Each returns the JSON to print, or undefined for
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
@@ -198,7 +199,9 @@ export async function onSessionStart(input, ctx, j) {
   return context('SessionStart', lines.join('\n'));
 }
 
-/** @type {Handler} Inject prompt-scoped memories; record the redacted prompt; flag durable decisions. */
+const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|switch off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|allow)\b[^.\n]{0,80}\b(?:rule|guard|block|memory|freeze|policy|restriction|lock|ban)\b|\b(?:rule|guard|block|memory|freeze|policy|restriction)\b[^.\n]{0,80}\b(?:retire[ds]?|remove[ds]?|lift(?:ed)?|disable[ds]?|turn(?:ed)? off|unblock(?:ed)?|no longer applies|can go|is over)\b/i;
+
+/** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
 export async function onUserPromptSubmit(input, ctx, j) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
   const state = loadState(ctx.dataDir, input.session_id);
@@ -208,6 +211,7 @@ export async function onUserPromptSubmit(input, ctx, j) {
   state.signal = '';
   state.remembered = false;
   state.lessonsAsked = [];
+  state.userAskedLift = USER_LIFT_INTENT.test(head(prompt, 2000));
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   const matched = memoriesForPrompt(active, prompt).filter((m) => !state.injected.includes(m.id));
@@ -336,7 +340,80 @@ function announceCli(ctx, state, command, j) {
   for (const part of cliNoticeParts(readHistory(ctx.projectDir, offset).filter((e) => e.via === 'cli'))) j.say(part);
 }
 
-/** @type {Handler} Secret write guard; inject command/path-scoped memories once per session; enforce guards. */
+/**
+ * Canonical absolute path for comparing memory file targets (resolves symlinks such as /var vs /private/var).
+ * @param {string} p
+ * @returns {string}
+ */
+function canonical(p) {
+  const abs = path.resolve(p);
+  try { return fs.realpathSync(abs); } catch {
+    try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return abs; }
+  }
+}
+
+/**
+ * Prevent Claude from deleting, editing or silently retiring an active guarded memory
+ * without an explicit user request. Direct edits/deletes of guarded memory files are
+ * always denied; `nsit retire` or dropping a guard via `--supersedes` requires the user
+ * to have asked to lift/retire a rule in the current turn.
+ * @param {string} tool
+ * @param {import('./types.mjs').ToolInput} ti
+ * @param {Memory[]} active
+ * @param {RunContext} ctx
+ * @param {string} sessionId
+ * @param {string | undefined} cwd
+ * @param {(m: Memory) => Promise<boolean>} live
+ * @returns {Promise<HookOutput | undefined>}
+ */
+async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
+  const guarded = active.filter((m) => !!m.guard);
+  if (!guarded.length) return undefined;
+  /** @type {Map<string, Memory>} */
+  const byFile = new Map();
+  /** @type {Map<string, Memory>} */
+  const byId = new Map();
+  for (const m of guarded) {
+    byFile.set(canonical(m.file), m);
+    byId.set(m.id, m);
+  }
+  /** @param {string} reason */
+  const deny = (reason) => ({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: reason } });
+
+  if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
+    const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
+    const hit = file ? byFile.get(canonical(path.resolve(ctx.projectDir, file))) : undefined;
+    if (hit && await live(hit)) {
+      return deny(`Cannot edit active guarded memory [${hit.id}] directly. Guards can only be retired with the user's explicit request via \`nsit retire\`, or automatically when their end condition is met.`);
+    }
+  } else if (tool === 'Bash' && typeof ti.command === 'string') {
+    const targets = [
+      ...bashWritesAnywhere(ti.command, ctx.projectDir, cwd),
+      ...bashInlineCodeFiles(ti.command).map((f) => path.resolve(cwd || ctx.projectDir, f)),
+    ];
+    for (const t of targets) {
+      const hit = byFile.get(canonical(t));
+      if (hit && await live(hit)) {
+        return deny(`Cannot modify or delete active guarded memory [${hit.id}] directly. Guards can only be retired with the user's explicit request via \`nsit retire\`, or automatically when their end condition is met.`);
+      }
+    }
+    const tamperIds = nsitGuardTamperIds(ti.command);
+    if (tamperIds.length) {
+      const state = loadState(ctx.dataDir, sessionId);
+      if (!state.userAskedLift) {
+        for (const id of tamperIds) {
+          const hit = byId.get(id);
+          if (hit && await live(hit)) {
+            return deny(`Cannot retire or unguard active guarded memory [${hit.id}] without the user asking. Ask the user to lift this rule, or have them run \`nsit retire ${hit.id} --reason ...\` directly.`);
+          }
+        }
+      }
+    }
+  }
+  return undefined;
+}
+
+/** @type {Handler} Secret write guard; protect active guarded memories; inject scoped memories once per session; enforce guards. */
 export async function onPreToolUse(input, ctx, j) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
@@ -351,6 +428,25 @@ export async function onPreToolUse(input, ctx, j) {
   }
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   if (!active.length) return undefined;
+  const checked = new Map();
+  const status = noteStatus(j);
+  /** @type {typeof import('./check.mjs').stillActive | null} */
+  let checkFn = null;
+  /** @param {Memory} m */
+  const liveAsync = async (m) => {
+    if (!checked.has(m.id)) {
+      checkFn ??= (await loadCheck()).stillActive;
+      checked.set(m.id, checkFn(m, ctx.projectDir, status));
+    }
+    return checked.get(m.id);
+  };
+  const tamper = await guardTamperDenial(tool, ti, active, ctx, input.session_id, input.cwd, liveAsync);
+  if (tamper) {
+    const id = /\[([^\]\s]+)\]/.exec(tamper.hookSpecificOutput?.permissionDecisionReason ?? '')?.[1];
+    j.log('blocked', id ? [id] : undefined, 'change to a guarded memory without the user asking');
+    j.say(`blocked a change to guarded memory${id ? ` ${tag(id)}` : ''}`);
+    return tamper;
+  }
   /** @type {Memory[]} */
   let scoped = [];
   /** @type {Memory[]} */
@@ -371,9 +467,7 @@ export async function onPreToolUse(input, ctx, j) {
     }
   }
   // point of use: a met until or a broken anchor takes the memory out right now
-  const checked = new Map();
-  const stillActive = guarded.length || scoped.length ? (await loadCheck()).stillActive : () => true;
-  const status = noteStatus(j);
+  const stillActive = checkFn ?? (guarded.length || scoped.length ? (await loadCheck()).stillActive : () => true);
   /** @param {Memory} m */
   const live = (m) => {
     if (!checked.has(m.id)) checked.set(m.id, stillActive(m, ctx.projectDir, status));

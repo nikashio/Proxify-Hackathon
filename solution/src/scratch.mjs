@@ -35,11 +35,12 @@ import { writeAtomic } from './store.mjs';
  * @property {string[]} lessonsAsked  lesson-check pairs asked this turn (redacted)
  * @property {string[]} missed        memory ids already logged as "recalled but the command still failed"
  * @property {Record<string, number>} cliOffsets history size before a Bash call that runs nsit, keyed by a hash of the command
+ * @property {boolean} userAskedLift  whether the current turn's prompt asked to retire or lift a rule/guard
  */
 
 /** @returns {SessionState} */
 function emptyState() {
-  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, signal: '', remembered: false, lessonsAsked: [], missed: [], cliOffsets: {} };
+  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, signal: '', remembered: false, lessonsAsked: [], missed: [], cliOffsets: {}, userAskedLift: false };
 }
 
 /**
@@ -84,6 +85,7 @@ export function loadState(dataDir, sessionId) {
       if (raw.cliOffsets && typeof raw.cliOffsets === 'object' && !Array.isArray(raw.cliOffsets)) {
         for (const [k, v] of Object.entries(raw.cliOffsets)) if (typeof v === 'number') s.cliOffsets[k] = v;
       }
+      if (raw.userAskedLift === true) s.userAskedLift = true;
     }
     return s;
   } catch {
