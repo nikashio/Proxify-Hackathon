@@ -233,10 +233,12 @@ export function bashWritesAnywhere(command, projectDir, cwd) {
 export function bashPaths(command, projectDir, cwd) {
   /** @type {string[]} */
   const out = [];
+  let stats = 0;
   for (const w of pathWords(parseCommand(command))) {
     if (w.startsWith('~') || /^[a-z][a-z0-9+.-]*:\/\//i.test(w)) continue;
     const abs = path.resolve(cwd || projectDir, w);
     if (!w.includes('/')) {
+      if (++stats > 200) continue; // bounded time: look up at most 200 bare words
       try { if (!fs.statSync(abs).isFile()) continue; } catch { continue; }
     }
     const rel = relativeToProject(abs, projectDir);

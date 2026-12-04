@@ -22,6 +22,18 @@ const loadCheck = () => import('./check.mjs');
 const loadLint = () => import('./lint.mjs');
 
 const RECENT_TOOL_CALLS = 20;
+/** Margin kept past a clip point, so a secret straddling the cut is still found and redacted. */
+const CLIP_MARGIN = 1024;
+
+/**
+ * The first n characters plus a margin: long input is cut before it is scanned (bounded time).
+ * @param {string} text
+ * @param {number} n
+ * @returns {string}
+ */
+function head(text, n) {
+  return text.length > n + CLIP_MARGIN ? text.slice(0, n + CLIP_MARGIN) : text;
+}
 const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
 
 const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
@@ -109,7 +121,7 @@ export async function onSessionStart(input, ctx) {
 export async function onUserPromptSubmit(input, ctx) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
   const state = loadState(ctx.dataDir, input.session_id);
-  const safePrompt = redact(prompt, ctx.projectDir);
+  const safePrompt = redact(head(prompt, 500), ctx.projectDir);
   state.prompts = [...state.prompts, clip(safePrompt, 500)].slice(-20);
   state.pending = []; // a new turn starts
   state.written = [];
@@ -123,7 +135,7 @@ export async function onUserPromptSubmit(input, ctx) {
     lines.push(memoryLine(m, false));
   }
   if (lines.length) lines.unshift('Project memory:');
-  const signal = durableSignal(prompt);
+  const signal = durableSignal(head(prompt, 4000));
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 90) });
   if (signal === 'strong') {
     lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.');
@@ -265,7 +277,7 @@ export function onPostToolUse(input, ctx) {
     return undefined;
   }
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
-  const safeCommand = redact(command, ctx.projectDir);
+  const safeCommand = redact(head(command, 500), ctx.projectDir);
   const failure = [...state.failures].reverse().find((f) => !f.used && similarCommands(f.command, safeCommand));
   if (!failure) {
     saveState(ctx.dataDir, input.session_id, state);
@@ -291,7 +303,7 @@ export function onPostToolUseFailure(input, ctx) {
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
   const tool = input.tool_name ?? '';
-  const error = clip(redact(typeof input.error === 'string' ? input.error : '', ctx.projectDir), 200);
+  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 200), ctx.projectDir), 200);
   if (tool === 'Bash' && command && NSIT_REMEMBER.test(command)) {
     // a refused nsit remember (duplicate, conflict) still counts as handled at Stop
     state.recorded = true;
@@ -300,11 +312,11 @@ export function onPostToolUseFailure(input, ctx) {
     return undefined;
   }
   if (tool === 'Bash' && command) {
-    state.failures.push({ seq: state.seq, command: clip(redact(command, ctx.projectDir), 500), error });
+    state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
   const ti = input.tool_input ?? {};
-  const subject = tool === 'Bash' ? commandParts(redact(command, ctx.projectDir)).map((p) => p.join(' ')).join(' && ')
+  const subject = tool === 'Bash' ? commandParts(redact(head(command, 300), ctx.projectDir)).map((p) => p.join(' ')).join(' && ')
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
   let out;
   if (subject) {
