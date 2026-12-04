@@ -5,7 +5,7 @@
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { loadMemories, updateMemory } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches, runsNsitRemember } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
@@ -177,7 +177,6 @@ export async function onUserPromptSubmit(input, ctx) {
 const FILE_TOOLS = ['Read', 'Edit', 'Write', 'MultiEdit', 'NotebookEdit'];
 /** Files kept between sessions: the store, CLAUDE.md / CLAUDE.local.md / AGENTS.md at any depth, .claude/rules. */
 const KEPT_FILE = /(?:^|\/)(?:CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md)$|(?:^|\/)\.claude\/(?:memory|memory\.local|rules)\//;
-const RUNS_NSIT = /(?:^|[^\w.-])nsit(?:\s|$)/;
 
 /**
  * @param {string} p a path, absolute or relative
@@ -201,7 +200,7 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
   let where = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
     const kept = bashWritesAnywhere(ti.command, ctx.projectDir, cwd).filter(isKeptFile).map((f) => relativeToProject(f, ctx.projectDir) ?? f);
-    if (RUNS_NSIT.test(ti.command)) { text = ti.command; where = 'an nsit command'; }
+    if (runsNsit(ti.command)) { text = ti.command; where = 'an nsit command'; }
     else if (kept.length) { text = ti.command; where = kept[0]; }
   } else if (tool !== 'Read' && FILE_TOOLS.includes(tool)) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';

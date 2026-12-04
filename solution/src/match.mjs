@@ -198,6 +198,15 @@ function allParts(command, depth = 0) {
 }
 
 /**
+ * Does the command run nsit (as the program of one of its parts), rather than only mention it?
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function runsNsit(command) {
+  return allParts(command).some((p) => programWords(p)[0]?.text.replace(/^.*\//, '') === 'nsit');
+}
+
+/**
  * Does the command run `nsit remember` (nsit as the program of one of its parts),
  * rather than only mention it?
  * @param {string} command

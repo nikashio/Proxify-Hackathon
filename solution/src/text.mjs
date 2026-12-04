@@ -264,6 +264,27 @@ export function commandParts(command) {
     .filter((w) => w.length > 0);
 }
 
+/** Programs that only shape the output of the command in front of the pipe. */
+const OUTPUT_FILTERS = new Set(['head', 'tail', 'cut', 'wc', 'sort', 'uniq', 'tee', 'less', 'more', 'column', 'nl', 'tr', 'fold']);
+
+/**
+ * The parts of a command that do the work: `commandParts` without the output
+ * filters behind a pipe (`| head -40`), which say nothing about what failed or what fixed it.
+ * @param {string} command
+ * @returns {string[][]}
+ */
+function mainParts(command) {
+  /** @type {string[][]} */
+  const out = [];
+  for (const segment of (command || '').split(/&&|\|\||;|\n/)) {
+    segment.split('|').forEach((stage, i) => {
+      const words = commandParts(stage)[0] ?? [];
+      if (words.length && !(i > 0 && OUTPUT_FILTERS.has(words[0]))) out.push(words);
+    });
+  }
+  return out;
+}
+
 /**
  * Two commands are similar when some pair of normalised parts is equal, or has
  * the same arguments with a different program (`npm install` vs `yarn install`).
@@ -272,8 +293,8 @@ export function commandParts(command) {
  * @returns {boolean}
  */
 export function similarCommands(a, b) {
-  const pa = commandParts(a);
-  const pb = commandParts(b);
+  const pa = mainParts(a);
+  const pb = mainParts(b);
   for (const x of pa) {
     for (const y of pb) {
       if (x.join(' ') === y.join(' ')) return true;

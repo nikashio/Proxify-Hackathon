@@ -101,7 +101,8 @@ function isPlaceholder(value) {
  */
 function lookalike(value) {
   return /^[0-9a-f]{40}$/i.test(value) || /^[0-9a-f]{64}$/i.test(value)
-    || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) || /^sha(?:256|384|512)-/.test(value);
+    || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) || /^sha(?:256|384|512)-/.test(value)
+    || /^[A-Za-z_$][\w$.]*\(/.test(value); // a call expression: code (`key = idOf(x)`), not a value
 }
 
 /**
