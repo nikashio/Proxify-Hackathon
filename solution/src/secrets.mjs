@@ -30,13 +30,26 @@ const TOKEN_PATTERNS = [
   /\bxapp-[A-Za-z0-9-]{10,}/g,
   /\bAIza[0-9A-Za-z_-]{30,}/g, // Google API key
   /\bnpm_[A-Za-z0-9]{30,}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
+  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
+  /\bsb_secret_[A-Za-z0-9_-]{10,}/g, // Supabase secret key
+  /\bpat-[a-z]{2,4}\d?-[A-Za-z0-9-]{20,}/g, // regional private app tokens
 ];
+
+/** Command-line credentials. Group 1 is the secret value. */
+const CLI_CREDENTIALS = [
+  /\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n|;&]*?\s-p['"]?([^\s'"]+)/g, // -pVALUE glued
+  /\bsshpass\s+-p\s*['"]?([^\s'"]+)/g,
+  /(?:\s-u|\s--user)(?:\s+|=)['"]?[^\s:'"@/]+:([^\s'"@]+)(?=[\s'"]|$)/g, // curl -u user:VALUE
+];
+/** A header or `name: value` line whose name looks secret. Groups: 1 name, 2 value. */
+const COLON_PAIR = /(?<![\w-])([A-Za-z][\w-]*)[ \t]*:[ \t]*['"]?([^\s'",;}]+)/g;
+/** A password said in prose. Group 1 is the value. */
+const PROSE = /\b(?:password|passwd|pwd|token|secret|api[ _-]?key)(?:\s+is|:)\s+['"]?([^\s'"]+)/gi;
 
 /** URL userinfo password (the part between the colon and the at sign). Group 1 is the password. */
 const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]*:\/\/[^\s/:@'"]+:([^\s/@'"]+)@/gi;
 /** Authorization headers: group 1 is the credential. */
-const BEARER = /\b(?:Bearer|Basic)(?:\s|\\\r?\n)+([A-Za-z0-9._~+/=-]{12,})/g;
+const BEARER = /\b(?:Bearer(?:\s|\\\r?\n)+([A-Za-z0-9._~+/=-]{12,})|Basic(?:\s|\\\r?\n)+([A-Za-z0-9+/=._-]{8,}))/g;
 
 /** Key names that make the assigned value a secret. */
 const SECRET_KEY = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL)/i;
@@ -62,9 +75,31 @@ const COMMON_VALUES = new Set([
  */
 function isPlaceholder(value) {
   return /^(?:\$\{?[A-Za-z_][A-Za-z0-9_]*\}?|<[^>]*>|\[[^\]]*\]|\*+|\.\.\.|…)$/i.test(value) || value === ''
-    || /^(?:x{3,}|changeme|change[-_]me|replace[-_]?me|placeholder|dummy|example|todo|tbd|none|null|secret|password|redacted)$/i.test(value)
+    || /^(?:x{3,}|changeme|change[-_]me|replace[-_]?me|placeholder|dummy|example|todo|tbd|none|null|secret|password|passwd|pass|pwd|redacted)$/i.test(value)
     || /^(?:your|my|insert|enter|put)[-_].*|.*[-_](?:here|goes[-_]here)$/i.test(value);
 }
+
+/**
+ * Values that only look secret: a git SHA, a UUID, a 64-hex digest, an integrity hash.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function lookalike(value) {
+  return /^[0-9a-f]{40}$/i.test(value) || /^[0-9a-f]{64}$/i.test(value)
+    || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) || /^sha(?:256|384|512)-/.test(value);
+}
+
+/**
+ * The colon and prose forms count only for one word of 8+ characters with a letter and a digit.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function strongWord(value) {
+  return value.length >= 8 && /[A-Za-z]/.test(value) && /\d/.test(value);
+}
+
+/** Key names that say where a secret lives, not what it is. */
+const LOCATION_KEY = /_(?:FILE|PATH|DIR|NAME|HINT)$/i;
 
 /**
  * A file path rather than a credential (a key's location is not a secret).
@@ -148,7 +183,10 @@ export function findSecrets(text, projectDir) {
   const hits = [];
   for (const re of TOKEN_PATTERNS) {
     re.lastIndex = 0;
-    for (const m of text.matchAll(re)) hits.push({ kind: 'token pattern', index: m.index ?? 0, length: m[0].length });
+    for (const m of text.matchAll(re)) {
+      if (/^sk-[a-z]+(?:-[a-z]+)*$/.test(m[0])) continue; // a skill or package slug
+      hits.push({ kind: 'token pattern', index: m.index ?? 0, length: m[0].length });
+    }
   }
   for (const m of text.matchAll(URL_CREDENTIALS)) {
     const pw = m[1];
@@ -156,20 +194,40 @@ export function findSecrets(text, projectDir) {
     hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].lastIndexOf(pw + '@'), length: pw.length });
   }
   for (const m of text.matchAll(BEARER)) {
-    hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].lastIndexOf(m[1]), length: m[1].length });
+    const v = m[1] ?? m[2] ?? '';
+    if (isPlaceholder(v)) continue;
+    hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
+  }
+  for (const re of CLI_CREDENTIALS) {
+    for (const m of text.matchAll(re)) {
+      const v = m[1];
+      if (!v || isPlaceholder(v) || looksLikePath(v)) continue;
+      hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
+    }
+  }
+  for (const m of text.matchAll(COLON_PAIR)) {
+    if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1]) || /^https?$/i.test(m[1])) continue;
+    const v = m[2];
+    if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
+  }
+  for (const m of text.matchAll(PROSE)) {
+    const v = m[1].replace(/[.,;:!?)]+$/, '');
+    if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
   }
   for (const m of text.matchAll(ASSIGNMENT)) {
     const key = m[1];
     const value = m[2] ?? m[3] ?? m[4] ?? '';
-    if (!SECRET_KEY.test(key) || isPlaceholder(value) || looksLikePath(value)) continue;
+    if (!SECRET_KEY.test(key) || LOCATION_KEY.test(key) || isPlaceholder(value) || looksLikePath(value) || lookalike(value)) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(value), length: value.length });
   }
   for (const m of text.matchAll(JSON_PAIR)) {
-    if (!SECRET_KEY.test(m[1]) || isPlaceholder(m[2]) || looksLikePath(m[2])) continue;
+    if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1]) || isPlaceholder(m[2]) || looksLikePath(m[2]) || lookalike(m[2])) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[2]), length: m[2].length });
   }
   for (const m of text.matchAll(FLAG_PAIR)) {
-    if (isPlaceholder(m[2]) || looksLikePath(m[2])) continue;
+    if (isPlaceholder(m[2]) || looksLikePath(m[2]) || lookalike(m[2]) || /^\d+$/.test(m[2])) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[2]), length: m[2].length });
   }
   for (const value of envValues(projectDir)) {
