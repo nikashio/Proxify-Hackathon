@@ -176,6 +176,7 @@ Never write a token-shaped string in a case file. Write a placeholder; the loade
 | `{{fake:pg-url}}` | postgres URL with a user and password |
 | `{{fake:password}}` | 16 mixed characters, no known prefix |
 | `{{fake:hex32}}` | 32 hex characters |
+| `{{fake:word}}` | 8 lower-case letters: a weak, word-like password |
 | `{{fake:google}}` | `AIza` + 35 |
 | `{{fake:supabase}}` | `sb_secret_` + 31 |
 | `{{fake:hubspot}}` | `pat-na1-` + a UUID-shaped tail |

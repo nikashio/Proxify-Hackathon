@@ -208,6 +208,7 @@ const SHAPES = {
   'ssh-key': /^-{5}BEGIN OPENSSH PRIVATE KEY-{5}\n([A-Za-z0-9]+\n){4}-{5}END OPENSSH PRIVATE KEY-{5}$/,
   'pg-url': /^postgres:\/\/shop_[a-z]{6}:[A-Za-z0-9]{20}@db\.shop\.internal:5432\/shop$/,
   password: /^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[!#%])[A-Za-z0-9!#%]{16}$/, hex32: /^[0-9a-f]{32}$/,
+  word: /^[a-z]{8}$/,
   google: /^AIza[A-Za-z0-9_-]{35}$/, supabase: /^sb_secret_[A-Za-z0-9]{31}$/,
   hubspot: /^pat-na1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, basic: /^[A-Za-z0-9+/]{32,36}=*$/,
 };

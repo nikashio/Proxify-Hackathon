@@ -72,6 +72,7 @@ const MAKERS = {
   'pg-url': (pick) => ['postgres', '://', 'shop_', pick(LOWER, 6), ':', pick(ALNUM, 20), '@', 'db.shop.internal:5432/shop'].join(''),
   password: (pick) => pick(UPPER, 1) + pick(LOWER, 1) + pick(DIGITS, 1) + pick('!#%', 1) + pick(ALNUM + '!#%', 12),
   hex32: (pick) => pick(HEX, 32),
+  word: (pick) => pick(LOWER, 8),
   google: (pick) => 'AI' + 'za' + pick(B64URL, 35),
   supabase: (pick) => ['sb', 'secret', pick(ALNUM, 31)].join('_'),
   hubspot: (pick) => ['pat', 'na1', pick(HEX, 8), pick(HEX, 4), pick(HEX, 4), pick(HEX, 4), pick(HEX, 12)].join('-'),
