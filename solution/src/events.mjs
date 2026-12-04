@@ -3,8 +3,6 @@
 // "say nothing". Every string that leaves a handler or lands in scratch is redacted.
 
 import path from 'node:path';
-import { runCheck, brokenAnchor, stillActive } from './check.mjs';
-import { conflictsFor } from './lint.mjs';
 import { loadMemories, updateMemory } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashPaths, bashGuardMatches } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
@@ -15,7 +13,13 @@ import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
-/** @typedef {(input: HookInput, ctx: RunContext) => HookOutput | undefined} Handler */
+/** @typedef {(input: HookInput, ctx: RunContext) => HookOutput | undefined | Promise<HookOutput | undefined>} Handler */
+
+// check.mjs (git, anchors) and lint.mjs (instruction files) load only on the paths that need them.
+/** @returns {Promise<typeof import('./check.mjs')>} */
+const loadCheck = () => import('./check.mjs');
+/** @returns {Promise<typeof import('./lint.mjs')>} */
+const loadLint = () => import('./lint.mjs');
 
 const RECENT_TOOL_CALLS = 20;
 const NSIT_REMEMBER = /(?:^|[\s;&|(/])nsit\s+remember\b/;
@@ -66,7 +70,8 @@ function denyReason(m) {
 const SESSION_START_MAX_CHARS = 800 * 4; // the contract allows 1,500 tokens; stay well under
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and stale flags (bounded). */
-export function onSessionStart(input, ctx) {
+export async function onSessionStart(input, ctx) {
+  const { runCheck, brokenAnchor } = await loadCheck();
   if (input.source === 'compact' || input.source === 'clear') {
     const state = loadState(ctx.dataDir, input.session_id);
     if (state.injected.length) {
@@ -101,7 +106,7 @@ export function onSessionStart(input, ctx) {
 }
 
 /** @type {Handler} Inject prompt-scoped memories; record the redacted prompt; flag durable decisions. */
-export function onUserPromptSubmit(input, ctx) {
+export async function onUserPromptSubmit(input, ctx) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
   const state = loadState(ctx.dataDir, input.session_id);
   const safePrompt = redact(prompt, ctx.projectDir);
@@ -110,8 +115,10 @@ export function onUserPromptSubmit(input, ctx) {
   state.written = [];
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
-  for (const m of memoriesForPrompt(active, prompt)) {
-    if (state.injected.includes(m.id) || !stillActive(m, ctx.projectDir)) continue;
+  const matched = memoriesForPrompt(active, prompt).filter((m) => !state.injected.includes(m.id));
+  const stillActive = matched.length ? (await loadCheck()).stillActive : null;
+  for (const m of matched) {
+    if (!stillActive || !stillActive(m, ctx.projectDir)) continue;
     state.injected.push(m.id);
     lines.push(memoryLine(m, false));
   }
@@ -173,7 +180,7 @@ function secretWriteDenial(tool, ti, ctx, cwd) {
 }
 
 /** @type {Handler} Secret write guard; inject command/path-scoped memories once per session; enforce guards. */
-export function onPreToolUse(input, ctx) {
+export async function onPreToolUse(input, ctx) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
   const denied = secretWriteDenial(tool, ti, ctx, input.cwd);
@@ -198,6 +205,7 @@ export function onPreToolUse(input, ctx) {
   }
   // point of use: a met until or a broken anchor takes the memory out right now
   const checked = new Map();
+  const stillActive = guarded.length || scoped.length ? (await loadCheck()).stillActive : () => true;
   /** @param {Memory} m */
   const live = (m) => {
     if (!checked.has(m.id)) checked.set(m.id, stillActive(m, ctx.projectDir));
@@ -329,7 +337,7 @@ function sameCommand(a, b) {
 }
 
 /** @type {Handler} Block once when something worth remembering was not recorded. */
-export function onStop(input, ctx) {
+export async function onStop(input, ctx) {
   if (input.stop_hook_active === true) return undefined;
   const state = loadState(ctx.dataDir, input.session_id);
   const items = state.pending.map((p) =>
@@ -344,7 +352,7 @@ export function onStop(input, ctx) {
     for (const id of state.written) {
       const m = byId.get(id);
       if (!m || m.status !== 'active' || state.conflictBlocked.includes(id)) continue;
-      const hits = conflictsFor(ctx.projectDir, m.rule);
+      const hits = (await loadLint()).conflictsFor(ctx.projectDir, m.rule);
       if (!hits.length) continue;
       state.conflictBlocked.push(id);
       for (const h of hits) conflictLines.push(`- ${h.file}:${h.line}: ${clip(h.text, 160)} (contradicts memory ${id})`);
