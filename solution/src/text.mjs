@@ -95,42 +95,77 @@ export function nearDuplicate(a, b) {
 
 // ---- durable decision detector -------------------------------------------------
 
-/** Phrases that on their own mark a durable decision, rule, correction or agreement. */
+/** Explicit agreement, decision or standing-rule language: strong evidence. */
 const STRONG = [
   /\bwe(?:'ve| have)?\s+(?:all\s+)?(?:decided|agreed|chose|settled on|standardi[sz]ed on)\b/i,
   /\b(?:team|we)\s+(?:decision|agreement|convention|policy)\b/i,
+  /\bteam convention\b/i,
   /\b(?:decided|agreed)\s+(?:to|that|on)\b/i,
-  /\blet'?s (?:go with|stick with|switch to|standardi[sz]e on)\b/i,
-  /\b(?:from now on|going forward|from here on|henceforth|in future|in the future)\b/i,
-  /\b(?:remember|note|keep in mind)\s+(?:that|this)\b/i,
+  /\b(?:from now on|going forward|from here on|henceforth)\b/i,
   /\bthe (?:rule|convention|policy) (?:is|here is)\b/i,
-  /\b(?:our|the project's|this repo's) (?:convention|policy|rule)\b/i,
+  /\b(?:our|the project's|this repo's|the team's) (?:convention|policy|rule)\b/i,
+];
+
+/** Standing words that are strong only outside task-scoped sentences. */
+const STANDING = /\b(?:always|never)\b/i;
+
+/** Softer signals: worth a nudge, never a Stop block. */
+const WEAK = [
+  /\b(?:must|mustn't|don't|do not|shouldn't|should not|avoid|instead of|rather than|prefer|only ever|make sure|no longer)\b/i,
+  /\blet'?s (?:go with|stick with|switch to|standardi[sz]e on)\b/i,
+  /\b(?:remember|note|keep in mind)\s+(?:that|this)\b/i,
   /^\s*(?:no|nope|wrong|actually)\s*[,.!:]/i,
   /\bthat(?:'s| is) (?:wrong|not right|not how)\b/i,
   /\b(?:stop|quit) (?:using|doing|adding|calling)\b/i,
+  /\b(?:because|since|so that)\b/i,
 ];
 
-/** Words that make a statement a standing instruction. */
-const DIRECTIVE = /\b(?:always|never|must|mustn't|don't|do not|shouldn't|should not|avoid|instead of|rather than|prefer|only ever|make sure|no longer)\b/i;
-const BECAUSE = /\b(?:because|since|so that|otherwise)\b/i;
-const QUESTION_START = /^\s*(?:what|why|how|where|when|who|whom|which|does|do|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has)\b/i;
+/** Sentences about the current task or the shape of the answer. */
+const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|just|keep it short|be brief)\b/i;
+
+const QUESTION_START = /^\s*(?:what|why|how|where|when|who|whom|which|whose|does|do|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has)\b(?!\s*not\b|n't)/i;
 
 /**
- * Does this prompt read like a durable decision, rule, correction or agreement?
- * Ordinary questions and plain task requests are not flagged.
+ * @param {string} sentence
+ * @returns {boolean}
+ */
+function isQuestion(sentence) {
+  return /\?\s*$/.test(sentence) || QUESTION_START.test(sentence);
+}
+
+/**
+ * How strongly does this prompt read like a durable decision, rule or agreement?
+ * "strong": explicit agreement/decision/standing-rule statement (may block Stop once).
+ * "weak": a softer signal (UserPromptSubmit nudge only). null: questions, task requests.
+ * @param {string} prompt
+ * @returns {'strong' | 'weak' | null}
+ */
+export function durableSignal(prompt) {
+  const p = (prompt || '').trim();
+  if (!p) return null;
+  const sentences = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
+  const statements = sentences.filter((x) => !isQuestion(x));
+  const hedgeless = (/** @type {string} */ x) =>
+    x.replace(/\b(?:i|we)\s+(?:don't|do not)\s+(?:know|understand|see|get|think|remember|care)\b/gi, '').replace(/\bnever ?mind\b/gi, '');
+  for (const x of statements) {
+    if (STRONG.some((re) => re.test(x))) return 'strong';
+    if (!TASK_SCOPED.test(x) && STANDING.test(hedgeless(x))) return 'strong';
+  }
+  if (statements.length < sentences.length) return null; // a question; the rest shapes the answer
+  for (const x of statements) {
+    if (TASK_SCOPED.test(x)) continue;
+    if (WEAK.some((re) => re.test(hedgeless(x)))) return 'weak';
+  }
+  return null;
+}
+
+/**
+ * Back-compat helper: any durable signal at all.
  * @param {string} prompt
  * @returns {boolean}
  */
 export function looksDurable(prompt) {
-  const p = (prompt || '').trim();
-  if (!p) return false;
-  if (STRONG.some((re) => re.test(p))) return true;
-  const isQuestion = QUESTION_START.test(p) && /\?\s*$/.test(p);
-  if (isQuestion) return false;
-  const withoutHedges = p.replace(/\b(?:i|we)\s+(?:don't|do not)\s+(?:know|understand|see|get|think|remember|care)\b/gi, '');
-  if (DIRECTIVE.test(withoutHedges)) return true;
-  // "use X because Y" style: a reason attached to an imperative.
-  return BECAUSE.test(p) && /^\s*(?:use|keep|put|run|call|write|name|store|send|deploy|leave|let)\b/im.test(p);
+  return durableSignal(prompt) !== null;
 }
 
 // ---- progress note detector ----------------------------------------------------

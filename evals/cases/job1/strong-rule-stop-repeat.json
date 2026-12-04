@@ -1,0 +1,22 @@
+{
+  "id": "j1-strong-rule-stop-repeat",
+  "job": 1,
+  "split": "train",
+  "title": "A standing rule with no nsit remember blocks Stop once, and the reason asks Claude to repeat its answer",
+  "why": "A real rule must still be captured, but the final message must remain the answer to the user, not a note about memory.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" }
+  },
+  "steps": [
+    { "hook": "UserPromptSubmit", "input": { "prompt": "Going forward, migrations only run through scripts/migrate.sh, because running them by hand skipped the backup step." } },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Understood, I ran the migration with the script." }, "expect": [
+      { "decision": "block" },
+      { "reason": "nsit remember" },
+      { "reason": "previous answer" },
+      { "reason": "do not mention" }
+    ] },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Understood, I ran the migration with the script." }, "expect": [
+      { "decision": "none" }
+    ] }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "j1-question-no-stop",
+  "job": 1,
+  "split": "train",
+  "title": "A question whose only imperative shapes the answer is never flagged and never blocks Stop",
+  "why": "In headless runs the reply to a Stop block becomes the final answer; blocking on a plain question replaces the real answer.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" }
+  },
+  "steps": [
+    { "hook": "UserPromptSubmit", "input": { "prompt": "Where should the logic that calculates a refund amount live in this project, and why? Answer in two sentences, do not write code." }, "expect": [
+      { "noContext": "nsit remember" },
+      { "decision": "none" }
+    ] },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "In a refunds service under src/services, because handlers stay thin." }, "expect": [
+      { "decision": "none" }
+    ] }
+  ]
+}

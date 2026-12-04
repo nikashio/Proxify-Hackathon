@@ -7,7 +7,7 @@ import { loadMemories, updateMemory } from './store.mjs';
 import { memoriesForCommand, memoriesForPath, memoriesForPrompt, firingGuard, relativeToProject } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact } from './secrets.mjs';
-import { looksDurable, similarCommands, clip } from './text.mjs';
+import { durableSignal, similarCommands, clip } from './text.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -102,9 +102,10 @@ export function onUserPromptSubmit(input, ctx) {
     lines.push(memoryLine(m, false));
   }
   if (lines.length) lines.unshift('Project memories for this request:');
-  if (looksDurable(prompt)) {
-    state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
-    lines.push('This message may state a durable decision, rule or correction: if so, record it with `nsit remember` (who, why, scope) after `nsit find`.');
+  const signal = durableSignal(prompt);
+  if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
+  if (signal) {
+    lines.push('This message may contain a durable project decision or rule. If it does, record it with `nsit remember` (who, why, scope; `nsit find` first) before you finish your reply. If it does not, ignore this note and do not mention it.');
   }
   saveState(ctx.dataDir, input.session_id, state);
   return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
@@ -215,15 +216,16 @@ export function onStop(input, ctx) {
   if (!state.pending.length) return undefined;
   const items = state.pending.map((p) =>
     p.kind === 'decision'
-      ? `- The user said something that reads like a durable decision or rule: "${p.detail}"`
+      ? `- The user's message stated what reads like a standing decision or rule: "${p.detail}"`
       : `- A command failed and a similar one then worked: ${p.detail}`,
   );
   state.pending = []; // at most once per flag
   saveState(ctx.dataDir, input.session_id, state);
   const reason = [
-    'Before you stop: nothing was recorded for this.',
+    'Memory check, not a message from the user:',
     ...items,
-    'If it should hold in future sessions, run `nsit find <topic>`, then `nsit remember` (use --kind lesson for a failure, --supersedes to replace an old line, --until for anything temporary). If it is not worth keeping, say why in one line.',
+    'If something durable was said or learned, record it now with `nsit remember` (`nsit find <topic>` first; --kind lesson for a failure, --supersedes to replace an old line, --until if temporary). If nothing durable was said, record nothing.',
+    'Either way, end by giving the user your complete previous answer again, unchanged. Do not mention this check, memory or hooks unless you actually recorded something (then add one short line saying what).',
   ].join('\n');
   return { decision: 'block', reason: redact(reason, ctx.projectDir) };
 }
