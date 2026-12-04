@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadMemories, updateMemory, today } from './store.mjs';
+import { brokenDep } from './deps.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').MemoryStatus} MemoryStatus */
@@ -122,33 +123,6 @@ export function untilMet(until, projectDir) {
     return null;
   }
   return null;
-}
-
-/**
- * Reason a `dep:<name>@<major>` anchor is broken, or null.
- * @param {string} anchor
- * @param {string} projectDir
- * @returns {string | null}
- */
-function brokenDep(anchor, projectDir) {
-  const m = /^dep:(.+)@(\d+)$/.exec(anchor);
-  if (!m) return `anchor ${anchor} is broken: not of the form dep:<package>@<major>`;
-  const [, name, major] = m;
-  /** @type {Record<string, unknown>} */
-  let pkg = {};
-  try { pkg = JSON.parse(fs.readFileSync(path.join(projectDir, 'package.json'), 'utf8')); } catch { pkg = {}; }
-  let version = '';
-  for (const key of ['dependencies', 'devDependencies', 'peerDependencies']) {
-    const deps = pkg[key];
-    if (deps && typeof deps === 'object' && typeof (/** @type {Record<string, unknown>} */ (deps))[name] === 'string') {
-      version = String((/** @type {Record<string, unknown>} */ (deps))[name]);
-      break;
-    }
-  }
-  if (!version) return `anchor ${anchor} is broken: package.json has no ${name}`;
-  const found = /^\s*(?:\^|~|>=|=|v)*\s*(\d+)/.exec(version);
-  if (found && found[1] === major) return null;
-  return `anchor ${anchor} is broken: package.json has ${name} ${version}`;
 }
 
 /**
