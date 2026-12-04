@@ -30,11 +30,12 @@ import { writeAtomic } from './store.mjs';
  * @property {string[]} written       ids written by `nsit remember` this turn
  * @property {string[]} conflictBlocked ids whose instruction-file conflicts already blocked Stop
  * @property {Record<string, number>} failCounts identical failures, keyed by a hash of tool and normalised command or file
+ * @property {boolean} userAskedLift  whether the current turn's prompt asked to retire or lift a rule/guard
  */
 
 /** @returns {SessionState} */
 function emptyState() {
-  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {} };
+  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, userAskedLift: false };
 }
 
 /**
@@ -66,6 +67,7 @@ export function loadState(dataDir, sessionId) {
         for (const [k, v] of Object.entries(raw.failCounts)) if (typeof v === 'number') s.failCounts[k] = v;
       }
       if (Array.isArray(raw.conflictBlocked)) s.conflictBlocked = raw.conflictBlocked.filter((/** @type {unknown} */ x) => typeof x === 'string');
+      if (raw.userAskedLift === true) s.userAskedLift = true;
     }
     return s;
   } catch {

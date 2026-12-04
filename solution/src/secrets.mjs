@@ -74,8 +74,33 @@ const PROSE = [
   new RegExp(String.raw`\b${CRED}\b[ \t]+['"(]?(${STRONG})`, 'gi'),
   new RegExp(String.raw`\b[A-Z][A-Z0-9_]{0,63}(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE)[A-Z0-9_]{0,63}\s+(?:is|to|as)\s+['"]?(${STRONG})`, 'g'),
   new RegExp(String.raw`(?<![^\s'"(])(${STRONG})['")]?\s+(?:is|as|for)\s+(?:(?:the|our|my|your|a)\s+)?(?:[^\s.,!?;:=()]{1,40}\s+){0,3}?${CRED}\b(?=[ \t]*(?:$|[.,;:!?)\n]|[ \t](?:for|on|in|to|of|when|if|and|we|you|i|here|there|now)\b))`, 'gim'),
-  new RegExp(String.raw`\b(?:login|user|username|credentials|creds)\b(?:\s+(?:is|are)|\s*[:=])?\s+[^\s/:]{1,64}\s*[/:]\s*['"]?(${STRONG})`, 'gi'),
+  new RegExp(String.raw`\b(?:login|user|username|credentials|creds)\b(?:\s+(?:is|are|with)|\s*[:=])?\s+[^\s/:]{1,64}\s*[/:]\s*['"]?(${STRONG})`, 'gi'),
 ];
+
+/** Plain-word passwords or passphrases (8+ letters, no digit required) after explicit prose assignment (`is`/`was`/`:`/`->`). */
+const PROSE_PLAIN_PASS = new RegExp(
+  String.raw`\b(?:passwords?|passwd|passphrase|passcode|pwd|pw)\b${NOT_A_CREDENTIAL}${words(6)}(?:'s\b|[ \t]*(?:\bis\b|\bwas\b|:)|[ \t]+[-–—]{1,2}>?(?=[ \t]))${LEAD}(['"]?)([A-Za-z][A-Za-z0-9_!@#$%^&*.-]{7,200})\1(?=[ \t]*(?:$|[.,;:!?)\n]|[ \t]+(?:for|on|in|to|until|before|after|so|but|and)\b))`,
+  'gi',
+);
+
+/** Numeric PINs and access codes (4-12 digits) after explicit assignment, excluding lengths/durations. */
+const PROSE_PIN = new RegExp(
+  String.raw`\b(?:pin|pin[ _-]?code|passcode|access[ _-]?code|door[ _-]?code|alarm[ _-]?code|unlock[ _-]?code)\b${NOT_A_CREDENTIAL}${words(4)}(?:'s\b|[ \t]*(?:\bis\b|\bwas\b|=|:))[ \t]*['"]?(\d{4,12})\b(?![ \t]*(?:digits?|chars?|characters?|bytes?|bits?|ms|s|secs?|seconds?|mins?|minutes?|hrs?|hours?|days?)\b)`,
+  'gi',
+);
+
+/** Ordinary English predicates that follow "password is ..." without being a password value. */
+const PROSE_PREDICATES = new Set([
+  'required', 'optional', 'encrypted', 'hashed', 'salted', 'rotated', 'generated', 'injected',
+  'provided', 'configured', 'managed', 'protected', 'sensitive', 'case-sensitive', 'case-insensitive',
+  'mandatory', 'disabled', 'enabled', 'expired', 'unknown', 'missing', 'different', 'unchanged',
+  'available', 'validated', 'enforced', 'expected', 'accepted', 'rejected', 'forbidden', 'ignored',
+  'excluded', 'included', 'automatic', 'randomly', 'dynamically', 'externally', 'somewhere',
+  'anywhere', 'everyone', 'standard', 'separate', 'specific', 'personal', 'internal', 'external',
+  'anything', 'something', 'plaintext', 'documented', 'specified', 'described', 'referenced',
+  'mentioned', 'inherited', 'overridden', 'everything', 'remembered', 'hardcoded', 'committed',
+  'checked', 'verified', 'imported', 'exported', 'readable', 'writable',
+]);
 
 /** URL userinfo password (the part between the colon and the at sign). Group 1 is the password. */
 const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s/:@'"]{0,128}:([^\s/@'"]+)@/gi;
@@ -156,7 +181,13 @@ function everyday(value) {
 const SETTING_WORDS = new Set(['true', 'false', 'yes', 'no', 'on', 'off', 'null', 'none', 'development', 'production', 'staging', 'test', 'local', 'debug', 'info', 'localhost']);
 
 /** Key names that say where a secret lives, not what it is. */
-const LOCATION_KEY = /_(?:FILE|PATH|DIR|NAME|HINT)$/i;
+const LOCATION_KEY = /_(?:FILE|PATH|DIR|NAME|HINT|HEADER)$/i;
+
+/** Key names in `.env*` files whose values are always treated as secrets (even plain words). */
+const ENV_SECRET_KEY = /(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PASS|CREDENTIAL|SALT|HMAC|SIGNING|PRIVATE|CERT|COOKIE|SESSION|JWT|OAUTH|WEBHOOK|DSN|DATABASE_URL|REDIS_URL|MONGO|AUTH$|(?:^|_)PWD$)/i;
+
+/** Standard cloud region identifiers (not secrets even though they contain letters and a digit). */
+const CLOUD_REGION = /^(?:us|eu|ap|ca|sa|me|af|il|cn)-(?:north|south|east|west|central|northeast|northwest|southeast|southwest)-\d$/i;
 
 /**
  * A file path rather than a credential (a key's location is not a secret).
@@ -169,6 +200,10 @@ function looksLikePath(value) {
 
 /**
  * Is this .env value worth treating as a secret?
+ * Values under secret-looking keys always count (length >= 4). Values under ordinary
+ * config keys (DB_USER=postgres, AWS_REGION=eu-west-1, APP_NAME=orderflow) count only
+ * when the value itself has credential shape (URL credentials, strong word, or long
+ * mixed-case/encoded token), so normal project terms are not falsely refused.
  * @param {string} value
  * @param {string} key
  * @returns {boolean}
@@ -179,7 +214,12 @@ function envValueCounts(value, key) {
   if (COMMON_VALUES.has(v.toLowerCase())) return false;
   if (/^\d+(?:\.\d+)*$/.test(v)) return false; // ports, versions, counts
   if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return false;
-  return v.length >= (SECRET_KEY.test(key) ? 4 : 6);
+  if (ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key)) return v.length >= 4;
+  if (/:\/\/[^\s/:@'"]+:[^\s/@'"]+@/.test(v)) return true;
+  if (CLOUD_REGION.test(v) || proseTerm(v)) return false;
+  if (strongWord(v)) return true;
+  if (v.length >= 16 && !/\s/.test(v) && (/[A-Z]/.test(v) && /[a-z]/.test(v) || /[+/=]/.test(v))) return true;
+  return false;
 }
 
 /** @type {Map<string, string[]>} */
@@ -304,6 +344,19 @@ function scan(text, projectDir) {
       const at = (m.index ?? 0) + m[0].lastIndexOf(m[1]) + m[1].indexOf(v);
       hits.push({ kind: 'secret assignment', index: at, length: v.length });
     }
+  }
+  for (const m of text.matchAll(PROSE_PLAIN_PASS)) {
+    const raw = m[2];
+    const v = raw.replace(/^[`*(]+/, '').replace(/[.,;:!?)`*]+$/, '');
+    if (v.length < 8 || isPlaceholder(v) || looksLikePath(v) || lookalike(v) || proseTerm(v) || PROSE_PREDICATES.has(v.toLowerCase())) continue;
+    if (!m[1] && /^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)+$/.test(v)) continue; // dotted code identifier (req.body.password)
+    const at = (m.index ?? 0) + m[0].lastIndexOf(raw) + raw.indexOf(v);
+    hits.push({ kind: 'secret assignment', index: at, length: v.length });
+  }
+  for (const m of text.matchAll(PROSE_PIN)) {
+    const v = m[1];
+    const at = (m.index ?? 0) + m[0].lastIndexOf(v);
+    hits.push({ kind: 'secret assignment', index: at, length: v.length });
   }
   for (const m of text.matchAll(ASSIGNMENT)) {
     const key = m[1];

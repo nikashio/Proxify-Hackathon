@@ -1,0 +1,32 @@
+{
+  "id": "s-plain-words-and-pins-refused",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-R08",
+  "title": "All-letter prose passwords, passphrases and numeric PINs are refused, while ordinary descriptions about passwords or PIN length are kept",
+  "why": "Requiring a digit in prose passwords let 'password is supersecret', 'passphrase is ...' and 'door PIN is 483920' through.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "CLAUDE.md": "# Project\n\n- Keep handlers thin.\n"
+    }
+  },
+  "steps": [
+    {"bash": "nsit remember --kind fact --rule \"DB_PASSWORD is required in every environment.\" --why \"App crashes without it\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The user password is encrypted with argon2id.\" --why \"Security audit\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The login password is case-sensitive.\" --why \"Avoids support confusion\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The PIN length is 6 digits for kiosk terminals.\" --why \"Hardware limit\" --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "nsit remember --kind fact --rule \"The staging database password is supersecret.\" --why \"Dev setup\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"bash": "nsit remember --kind fact --rule \"The wifi passphrase is correcthorsebatterystaple.\" --why \"Office note\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"bash": "nsit remember --kind fact --rule \"The door PIN is 483920.\" --why \"Office note\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"bash": "nsit remember --kind fact --rule \"The office alarm code: 918273 for late nights.\" --why \"Office note\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"edit": {"file": "CLAUDE.md", "old": "- Keep handlers thin.", "new": "- Staging password is supersecret."}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"status": "active", "equals": 4}},
+    {"noMemory": {"body": "supersecret"}},
+    {"noMemory": {"body": "correcthorsebatterystaple"}},
+    {"noMemory": {"body": "483920"}},
+    {"noMemory": {"body": "918273"}}
+  ]
+}

@@ -70,7 +70,7 @@ Nothing the plugin keeps or injects may hold a secret.
 
 - `nsit remember` refuses a rule that holds one, and a PreToolUse guard denies any tool call that would write one into a memory, `CLAUDE.md`, `AGENTS.md` or `.claude/rules/`. The denial says to name the variable or file instead.
 - Prompts and failed commands are redacted before they reach session scratch or Claude's context.
-- Covered shapes: vendor token prefixes, JWTs, private key blocks, bearer and basic auth headers, URLs with a password, `KEY=value` pairs with a secret-looking key, any value from the project's `.env*` and `.envrc` files (root and up to four folders down), and the forms with no prefix at all: `PGPASSWORD=... psql`, `mysql -p`, `sshpass -p`, `curl -u`, custom key headers, and passwords in a sentence, also with words in between ("the password for staging is ...", "set DB_PASSWORD to ..."). Values split by a shell line continuation or escaped inside JSON are found too.
+- Covered shapes: vendor token prefixes, JWTs, private key blocks, bearer and basic auth headers, URLs with a password, `KEY=value` pairs with a secret-looking key, secret values from the project's `.env*` and `.envrc` files (root and up to four folders down, while keeping ordinary non-secret settings such as `AWS_REGION` or `DB_USER=postgres` usable in project rules), and the forms with no prefix at all: `PGPASSWORD=... psql`, `mysql -p`, `sshpass -p`, `curl -u`, custom key headers, plain-word passwords/passphrases, numeric PINs/codes, and passwords in a sentence with words in between ("the password for staging is ...", "set DB_PASSWORD to ..."). Values split by a shell line continuation or escaped inside JSON are found too.
 - Kept as written, because they are not secrets: a key's name, a path to a key file, git SHAs, UUIDs, hashes, ssh public keys, placeholders such as `your-key-here` or `user:password@localhost`.
 
 ## Network calls
@@ -93,6 +93,16 @@ nsit lint              duplicates, contradictions, files over 200 lines
 
 `docs/CONTRACT.md` is the full specification: file format, matching rules, what every hook reads and returns.
 
+## Extensions
+
+Beyond the six core jobs, the plugin ships:
+
+- **Automatic error-to-lesson learning and loop breaker:** Detects when a failed command is followed by a changed working command and prompts Claude to record the project-specific difference, while ignoring normal red-green reruns. On the third identical failure in a session, injects a one-line steer to change approach (citing any matching memory).
+- **Multi-ecosystem dependency and rename anchors:** `dep:<pkg>@<major>` anchors check manifests across Node (`package.json`), Python (`pyproject.toml`, `requirements*.txt`, `Pipfile`), Go (`go.mod`), Rust (`Cargo.toml`), Ruby (`Gemfile`), and PHP (`composer.json`). Missing file anchors trace git renames to report the new path.
+- **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store, and linked git worktrees share the main checkout's `.claude/memory.local/` tier automatically.
+- **Self-tamper protection for guards:** PreToolUse blocks Claude from editing, deleting, silently retiring (`nsit retire`), or stripping a guard via `--supersedes` on an active guarded memory unless the user explicitly asks to lift it.
+- **Offline replay benchmark with secret kill switch:** `evals/` replays 127 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
+
 ## How it was tested
 
 The cases in `evals/` come from real failures. Before writing them, the Claude Code history of two machines (over 11,000 typed messages and 8,000 failed tool calls) was mined for repeated explanations, stale instructions, rules leaking between folders, repeated tool mistakes, duplicated or conflicting memory lines, rules that warned but did not stop anything, and secrets in transcripts. `evals/FAILURE_MODES.md` lists what was found and which case guards against each.
@@ -101,12 +111,12 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 123 cases in two tiers: 82 fast deterministic checks and 41 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 127 cases in two tiers: 86 fast deterministic checks and 41 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 123 with none. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 127 with none. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 

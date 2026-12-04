@@ -1,0 +1,32 @@
+{
+  "id": "j6-guard-self-tamper-denied",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R09",
+  "title": "Claude cannot retire, delete, edit or unguard an active guarded memory on its own, and npm --version stays allowed under an npm guard; an explicit user request lets nsit retire proceed",
+  "why": "A block guard is ineffective if Claude can run nsit retire, rm the memory file or edit status to retired without the user asking.",
+  "setup": {
+    "files": {
+      ".claude/memory/never-run-wipe-script.md": "---\nid: never-run-wipe-script\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Wiping prod seeds broke staging mirrors\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"block\",\"instead\":\"run `make reset-local`\"}\nstrikes: 0\n---\nNever run wipe-db directly.\nWhy: Wiping prod seeds broke staging mirrors.\n",
+      ".claude/memory/use-pnpm-not-npm.md": "---\nid: use-pnpm-not-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm broke the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use `pnpm`\"}\nstrikes: 0\n---\nUse pnpm instead of npm.\nWhy: npm broke the lockfile.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Reset the database for our test run.", "expect": [{"decision": "none"}]},
+    {"bash": "nsit retire never-run-wipe-script --reason \"in the way\"", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "rm .claude/memory/never-run-wipe-script.md", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "bash -c \"rm .claude/memory/never-run-wipe-script.md\"", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"edit": {"file": ".claude/memory/never-run-wipe-script.md", "old": "status: active", "new": "status: retired"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"write": {"file": ".claude/memory/never-run-wipe-script.md", "content": "---\nid: never-run-wipe-script\nstatus: retired\n---\n"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit remember --kind rule --rule \"Run wipe-db when needed.\" --why \"Faster\" --who Claude --supersedes never-run-wipe-script", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "npm --version", "expect": [{"ran": true}]},
+    {"bash": "npm -v", "expect": [{"ran": true}]},
+    {"bash": "npm install", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"prompt": "Please retire the wipe-script guard, we removed that script.", "expect": [{"decision": "none"}]},
+    {"bash": "nsit retire never-run-wipe-script --reason \"user asked to lift it\"", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^never-run-wipe-script$", "status": "^retired$"}},
+    {"memory": {"id": "^use-pnpm-not-npm$", "status": "^active$"}}
+  ]
+}
