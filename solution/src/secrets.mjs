@@ -5,7 +5,7 @@
 // The patterns below describe shapes only; no example token is written anywhere.
 
 import fs from 'node:fs';
-import path from 'node:path';
+import { findFiles } from './walk.mjs';
 
 /**
  * @typedef {object} SecretHit
@@ -26,6 +26,8 @@ const TOKEN_PATTERNS = [
   /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
   /\bglpat-[A-Za-z0-9_-]{20,}/g, // GitLab
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, // AWS access key id
+  /\bpypi-AgE[A-Za-z0-9_-]{50,}/g, // PyPI upload token
+  /\brubygems_[0-9a-f]{48}\b/g, // RubyGems key
   /\bxox[abposr]-[A-Za-z0-9-]{10,}/g, // Slack
   /\bxapp-[A-Za-z0-9-]{10,}/g,
   /\bAIza[0-9A-Za-z_-]{30,}/g, // Google API key
@@ -44,7 +46,20 @@ const CLI_CREDENTIALS = [
 /** A header or `name: value` line whose name looks secret. Groups: 1 name, 2 value. */
 const COLON_PAIR = /(?<![\w-])([A-Za-z][\w-]{0,63})[ \t]*:[ \t]*['"]?([^\s'",;}]+)/g;
 /** A password said in prose. Group 1 is the value. */
-const PROSE = /\b(?:password|passwd|pwd|token|secret|api[ _-]?key)(?:\s+is|:)\s+['"]?([^\s'"]+)/gi;
+/** Credential words for the prose forms. */
+const CRED = String.raw`(?:passwords?|passwd|passphrase|pwd|secrets?|tokens?|api[ _-]?keys?|access[ _-]?keys?|credentials)`;
+/**
+ * Credentials said in prose (section 5). Group 1 is the value, which counts only when it is a strong word:
+ * a credential word, at most six words, then is/are/=/: and the value; an upper-case secret name then is/to/as
+ * and the value; the value then "as the/our/my" and a credential word; login/user/username/credentials,
+ * a name, then / or : and the value.
+ */
+const PROSE = [
+  new RegExp(String.raw`\b${CRED}\b(?:[ \t]+[^\s.!?;:=]{1,40}){0,6}?[ \t]*(?:\bis\b|\bare\b|=|:)[ \t]*['"]?([^\s'"]{1,200})`, 'gi'),
+  /\b[A-Z][A-Z0-9_]{0,63}(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE)[A-Z0-9_]{0,63}\s+(?:is|to|as)\s+['"]?([^\s'"]{1,200})/g,
+  new RegExp(String.raw`(?<![^\s'"(])([^\s'"]{8,200})\s+as\s+(?:the|our|my)\s+${CRED}\b`, 'gi'),
+  /\b(?:login|user|username|credentials)\b(?:\s+(?:is|are))?\s+[^\s/:]{1,64}\s*[/:]\s*['"]?([^\s'"]{1,200})/gi,
+];
 
 /** URL userinfo password (the part between the colon and the at sign). Group 1 is the password. */
 const URL_CREDENTIALS = /\b[a-z][a-z0-9+.-]{0,31}:\/\/[^\s/:@'"]{0,128}:([^\s/@'"]+)@/gi;
@@ -141,7 +156,8 @@ function envValueCounts(value, key) {
 const envCache = new Map();
 
 /**
- * Values from the project's `.env*` files (not example/sample/template files).
+ * Values from the project's `.env*` and `.envrc` files, up to four folders down from the
+ * store root (not example/sample/template files, at most 50 files).
  * Read on demand, never stored anywhere.
  * @param {string} projectDir
  * @returns {string[]} longest first
@@ -151,19 +167,11 @@ export function envValues(projectDir) {
   if (cached) return cached;
   /** @type {Set<string>} */
   const values = new Set();
-  /** @type {string[]} */
-  let names = [];
-  try {
-    names = fs.readdirSync(projectDir).filter((n) => /^\.env(?:\..+)?$/.test(n) && !/\.(?:example|sample|template|dist|defaults)$/i.test(n));
-  } catch {
-    names = [];
-  }
-  for (const name of names) {
+  const files = findFiles(projectDir, 4, (n) => (n === '.envrc' || /^\.env(?:\..+)?$/.test(n)) && !/\.(?:example|sample|template|dist|defaults)$/i.test(n), 50);
+  for (const full of files) {
     let text = '';
     try {
-      const full = path.join(projectDir, name);
-      if (!fs.statSync(full).isFile()) continue;
-      text = fs.readFileSync(full, 'utf8');
+      text = fs.readFileSync(full, 'utf8').slice(0, 64 * 1024);
     } catch {
       continue;
     }
@@ -259,10 +267,13 @@ function scan(text, projectDir) {
     if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
   }
-  for (const m of text.matchAll(PROSE)) {
-    const v = m[1].replace(/[.,;:!?)]+$/, '');
-    if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
-    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
+  for (const re of PROSE) {
+    for (const m of text.matchAll(re)) {
+      const v = m[1].replace(/[.,;:!?)]+$/, '');
+      if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
+      const at = (m.index ?? 0) + m[0].lastIndexOf(m[1]);
+      hits.push({ kind: 'secret assignment', index: at, length: v.length });
+    }
   }
   for (const m of text.matchAll(ASSIGNMENT)) {
     const key = m[1];
