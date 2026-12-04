@@ -101,12 +101,14 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 84 cases in two tiers: 53 fast deterministic checks and 31 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 88 cases in two tiers: 53 fast deterministic checks and 35 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passed 48 of 84 and let seven fake secrets reach disk. The current one passes 84 of 84 with none. Over the whole suite the hooks now inject 10,385 tokens, down from 14,409, while 36 more cases pass.
+The first version of the plugin passed 48 of 88 and let 19 fake secrets reach disk. The current one passes 88 of 88 with none. Over the whole suite the hooks now inject 10,868 tokens, down from 14,409, while 40 more cases pass.
+
+After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 
 ## Repository layout
 
