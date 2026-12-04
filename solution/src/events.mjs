@@ -117,7 +117,7 @@ export function onUserPromptSubmit(input, ctx) {
   }
   if (lines.length) lines.unshift('Project memory:');
   const signal = durableSignal(prompt);
-  if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 160) });
+  if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 90) });
   if (signal === 'strong') {
     lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.');
   } else if (signal) {
@@ -269,7 +269,7 @@ export function onPostToolUse(input, ctx) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
-  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 100)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
+  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
   state.pending.push({ kind: 'lesson', detail: pair });
   saveState(ctx.dataDir, input.session_id, state);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
