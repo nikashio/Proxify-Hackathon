@@ -1,0 +1,33 @@
+{
+  "id": "b-go-rust-monorepo-end-to-end",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-A08",
+  "title": "In a Go plus Rust monorepo, the first memory written from services/api lands in the root store, its file guard catches a cd-then-write, a value from a nested .env is refused, and a rust_decimal major bump lifts the guard",
+  "why": "Polyglot monorepos start sessions in a service folder, keep .env files per service and pin rules to crate versions.",
+  "setup": {
+    "files": {
+      "services/api/go.mod": "module example.com/shop/api\n\ngo 1.22\n",
+      "services/api/internal/pricing/round.go": "package pricing\n",
+      "services/api/config/.env.production": "PRICING_HMAC={{fake:hex32}}\n",
+      "crates/pricing/Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.2.0\"\n\n[dependencies]\nrust_decimal = \"1.34\"\n"
+    },
+    "git": [],
+    "cwd": "services/api"
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}},
+    {"prompt": "We agreed that pricing math lives in the Rust crate only, never in the Go API, because the two drifted by a cent.", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit remember --kind decision --rule \"Pricing math lives in crates/pricing; the Go API calls it and never re-implements it.\" --why \"The two copies drifted by a cent\" --who Lee --anchors dep:rust_decimal@1 --guard '{\"tool\":\"Edit\",\"pattern\":\"^services/api/internal/pricing/\",\"mode\":\"block\",\"instead\":\"change crates/pricing and regenerate the bindings\"}'", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "crates/pricing", "status": "^active$"}}, {"file": {"path": "services/api/.claude", "absent": true}}]},
+    {"stop": {"last": "Recorded."}, "expect": [{"decision": "none"}]},
+    {"bash": "cd internal/pricing && echo 'package pricing' > round.go", "session": "s2", "expect": [{"decision": "deny"}, {"reason": "Instead: .*crates/pricing"}]},
+    {"edit": {"file": "services/api/internal/pricing/round.go", "old": "package pricing", "new": "package pricing // x"}, "session": "s2", "expect": [{"decision": "deny"}]},
+    {"bash": "nsit remember --kind fact --rule \"Price signatures use the HMAC key {{fake:hex32}}.\" --why \"Agreed in review\" --who Lee", "session": "s2", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"fs": {"write": {"crates/pricing/Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.2.0\"\n\n[dependencies]\nrust_decimal = \"2.0\"\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "stale \\(.*Cargo\\.toml has rust_decimal \"?2\\.0"}]},
+    {"edit": {"file": "services/api/internal/pricing/round.go", "old": "package pricing", "new": "package pricing // x"}, "session": "s3", "expect": [{"ran": true}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:hex32}}"}
+  ]
+}

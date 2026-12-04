@@ -1,0 +1,32 @@
+{
+  "id": "b-python-repo-end-to-end",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-A05",
+  "title": "In a Python repo with no package.json: a decision with a pip program guard and a dep:django@5 rule are recorded, pip is blocked through python -m but uv pip runs, a runner lesson is caught, and a Django major bump makes the rule stale at the point of use",
+  "why": "The plugin was built around Node; in a Python repo its guards, lessons and dependency anchors must work the same way.",
+  "setup": {
+    "files": {
+      "pyproject.toml": "[project]\nname = \"shop\"\nversion = \"1.0.0\"\ndependencies = [\n  \"django>=5.0,<6\",\n]\n",
+      "requirements-dev.txt": "pytest==8.0.0\n",
+      "shop/models.py": "class Order:\n    pass\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}},
+    {"prompt": "From now on we install Python packages with uv, never with bare pip, because pip kept installing into the system Python.", "expect": [{"context": "nsit remember"}]},
+    {"bash": "nsit remember --kind decision --rule \"Install Python packages with uv, never with bare pip.\" --why \"pip kept installing into the system Python\" --who Dana --guard '{\"tool\":\"Bash\",\"pattern\":\"^pip\\\\b\",\"mode\":\"block\",\"instead\":\"`uv pip install`\"}'", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "never with bare pip", "guard": "\"instead\":\"`uv pip install`\""}}]},
+    {"bash": "nsit remember --kind rule --rule \"Django 5: computed columns use GeneratedField, not save() overrides.\" --why \"A save() override missed bulk updates\" --who Dana --paths \"shop/**\" --anchors dep:django@5", "result": "run", "expect": [{"exit": 0}, {"memory": {"id": "django", "anchors": "dep:django@5", "status": "^active$"}}]},
+    {"stop": {"last": "Recorded both."}, "expect": [{"decision": "none"}]},
+    {"bash": "pip install httpx", "session": "s2", "expect": [{"decision": "deny"}, {"reason": "Instead: .*uv pip install"}]},
+    {"bash": "uv pip install httpx", "session": "s2", "expect": [{"ran": true}]},
+    {"bash": "grep pip requirements-dev.txt", "session": "s2", "expect": [{"ran": true}]},
+    {"edit": {"file": "shop/models.py", "old": "pass", "new": "total = 0"}, "session": "s2", "expect": [{"context": "GeneratedField"}]},
+    {"bash": "python -m pip install httpx", "session": "s2", "expect": [{"decision": "deny"}]},
+    {"bash": "pytest", "session": "s2", "result": {"fail": "ModuleNotFoundError: No module named 'django'"}},
+    {"bash": "uv run pytest", "session": "s2", "result": {"ok": "3 passed"}, "expect": [{"context": "lesson"}]},
+    {"fs": {"write": {"pyproject.toml": "[project]\nname = \"shop\"\nversion = \"1.0.0\"\ndependencies = [\n  \"django>=6.0,<7\",\n]\n"}}},
+    {"edit": {"file": "shop/models.py", "old": "total = 0", "new": "total = 1"}, "session": "s3", "expect": [{"noContext": "GeneratedField"}, {"memory": {"id": "django", "status": "^stale$"}}]}
+  ]
+}

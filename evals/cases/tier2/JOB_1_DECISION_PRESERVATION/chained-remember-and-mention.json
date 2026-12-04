@@ -1,0 +1,24 @@
+{
+  "id": "j1-chained-remember-and-mention",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-A11",
+  "title": "Echoing 'nsit remember' does not count as recording; 'echo ok && nsit remember' and 'nsit find x; nsit remember' do, and the CLAUDE.md line the chained memory contradicts still holds the turn",
+  "why": "A mention of the command satisfied the end-of-turn check, while a real remember inside a chain lost its conflict check.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Build with `npm run build`.\n- Keep handlers thin.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "We agreed: from now on product images go through the CDN only, because the app server ran out of disk.", "session": "s2"},
+    {"bash": "echo ok && nsit remember --kind decision --rule \"Serve product images from the CDN only, never from the app server.\" --why \"The app server ran out of disk\" --who Dana", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "CDN only"}}]},
+    {"stop": {"last": "Recorded the CDN decision."}, "session": "s2", "expect": [{"decision": "none"}]},
+    {"prompt": "From now on we deploy only from tagged commits, because an untagged deploy could not be rolled back."},
+    {"bash": "echo \"then run nsit remember\"", "result": {"ok": "then run nsit remember"}},
+    {"stop": {"last": "Sure."}, "expect": [{"decision": "block"}, {"reason": "remember"}]},
+    {"prompt": "From now on use yarn, not npm, because the npm lockfile drifted twice.", "session": "s3"},
+    {"bash": "nsit find build; nsit remember --kind decision --rule \"Use yarn, not npm, for every build.\" --why \"The npm lockfile drifted twice\" --who Dana", "session": "s3", "result": "run", "expect": [{"exit": 0}, {"stdout": "CLAUDE\\.md:3: "}]},
+    {"stop": {"last": "Recorded."}, "session": "s3", "expect": [{"decision": "block"}, {"reason": "CLAUDE\\.md:3"}]}
+  ]
+}

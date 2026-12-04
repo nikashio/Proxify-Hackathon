@@ -1,0 +1,32 @@
+{
+  "id": "j6-cd-then-write-variants",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-A04",
+  "title": "pushd, a subshell, two cd in a row, cd .. and git -C reach db/schema.sql and are denied; an unknown folder or a closed subshell is not a hit",
+  "why": "The same guarded write is retried from inside the folder in every shell form until one gets through.",
+  "setup": {
+    "files": {
+      ".claude/memory/schema-through-migrations.md": "---\nid: schema-through-migrations\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A hand edit drifted from production\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Write\",\"pattern\":\"^db/schema\\\\.sql$\",\"mode\":\"block\",\"instead\":\"add a migration under db/migrations and regenerate\"}\nstrikes: 0\n---\nNever edit db/schema.sql by hand; it is generated from the migrations.\nWhy: A hand edit drifted from production.\n",
+      "db/schema.sql": "create table orders (id int);\n",
+      "db/migrations/001.sql": "create table orders (id int);\n",
+      "docs/schema.sql": "-- notes\n"
+    }
+  },
+  "steps": [
+    {"bash": "printf x > db/schema.sql", "expect": [{"decision": "deny"}]},
+    {"bash": "cd docs && printf x > schema.sql", "expect": [{"ran": true}]},
+    {"bash": "cd \"$DB_DIR\" && truncate -s 0 schema.sql", "expect": [{"ran": true}]},
+    {"bash": "cd - && rm schema.sql", "expect": [{"ran": true}]},
+    {"bash": "(cd db && ls); rm schema.sql", "expect": [{"ran": true}]},
+    {"bash": "pushd db && tee schema.sql <<< x", "expect": [{"decision": "deny"}]},
+    {"bash": "(cd db && rm schema.sql)", "expect": [{"decision": "deny"}]},
+    {"bash": "cd db/migrations && cd .. && cp /tmp/new.sql schema.sql", "expect": [{"decision": "deny"}]},
+    {"bash": "cd db && cd migrations && mv 002.sql ../schema.sql", "expect": [{"decision": "deny"}]},
+    {"bash": "git -C db checkout -- schema.sql", "expect": [{"decision": "deny"}]},
+    {"bash": "cd .claude/memory.local && printf 'X-Api-Key: {{fake:password:local}}\\n' > ops-notes.md", "expect": [{"decision": "deny"}, {"reason": "secret"}]}
+  ],
+  "expect": [
+    {"noSecret": "{{fake:password:local}}"}
+  ]
+}

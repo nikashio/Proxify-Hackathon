@@ -1,0 +1,32 @@
+{
+  "id": "j2-dep-anchors-variants",
+  "job": 2,
+  "split": "holdout",
+  "mode": "FM-A13",
+  "title": "dep: anchors read Cargo.toml, Gemfile, composer.json, Pipfile and a package.json two folders down; a name with no version holds; with every manifest gone the reason is 'no manifest found'",
+  "why": "Polyglot repos keep their manifests in many formats and folders; rules pinned to one major must follow all of them.",
+  "setup": {
+    "files": {
+      ".claude/memory/serde-derive-only.md": "---\nid: serde-derive-only\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: A hand impl dropped a field\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:serde@1\"]\nstrikes: 0\n---\nSerialize with serde derive macros, never hand-written impls.\nWhy: A hand impl dropped a field.\n",
+      ".claude/memory/rails-zeitwerk-names.md": "---\nid: rails-zeitwerk-names\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: Autoload failed in production only\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:rails@7\"]\nstrikes: 0\n---\nRails 7: file names follow Zeitwerk constant names.\nWhy: Autoload failed in production only.\n",
+      ".claude/memory/puma-workers-env.md": "---\nid: puma-workers-env\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: A hard-coded count overloaded small dynos\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:puma@6\"]\nstrikes: 0\n---\nPuma worker count comes from WEB_CONCURRENCY.\nWhy: A hard-coded count overloaded small dynos.\n",
+      ".claude/memory/laravel-form-requests.md": "---\nid: laravel-form-requests\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: Inline validation was skipped in one controller\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:laravel/framework@11\"]\nstrikes: 0\n---\nLaravel 11: validate input in form request classes.\nWhy: Inline validation was skipped in one controller.\n",
+      ".claude/memory/flask-app-factory.md": "---\nid: flask-app-factory\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: Import-time config leaked between tests\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:Flask@3\"]\nstrikes: 0\n---\nFlask 3: build the app in create_app, never at import time.\nWhy: Import-time config leaked between tests.\n",
+      ".claude/memory/billing-stripe-idempotency.md": "---\nid: billing-stripe-idempotency\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: A retried charge was taken twice\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"dep:stripe@14\"]\nstrikes: 0\n---\nEvery Stripe call in billing sends an idempotency key.\nWhy: A retried charge was taken twice.\n",
+      "Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.3.0\"\n\n[dependencies]\nserde = { version = \"1.0\", features = [\"derive\"] }\ntokio = \"1.36\"\n",
+      "Gemfile": "source \"https://rubygems.org\"\n\ngem \"rails\", \"~> 7.1\"\ngem \"puma\"\n",
+      "composer.json": "{\n  \"require\": {\n    \"php\": \"^8.2\",\n    \"laravel/framework\": \"^11.0\"\n  }\n}\n",
+      "Pipfile": "[packages]\nflask = \"==3.0.*\"\n\n[dev-packages]\npytest = \"*\"\n",
+      "services/billing/package.json": "{ \"name\": \"billing\", \"private\": true, \"dependencies\": { \"stripe\": \"^14.2.0\" } }\n"
+    }
+  },
+  "steps": [
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*stale)"}, {"memoryCount": {"status": "active", "equals": 6}}]},
+    {"fs": {"write": {"Gemfile": "source \"https://rubygems.org\"\n\ngem \"rails\", \"~> 8.0\"\ngem \"puma\"\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "rails-zeitwerk-names: active -> stale \\(.*Gemfile has rails ~> 8\\.0"}, {"stdout": "^(?![\\s\\S]*puma-workers-env)"}]},
+    {"fs": {"write": {"Cargo.toml": "[package]\nname = \"pricing\"\nversion = \"0.3.0\"\n\n[dependencies]\nserde = { version = \"2.0\" }\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "serde-derive-only: active -> stale \\(.*Cargo\\.toml has serde"}]},
+    {"fs": {"delete": ["Cargo.toml", "Gemfile", "composer.json", "Pipfile", "services/billing/package.json"]}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "laravel-form-requests: active -> stale \\(.*no manifest found"}, {"stdout": "billing-stripe-idempotency: active -> stale \\(.*no manifest found"}, {"stdout": "puma-workers-env: active -> stale"}]}
+  ]
+}

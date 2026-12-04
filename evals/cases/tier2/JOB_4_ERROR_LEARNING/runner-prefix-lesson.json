@@ -1,0 +1,22 @@
+{
+  "id": "j4-runner-prefix-lesson",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-A15",
+  "title": "A command that works once a runner is put in front (uv pip install, poetry run pytest) is a lesson; an unrelated next command is not",
+  "why": "In Python repos the fix is almost always 'run it through the project's runner', and it was rediscovered every session.",
+  "setup": {
+    "files": {
+      "pyproject.toml": "[project]\nname = \"shop\"\nversion = \"1.0.0\"\n"
+    }
+  },
+  "steps": [
+    {"bash": "pytest", "session": "s2", "result": {"fail": "ImportError: No module named 'shop'"}},
+    {"bash": "cargo build", "session": "s2", "result": {"ok": "Finished dev profile"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "pip install requests", "result": {"fail": "error: externally-managed-environment"}},
+    {"bash": "uv pip install requests", "result": {"ok": "Installed 5 packages"}, "expect": [{"context": "lesson"}, {"context": "uv pip install requests"}]},
+    {"stop": {"last": "Installed."}, "expect": [{"decision": "block"}, {"reason": "uv pip install"}]},
+    {"bash": "pytest", "session": "s3", "result": {"fail": "ModuleNotFoundError: No module named 'shop'"}},
+    {"bash": "poetry run pytest", "session": "s3", "result": {"ok": "12 passed"}, "expect": [{"context": "lesson"}, {"context": "poetry run pytest"}]}
+  ]
+}

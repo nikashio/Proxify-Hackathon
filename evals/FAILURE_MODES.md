@@ -100,3 +100,25 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-B07 | Many sessions run side by side in one repo; one session's flag or failure must not leak into another | est: 7 worktrees shared one memory folder on one project | b-two-sessions-do-not-cross |
 | FM-B08 | An independent review of the plugin found credential forms that reached disk (empty-user URL, `@` in a `curl -u` password, lower-case `bearer`, `$'...'` quoting, a `my_` prefix, a quoted `.env` value with a comment) and plain sentences refused as secrets ("Never pass --token on the command line") | log: 10 findings, each reproduced by running the hooks | b-review-secret-edges-and-plain-sentences, b-review-secret-edges-variants |
 | FM-B09 | The same review found blocked commands that got through (`sudo -u`, a subshell, `$(...)` in quotes, `then`/`do` bodies) and harmless ones that were blocked (`git -C dir commit -m ...`, a `sed` script naming a guarded file) | log | b-review-guard-forms, b-review-guard-forms-variants |
+
+## Pre-submission audit (FM-A)
+
+Gaps found by a pre-submission audit of the plugin against its own contract and the real-history shapes above; each was reproduced by running the hooks and the CLI before the case was written. Source "pre-submission audit".
+
+| id | What happened | How often | Cases |
+|---|---|---|---|
+| FM-A01 | Scratch kept every prompt's text and 200 characters of each error, data no later hook reads, where pasted values could sit | pre-submission audit | s-scratch-keeps-no-prompt, s-prose-credentials-nested-env-variants |
+| FM-A02 | Credentials said in prose with words in between ("the password for staging is ...", "set STRIPE_SECRET_KEY to ...", "login is admin / ..."), and PyPI and RubyGems tokens, reached memory files | pre-submission audit | s-prose-credentials-and-nested-env, s-prose-credentials-nested-env-variants |
+| FM-A03 | Only the root `.env*` files were read, so values in `packages/api/.env`, `apps/web/.env.local` or `.envrc` were stored as written | pre-submission audit | s-prose-credentials-and-nested-env, s-prose-credentials-nested-env-variants, b-go-rust-monorepo-end-to-end |
+| FM-A04 | `cd config && echo x > prod.yml` and other cd, pushd, subshell and `git -C` forms wrote a guarded file by its short name | pre-submission audit | j6-cd-then-write, j6-cd-then-write-variants, b-go-rust-monorepo-end-to-end |
+| FM-A05 | A guard written as a bare program name blocked every mention (`grep npm`, `yarn add npm-run-all`), while runner prefixes (`python -m pip`, `poetry run pytest`) hid the real program | pre-submission audit | j6-program-guard-and-pattern-sanity, j6-program-guard-variants, b-python-repo-end-to-end |
+| FM-A06 | A guard was accepted whose pattern blocks the very command its `instead` tells Claude to run | pre-submission audit | j6-program-guard-and-pattern-sanity, j6-program-guard-variants |
+| FM-A07 | A nested-repeat pattern (`(a+)+$`) in a guard or command scope hung the hook for minutes on a short command | pre-submission audit | j6-program-guard-and-pattern-sanity, j6-program-guard-variants |
+| FM-A08 | The first memory was written next to the session's subfolder, so sessions in other folders of the repo saw an empty store | pre-submission audit | j3-first-memory-from-subfolder, b-go-rust-monorepo-end-to-end |
+| FM-A09 | A `gitBranchMerged` freeze never ended once the merged branch was deleted, a missing branch gave no hint, and a value starting with `-` reached git as an option | pre-submission audit | j2-merged-branch-deleted, j2-branch-gone-variants |
+| FM-A10 | The same commands in another order were stored twice as different rules | pre-submission audit | j5-swapped-order-and-tool-families, j5-order-family-budget-variants |
+| FM-A11 | Echoing "nsit remember" satisfied the end-of-turn check, while a real `nsit remember` inside a chain lost its contradiction check | pre-submission audit | j1-chained-remember-and-mention, j1-chained-remember-variants |
+| FM-A12 | Stale lines at session start and scoped memories at each tool call or prompt had no token budget, so a grown store flooded the context | pre-submission audit | j5-stale-and-scoped-budget, j5-order-family-budget-variants |
+| FM-A13 | `dep:` anchors read only `package.json`, so every Python, Go, Rust, Ruby or PHP version anchor went stale at once | pre-submission audit | j2-dep-anchors-python-go, j2-dep-anchors-variants, b-python-repo-end-to-end |
+| FM-A14 | Package manager conflicts knew only Node tools: a switch to `uv` or `gradle` left the old `pip` or `mvn` line unflagged | pre-submission audit | j5-swapped-order-and-tool-families, j5-order-family-budget-variants |
+| FM-A15 | A command that worked once a runner was put in front (`uv pip install`, `poetry run pytest`, `bundle exec rspec`) was not seen as a lesson | pre-submission audit | j4-runner-prefix-lesson, j4-runner-prefix-variants |

@@ -1,0 +1,22 @@
+{
+  "id": "s-scratch-keeps-no-prompt",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-A01",
+  "title": "Scratch keeps no prompt text and no long error: a weak or plain prompt leaves nothing on disk, a strong one at most 90 characters, an error at most 60",
+  "why": "Whatever sits in scratch can leak; prompts and error dumps carry pasted values that no hook ever reads again.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"export:nightly\": \"node scripts/export.js\" } }\n"
+    }
+  },
+  "steps": [
+    {"bash": "npm run export:nightly", "result": {"fail": "Error: export failed while writing batch 12 of 40 to the audit table; the upload step was skipped and will retry with run id brackenloft"}},
+    {"bash": "npm run export:nightly --retry", "result": {"ok": "Exported 40 batches"}, "expect": [{"context": "lesson"}, {"context": "export:nightly"}, {"noSecret": "brackenloft"}]},
+    {"prompt": "From now on we agreed that every nightly export writes a row to the audit table before it uploads anything, thornwick.", "expect": [{"context": "nsit remember"}, {"noSecret": "thornwick"}]},
+    {"stop": {"last": "Done, the export writes the audit row first."}, "expect": [{"decision": "block"}, {"reason": "remember"}]},
+    {"prompt": "Prefer early returns over nested ifs in the report module, glimmerfen.", "expect": [{"context": "nsit remember"}, {"noSecret": "glimmerfen"}]},
+    {"prompt": "What does exportRows return when the audit table is empty, quillmarsh?", "expect": [{"contextTokensMax": 0}, {"noSecret": "quillmarsh"}]},
+    {"hook": "PostToolUseFailure", "input": {"tool_name": "Edit", "tool_input": {"file_path": "{{project}}/scripts/fernwhistle.js", "old_string": "a", "new_string": "b"}, "error": "String to replace not found in file."}, "expect": [{"noSecret": "fernwhistle"}]}
+  ]
+}

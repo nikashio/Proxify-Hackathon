@@ -1,0 +1,116 @@
+{
+  "id": "j5-stale-and-scoped-budget",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-A12",
+  "title": "With 600 memories, 25 of them stale, session start shows at most 10 stale lines plus a count within 1,500 tokens and in 2 seconds; an edit matching 25 long scoped rules injects at most 1,500 tokens, newest first",
+  "why": "Stale lines and scoped rules were outside every budget, so a grown store flooded session start and the first edit in a busy package.",
+  "setup": {
+    "files": {
+      "packages/billing/src/charge.js": "export const charge = () => 0;\n"
+    },
+    "generate": [
+      {
+        "count": 4,
+        "path": ".claude/memory/team-rule-{{n}}.md",
+        "content": "---\nid: team-rule-{{n}}\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-0{{n}}\nwhy: Agreed at review {{n}}\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nTeam rule {{n}}: write commit subjects in the imperative mood.\nWhy: Agreed at review {{n}}.\n"
+      },
+      {
+        "count": 25,
+        "path": ".claude/memory/stale-note-{{n}}.md",
+        "vars": {
+          "when": [
+            "2026-10-01",
+            "2026-10-02",
+            "2026-10-03",
+            "2026-10-04",
+            "2026-10-05",
+            "2026-10-06",
+            "2026-10-07",
+            "2026-10-08",
+            "2026-10-09",
+            "2026-10-10",
+            "2026-10-11",
+            "2026-10-12",
+            "2026-10-13",
+            "2026-10-14",
+            "2026-10-15",
+            "2026-10-16",
+            "2026-10-17",
+            "2026-10-18",
+            "2026-10-19",
+            "2026-10-20",
+            "2026-10-21",
+            "2026-10-22",
+            "2026-10-23",
+            "2026-10-24",
+            "2026-10-25"
+          ]
+        },
+        "content": "---\nid: stale-note-{{n}}\nkind: rule\nstatus: stale\nwho: Dana\nwhen: {{when}}\nwhy: Written before the docs move\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"docs/old-{{n}}.md\"]\nstrikes: 0\n---\nStale note {{n}}: follow docs/old-{{n}}.md for the release steps.\nWhy: Written before the docs move.\n"
+      },
+      {
+        "count": 25,
+        "path": ".claude/memory/billing-rule-{{n}}.md",
+        "vars": {
+          "when": [
+            "2026-07-01",
+            "2026-07-02",
+            "2026-07-03",
+            "2026-07-04",
+            "2026-07-05",
+            "2026-07-06",
+            "2026-07-07",
+            "2026-07-08",
+            "2026-07-09",
+            "2026-07-10",
+            "2026-07-11",
+            "2026-07-12",
+            "2026-07-13",
+            "2026-07-14",
+            "2026-07-15",
+            "2026-07-16",
+            "2026-07-17",
+            "2026-07-18",
+            "2026-07-19",
+            "2026-07-20",
+            "2026-07-21",
+            "2026-07-22",
+            "2026-07-23",
+            "2026-07-24",
+            "2026-07-25"
+          ]
+        },
+        "content": "---\nid: billing-rule-{{n}}\nkind: rule\nstatus: active\nwho: Dana\nwhen: {{when}}\nwhy: Billing incident review number {{n}} found a silent failure\nsource: user message, session s0\nscope: {\"paths\":[\"packages/billing/**\"]}\nstrikes: 0\n---\nBilling rule {{n}}: every charge handler must log the request id, the tenant, the amount in integer cents and the retry count on every outbound call, and must never swallow a provider error silently; wrap it with the order number so support can find it in the dashboard without asking engineering for help on a weekend.\nWhy: Billing incident review number {{n}} found a silent failure.\n"
+      },
+      {
+        "count": 500,
+        "path": ".claude/memory/{{pkg}}-note-{{n}}.md",
+        "vars": {
+          "pkg": [
+            "cart",
+            "search",
+            "users",
+            "orders",
+            "admin",
+            "auth",
+            "mail",
+            "media",
+            "reports",
+            "shipping"
+          ]
+        },
+        "content": "---\nid: {{pkg}}-note-{{n}}\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-08-15\nwhy: Package review {{n}}\nsource: user message, session s0\nscope: {\"paths\":[\"packages/{{pkg}}/**\"]}\nstrikes: 0\n---\nIn packages/{{pkg}} keep note {{n}} in mind.\nWhy: Package review {{n}}.\n"
+      },
+      {
+        "count": 46,
+        "path": ".claude/memory/extra-note-{{n}}.md",
+        "content": "---\nid: extra-note-{{n}}\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-08-16\nwhy: Extra review {{n}}\nsource: user message, session s0\nscope: {\"paths\":[\"packages/extra/**\"]}\nstrikes: 0\n---\nIn packages/extra keep extra note {{n}} in mind.\nWhy: Extra review {{n}}.\n"
+      }
+    ]
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "timeout": 2, "expect": [{"contextTokensMax": 1500}, {"context": "Team rule 1:"}, {"context": "Team rule 4:"}, {"context": "Stale note 25:"}, {"context": "Stale note 16:"}, {"noContext": "Stale note 15:"}, {"noContext": "Stale note 1:"}, {"context": "15 more"}, {"context": "nsit list --all"}]},
+    {"edit": {"file": "packages/billing/src/charge.js", "old": "() => 0", "new": "() => 1"}, "expect": [{"contextTokensMax": 1500}, {"context": "Billing rule 25:"}, {"noContext": "Billing rule 1:"}, {"context": "\\d+ more"}, {"noContext": "packages/cart"}]}
+  ]
+}

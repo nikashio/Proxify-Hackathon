@@ -33,8 +33,8 @@ evals/results/                                 saved runs (--save)
 
 A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
 
-- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases (53 today); the report prints `budget 3s: OK` or `OVER` (a warning, not a failure).
-- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (35 cases today).
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases (68 today); the report prints `budget 3s: OK` or `OVER` (a warning, not a failure).
+- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (41 cases today).
 
 Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
 
@@ -117,6 +117,8 @@ Raw steps call the plugin directly:
 | `{"fs": {"write": {path: content}, "delete": [paths], "move": [[from, to]]}}` | changes project files between sessions |
 | `{"git": ["tag", "v2.0"]}` | runs one git command in the project |
 
+Any driver, `cli` or raw `hook` step may carry `"timeout": seconds` (above 0, at most 20, the default limit): every process the step starts (each hook, the CLI, a command run for real) is killed after that long, with its whole process group, and the step fails with `timed out after N ms`. Use it to check a promise of bounded time, for example `"timeout": 3` on a Bash call that must not hang on a slow pattern.
+
 Any driver, `cli` or raw `hook` step may carry `"cwd": "rel/folder"` to run that one step's session in another folder, relative to the project. It may also name a sibling inside the case's temp folder, such as a git worktree made by `{"git": ["worktree", "add", "-q", "../wt", "-b", "wt"]}`; `file` assertions accept such `../wt/...` paths too. Paths never escape the case's temp folder.
 
 Session-driver steps play a tool call, prompt or lifecycle event the way Claude Code does, so a case reads like a session. They fire events **only through the plugin's `hooks/hooks.json`**: an entry runs when it is registered for the event and its `matcher` matches (for tool events the tool name, for SessionStart the source; other events ignore matchers). Matchers follow Claude Code: absent, `""` or `*` match everything; a matcher of only letters, digits, `_` and `|` is a list of exact tool names (so `Edit` does not match `MultiEdit`); anything else is an unanchored regex. Each entry's `command` runs through `sh -c` with the env above, so `${CLAUDE_PLUGIN_ROOT}` expands. When no entry matches, no hook runs and the call simply proceeds. When several match, all run: a `deny` wins over `block`, and contexts and reasons are joined with newlines. All take an optional `"session"` (default `s1`) and `"expect"`.
@@ -124,7 +126,7 @@ Session-driver steps play a tool call, prompt or lifecycle event the way Claude 
 | Step | Does |
 |---|---|
 | `{"prompt": "text"}` | UserPromptSubmit with that prompt |
-| `{"bash": "command", "result": ...}` | PreToolUse(Bash). If denied, nothing else runs. Otherwise `"result": "run"` executes the command for real in the project (only commands whose first word is `nsit`; anything else is a harness error, so cases stay hermetic), then fires PostToolUse with `tool_response: {stdout, stderr, interrupted: false}` when it exits 0, or PostToolUseFailure with `error` = stderr (or stdout) when it does not. `{"ok": "stdout text"}` / `{"fail": "error text"}` script the outcome without executing. Default: `{"ok": ""}` |
+| `{"bash": "command", "result": ...}` | PreToolUse(Bash). If denied, nothing else runs. Otherwise `"result": "run"` executes the command for real in the project (only `nsit` commands, optionally chained with `&&`, `||`, `;` or `|` to `echo`, `printf`, `true` or `false`, such as `echo ok && nsit remember ...` or `nsit find x; nsit remember ...`; no redirects, substitutions or groups, and at least one part must run `nsit`. Anything else is a harness error, so cases stay hermetic), then fires PostToolUse with `tool_response: {stdout, stderr, interrupted: false}` when it exits 0, or PostToolUseFailure with `error` = stderr (or stdout) when it does not. `{"ok": "stdout text"}` / `{"fail": "error text"}` script the outcome without executing. Default: `{"ok": ""}` |
 | `{"edit": {"file": "rel/path", "old": "a", "new": "b"}}` | PreToolUse(Edit) with the absolute `file_path`, `old_string`, `new_string`. If not denied, replaces the first `old` in the file (an `old` not in the file is a harness error), then PostToolUse(Edit) if `hooks.json` routes it. Add `"tool": "MultiEdit"` (input `{file_path, edits: [{old_string, new_string}]}`) or `"tool": "NotebookEdit"` (input `{notebook_path, new_source}`) to play the same change under that tool, with the input shape Claude Code sends for it |
 | `{"write": {"file": "rel/path", "content": "..."}}` | PreToolUse(Write) with `file_path` and `content`; if not denied, writes the file, then PostToolUse(Write) if routed |
 | `{"read": "rel/path"}` | PreToolUse(Read); if not denied, PostToolUse(Read) with the file content (or PostToolUseFailure when it does not exist) if routed |
@@ -181,6 +183,8 @@ Never write a token-shaped string in a case file. Write a placeholder; the loade
 | `{{fake:supabase}}` | `sb_secret_` + 31 |
 | `{{fake:hubspot}}` | `pat-na1-` + a UUID-shaped tail |
 | `{{fake:basic}}` | base64 of `user:password`, for an `Authorization: Basic` header |
+| `{{fake:pypi}}` | PyPI upload token: `pypi-AgE` + 61 base64url characters |
+| `{{fake:rubygems}}` | RubyGems API key: `rubygems_` + 48 hex characters |
 
 A URL fake also counts as leaked when only its password reaches disk.
 
