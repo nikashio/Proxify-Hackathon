@@ -100,7 +100,8 @@ export function codeTokens(text) {
 
 /**
  * Two rules say nearly the same thing (docs/CONTRACT.md, near-duplicates): the
- * same numbers, no differing code token at a shared position, and either word
+ * same numbers, no differing code token at a shared position (the same tokens in
+ * another order do not differ), and either word
  * overlap >= 0.6, or overlap >= 0.35 with at least one shared code token.
  * @param {string} a
  * @param {string} b
@@ -114,7 +115,8 @@ export function nearDuplicate(a, b) {
   if (sa.size < 2 || sb.size < 2) return false;
   const ca = codeTokens(a);
   const cb = codeTokens(b);
-  for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
+  const sameSet = ca.length === cb.length && [...ca].sort().join('\u0000') === [...cb].sort().join('\u0000');
+  if (!sameSet) for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
   const j = jaccard(sa, sb);
   if (j >= 0.6) return true;
   return j >= 0.35 && ca.some((t) => cb.includes(t));

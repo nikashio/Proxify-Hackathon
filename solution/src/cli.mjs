@@ -343,12 +343,6 @@ function cmdRemember(args, ctx) {
     return refuse(`--supersedes ${old.id}: that memory is already retired (${old.retiredReason || 'no reason recorded'}). Supersede the memory that replaced it, or record this one without --supersedes.`);
   }
 
-  for (const m of all) {
-    if (m.status !== 'active' || m.id === supersedes) continue;
-    if (nearDuplicate(m.rule, rule)) {
-      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`);
-    }
-  }
   const newScope = { global: !paths.length && !commands.length && !prompts.length, paths, commands, prompts };
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
@@ -358,6 +352,12 @@ function cmdRemember(args, ctx) {
     }
   }
 
+  for (const m of all) {
+    if (m.status !== 'active' || m.id === supersedes) continue;
+    if (nearDuplicate(m.rule, rule)) {
+      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`);
+    }
+  }
   const tier = flag(args, 'private') === 'true' ? 'local' : 'shared';
   /** @type {Scope} */
   const scope = {};
