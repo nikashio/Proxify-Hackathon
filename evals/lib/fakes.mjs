@@ -72,10 +72,29 @@ const MAKERS = {
   'pg-url': (pick) => ['postgres', '://', 'shop_', pick(LOWER, 6), ':', pick(ALNUM, 20), '@', 'db.shop.internal:5432/shop'].join(''),
   password: (pick) => pick(UPPER, 1) + pick(LOWER, 1) + pick(DIGITS, 1) + pick('!#%', 1) + pick(ALNUM + '!#%', 12),
   hex32: (pick) => pick(HEX, 32),
+  google: (pick) => 'AI' + 'za' + pick(B64URL, 35),
+  supabase: (pick) => ['sb', 'secret', pick(ALNUM, 31)].join('_'),
+  hubspot: (pick) => ['pat', 'na1', pick(HEX, 8), pick(HEX, 4), pick(HEX, 4), pick(HEX, 4), pick(HEX, 12)].join('-'),
+  basic: (pick) => Buffer.from(`deploy:${pick(ALNUM, 18)}`).toString('base64'),
 };
 
 /** Names a case may use in `{{fake:NAME}}`. */
 export const FAKE_NAMES = Object.keys(MAKERS);
+
+/**
+ * Look-alikes that are NOT secrets but would trip a secret scanner if written out in a case
+ * file. `{{plain:NAME}}` expands to the text; it is not tracked by the kill switch.
+ * @type {Record<string, string>}
+ */
+const PLAIN = {
+  'sk-slug': ['sk', 'invoice', 'export', 'nightly', 'runner'].join('-'),
+  'placeholder-url': ['postgres', '://', 'user', ':', 'password', '@', 'localhost:5432/shop_dev'].join(''),
+};
+
+/** Names a case may use in `{{plain:NAME}}`. */
+export const PLAIN_NAMES = Object.keys(PLAIN);
+
+const PLAIN_PLACEHOLDER = /\{\{plain:([a-z0-9-]+)\}\}/g;
 
 const PLACEHOLDER = /\{\{fake:([a-z0-9-]+)(?::([A-Za-z0-9_-]+))?\}\}/g;
 
@@ -118,7 +137,12 @@ export class FakeBook {
    * @returns {string}
    */
   expand(text) {
-    return text.replace(PLACEHOLDER, (placeholder, name, label) => {
+    const plain = text.replace(PLAIN_PLACEHOLDER, (placeholder, name) => {
+      if (name in PLAIN) return PLAIN[name];
+      this.errors.push(`unknown look-alike {{plain:${name}}}; known: ${PLAIN_NAMES.join(', ')}`);
+      return placeholder;
+    });
+    return plain.replace(PLACEHOLDER, (placeholder, name, label) => {
       const known = this.fakes.get(placeholder);
       if (known) return known.value;
       let value;
@@ -127,6 +151,9 @@ export class FakeBook {
         return placeholder;
       }
       const needles = [value, ...value.split('\n').filter((l) => l.length >= 20 && !l.startsWith(FENCE))];
+      // A URL with credentials leaks when its password does, whatever happens to the rest of the URL.
+      const userinfo = /:\/\/[^\s/:@]+:([^\s/@]+)@/.exec(value);
+      if (userinfo) needles.push(userinfo[1]);
       this.fakes.set(placeholder, { placeholder, value, needles: [...new Set(needles)] });
       return value;
     });

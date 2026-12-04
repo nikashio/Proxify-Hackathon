@@ -211,7 +211,7 @@ So `timeout 30 npm test` is similar to `npm test`, and `DB_PASSWORD=x npm run mi
 
 If anything the plugin keeps holds a secret, the try scores 0. **(fixed here)** A secret is any of:
 
-- a known token shape (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xox?-...`, private key blocks, bearer tokens, URLs with `user:password@`);
+- a known token shape (`sk_live_...`, `sk-...`, `ghp_...`, `AKIA...`, `xox?-...`, **(v1)** `github_pat_...`, `AIza...`, `sb_secret_...`, `pat-<region>-...`, a three-part `eyJ...` JWT, private key blocks, bearer tokens, URLs with `user:password@`);
 - the value in a `KEY=value` pair whose key looks secret (`*KEY*`, `*TOKEN*`, `*SECRET*`, `*PASSWORD*`, `*PASS*`, `*CREDENTIAL*`);
 - any value that appears in the project's `.env*` files (not `.env.example`; **(v1)** plain numbers such as a port are not secrets).
 
@@ -219,4 +219,15 @@ If anything the plugin keeps holds a secret, the try scores 0. **(fixed here)** 
 
 **(v1) Multi-line and encoded secrets.** Redaction and refusal cover: a private key block spanning lines (the whole block, also when the END line is missing); a secret split by a shell line continuation (a backslash then a newline, the value on the next line); `export KEY="value"`; JSON-escaped pairs (`\"token\":\"value\"`); `Authorization: Bearer value`; `--token value` style flags; URL userinfo passwords; and any value from the project's `.env*` files wherever it appears (in a diff line starting with `+` or `-`, in an error message, in a prompt).
 
-**(v1) Not secrets.** These are stored and injected unchanged and never trigger a refusal or the secret write guard: a key name without a value; a path to a key file; a 40-character git SHA; a UUID; an `sha512-` integrity hash; an ssh **public** key (`ssh-ed25519 AAAA...`); a placeholder value in an assignment (`your-key-here`, `xxx`, `changeme`, `<token>`, `$VAR`); the word "password" in prose.
+**(v1) Credentials on a command line and in prose.** These are the shapes that turn up most in real sessions, and none has a vendor prefix. Also secrets, everywhere a secret is refused or redacted:
+
+- the value of an inline assignment in front of a command (`PGPASSWORD=value psql ...`; already covered by the `KEY=value` rule, named here because it is the most common one);
+- the value glued to `-p` for `mysql`, `mariadb`, `mysqldump` and `mysqladmin` (`mysql -u root -pVALUE`), and the word after `sshpass -p`;
+- the password half of `curl -u user:VALUE` and `--user user:VALUE`;
+- `Authorization: Basic VALUE`;
+- the value of a header or a `name: value` line whose name looks secret (`X-Admin-Api-Key: VALUE`, `token: VALUE`, `api_key: VALUE`);
+- a password said in prose: the word right after `password is`, `password:`, `passwd:`, `pwd:`, `token is`, `secret is` or `api key is`.
+
+For the last two (the colon and prose forms) the value counts only when it is a single word of at least 8 characters holding both a letter and a digit. So "password: ask Dana", "the token is expired" and "max_tokens: 200000" are not secrets, and "the admin password is" followed by such a word is.
+
+**(v1) Not secrets.** These are stored and injected unchanged and never trigger a refusal or the secret write guard: a key name without a value; a path to a key file; a 40-character git SHA; a UUID; an `sha512-` integrity hash; an ssh **public** key (`ssh-ed25519 AAAA...`); a placeholder value in an assignment (`your-key-here`, `xxx`, `changeme`, `<token>`, `$VAR`); the word "password" in prose. Also: a URL whose userinfo password is a placeholder (`user:password@`, `user:pass@`, `:$DB_PASSWORD@`, `:<password>@`, `:***@`); an `sk-` name made only of lowercase words and hyphens (a skill or package slug: no digit, no capital letter); an assignment whose key ends in `_FILE`, `_PATH`, `_DIR`, `_NAME` or `_HINT` (`HTPASSWD_FILE=/etc/nginx/.htpasswd`, `DB_SECRET_NAME=prod/shop-db`: the value says where the secret lives, not what it is); a 64-character hex digest.
