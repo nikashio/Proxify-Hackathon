@@ -18,7 +18,7 @@
   "steps": [
     {"edit": {"file": "src/cart/cart.test.js", "old": "\"a\"", "new": "\"adds\""}, "expect": [{"context": "network"}]},
     {"edit": {"file": "src/cart/cart.js", "old": "[]", "new": "[1]"}, "expect": [{"contextTokensMax": 0}]},
-    {"edit": {"file": "tests/api.test.js", "old": "\"b\"", "new": "\"lists\"", "tool": "MultiEdit"}, "expect": [{"context": "network"}]},
+    {"edit": {"file": "tests/api.test.js", "old": "\"b\"", "new": "\"lists\"", "tool": "MultiEdit"}, "session": "s2", "expect": [{"context": "network"}]},
     {"edit": {"file": "notebooks/report.ipynb", "old": "print(1)", "new": "print(2)", "tool": "NotebookEdit"}, "expect": [{"context": "notebook outputs"}]}
   ]
 }
