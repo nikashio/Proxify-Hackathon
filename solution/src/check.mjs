@@ -66,6 +66,7 @@ export function untilMet(until, projectDir) {
     return abs && fs.existsSync(abs) ? `until met: ${until.fileExists} exists` : null;
   }
   if (until.gitTag) {
+    if (until.gitTag.startsWith('-')) return null; // never handed to git as an option
     const r = git(projectDir, ['tag', '-l', until.gitTag]);
     return r && r.status === 0 && r.stdout.trim() ? `until met: tag ${until.gitTag} exists` : null;
   }
