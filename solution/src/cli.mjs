@@ -1,6 +1,7 @@
 // @ts-check
 // nsit command line: argument parsing and the subcommand table.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { runContext } from './context.mjs';
 import { loadMemories, saveMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS } from './store.mjs';
@@ -22,12 +23,16 @@ import { lint, find } from './lint.mjs';
  * @property {string} command
  * @property {string[]} positionals
  * @property {Record<string, string[]>} flags  every value given for a flag, in order; boolean flags get "true"
+ * @property {string[]} errors   unknown flags, missing values
+ * @property {boolean} help      --help or -h was given
  */
 
 /**
  * @typedef {object} Subcommand
  * @property {string} usage
  * @property {string[]} booleans   flags that take no value
+ * @property {string[]} values     flags that take a value
+ * @property {Record<string, string>} [aliases]  accepted spellings mapped to the canonical flag
  * @property {(args: ParsedArgs, ctx: RunContext) => number} run  returns the exit code
  */
 
@@ -133,6 +138,57 @@ function memoryJson(ctx, m) {
   return { ...rest, file: path.relative(ctx.projectDir, file).split(path.sep).join('/') };
 }
 
+/** Words that say a rule is limited to one place. */
+const ONLY_HERE = /\b(?:only (?:in|within|inside|under)|only appl(?:y|ies) to|appl(?:y|ies) only to|for files (?:in|under))\b/i;
+
+/**
+ * Existing project paths named in a rule ("src/checkout", "scripts/deploy.sh").
+ * @param {string} projectDir
+ * @param {string} rule
+ * @returns {string[]}
+ */
+function namedPaths(projectDir, rule) {
+  /** @type {string[]} */
+  const found = [];
+  for (const m of rule.matchAll(/(?:\.{0,2}\/)?[\w.-]+(?:\/[\w.*-]+)+\/?/g)) {
+    const cleaned = m[0].replace(/^\.\//, '').replace(/\/\*\*?$|\/\*\*\/.*$/, '').replace(/[/.]+$/, '');
+    if (!cleaned || cleaned.startsWith('..') || /[*]/.test(cleaned)) continue;
+    try {
+      if (fs.existsSync(path.join(projectDir, cleaned))) found.push(cleaned);
+    } catch { /* ignore */ }
+  }
+  return found;
+}
+
+/**
+ * Why a rule given without scope looks like it should be scoped, or null.
+ * @param {string} projectDir
+ * @param {string} rule
+ * @returns {string | null}
+ */
+function scopeHint(projectDir, rule) {
+  const named = namedPaths(projectDir, rule);
+  if (named.length) return `names ${named.join(', ')}`;
+  const m = ONLY_HERE.exec(rule);
+  return m ? `says "${m[0]}"` : null;
+}
+
+/**
+ * A glob suggestion for the refusal message.
+ * @param {string} projectDir
+ * @param {string} rule
+ * @returns {string}
+ */
+function scopeGlobGuess(projectDir, rule) {
+  const named = namedPaths(projectDir, rule)[0];
+  if (!named) return 'src/area/**';
+  try {
+    return fs.statSync(path.join(projectDir, named)).isDirectory() ? `${named}/**` : named;
+  } catch {
+    return named;
+  }
+}
+
 /** @type {Subcommand['run']} */
 function cmdRemember(args, ctx) {
   const kind = flag(args, 'kind');
@@ -149,6 +205,22 @@ function cmdRemember(args, ctx) {
   const commands = listFlag(args, 'commands');
   const prompts = listFlag(args, 'prompts');
   const anchors = listFlag(args, 'anchors');
+  let confirmedGlobal = false;
+  const scopeRaw = flag(args, 'scope');
+  if (scopeRaw !== undefined) {
+    const t = scopeRaw.trim();
+    if (t.startsWith('{')) {
+      const v = parseJson(t);
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return usageError('--scope JSON must be an object like {"paths":["src/checkout/**"]}');
+      if (v.global === true) confirmedGlobal = true;
+      for (const [key, list] of /** @type {[string, string[]][]} */ ([['paths', paths], ['commands', commands], ['prompts', prompts]])) {
+        const raw = v[key];
+        const items = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+        for (const x of items) if (typeof x === 'string' && x.trim()) list.push(x.trim());
+      }
+    } else if (/^global$/i.test(t)) confirmedGlobal = true;
+    else paths.push(...t.split(',').map((x) => x.trim()).filter(Boolean));
+  }
 
   // secrets: never echo the value
   for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? '']])) {
@@ -183,6 +255,13 @@ function cmdRemember(args, ctx) {
 
   if (!until && looksLikeProgress(rule)) {
     return refuse('this reads like a progress or status note, not a durable rule. Add --until (e.g. {"gitBranchMerged":"name"} or {"date":"YYYY-MM-DD"}) so it retires itself, or leave it out of memory.');
+  }
+
+  if (!paths.length && !commands.length && !prompts.length && !confirmedGlobal && !guard) {
+    const hint = scopeHint(ctx.projectDir, rule);
+    if (hint) {
+      return refuse(`the rule ${hint}, but no scope was given, so it would apply everywhere. Pass --paths "<glob>" (e.g. --paths "${scopeGlobGuess(ctx.projectDir, rule)}") to scope it, or --scope global to confirm it applies everywhere.`);
+    }
   }
 
   const supersedes = flag(args, 'supersedes');
@@ -220,6 +299,7 @@ function cmdRemember(args, ctx) {
     file: '',
   };
   if (source && source !== 'true') memory.source = source;
+  else if (kind === 'decision' || kind === 'rule') memory.source = 'user message';
   if (until) memory.until = until;
   if (anchors.length) memory.anchors = anchors;
   if (guard) memory.guard = guard;
@@ -317,21 +397,58 @@ function cmdFind(args, ctx) {
   return EXIT_OK;
 }
 
+const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', anchor: 'anchors' };
+
 /** @type {Record<string, Subcommand>} */
 export const subcommands = {
   remember: {
-    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--until JSON] [--anchors a,b] [--guard JSON] [--private] [--supersedes ID] [--json]',
+    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors a,b] [--guard JSON] [--private] [--supersedes ID] [--json]',
     booleans: ['private', 'json'],
+    values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'supersedes'],
+    aliases: { ...LIST_ALIASES, reason: 'why' },
     run: cmdRemember,
   },
-  retire: { usage: 'retire ID --reason TEXT [--json]', booleans: ['json'], run: cmdRetire },
-  list: { usage: 'list [--all] [--json]', booleans: ['all', 'json'], run: cmdList },
-  show: { usage: 'show ID [--json]', booleans: ['json'], run: cmdShow },
-  strike: { usage: 'strike ID [--json]', booleans: ['json'], run: cmdStrike },
-  check: { usage: 'check [--json]', booleans: ['json'], run: cmdCheck },
-  lint: { usage: 'lint [--json]', booleans: ['json'], run: cmdLint },
-  find: { usage: 'find TEXT [--json]', booleans: ['json'], run: cmdFind },
+  retire: { usage: 'retire ID --reason TEXT [--json]', booleans: ['json'], values: ['reason'], run: cmdRetire },
+  list: { usage: 'list [--all] [--json]', booleans: ['all', 'json'], values: [], run: cmdList },
+  show: { usage: 'show ID [--json]', booleans: ['json'], values: [], run: cmdShow },
+  strike: { usage: 'strike ID [--json]', booleans: ['json'], values: [], run: cmdStrike },
+  check: { usage: 'check [--json]', booleans: ['json'], values: [], run: cmdCheck },
+  lint: { usage: 'lint [--json]', booleans: ['json'], values: [], run: cmdLint },
+  find: { usage: 'find TEXT [--json]', booleans: ['json'], values: [], run: cmdFind },
 };
+
+/**
+ * Edit distance, for "did you mean" suggestions.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+function distance(a, b) {
+  /** @type {number[]} */
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i];
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = cur;
+  }
+  return prev[b.length];
+}
+
+/**
+ * Closest known flag, or null when nothing is close.
+ * @param {string} name
+ * @param {string[]} known
+ * @returns {string | null}
+ */
+function closest(name, known) {
+  let best = null;
+  let bestD = Infinity;
+  for (const k of known) {
+    const d = k.startsWith(name) || name.startsWith(k) ? 1 : distance(name, k);
+    if (d < bestD) { best = k; bestD = d; }
+  }
+  return best !== null && bestD <= Math.max(2, Math.floor(name.length / 3)) ? best : null;
+}
 
 /**
  * Parse argv (without node and script). `--flag value`, `--flag=value`, repeated
@@ -341,19 +458,39 @@ export const subcommands = {
  */
 export function parseArgs(argv) {
   const [command = '', ...rest] = argv;
-  const booleans = subcommands[command]?.booleans ?? [];
+  const sub = subcommands[command];
+  const booleans = sub?.booleans ?? [];
+  const values = sub?.values ?? [];
+  const aliases = sub?.aliases ?? {};
+  const known = [...booleans, ...values];
   /** @type {ParsedArgs} */
-  const parsed = { command, positionals: [], flags: {} };
+  const parsed = { command, positionals: [], flags: {}, errors: [], help: false };
   for (let i = 0; i < rest.length; i++) {
     const arg = rest[i];
+    if (arg === '--help' || arg === '-h') { parsed.help = true; continue; }
     if (arg.startsWith('--') && arg.length > 2) {
       const eq = arg.indexOf('=');
-      const name = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const given = eq === -1 ? arg.slice(2) : arg.slice(2, eq);
+      const name = aliases[given] ?? given;
+      if (!known.includes(name)) {
+        const hint = closest(given, known);
+        parsed.errors.push(`unknown flag --${given}${hint ? ` (did you mean --${hint}?)` : ''}`);
+        if (eq === -1 && i + 1 < rest.length && !rest[i + 1].startsWith('--')) i++;
+        continue;
+      }
       /** @type {string} */
       let value;
-      if (eq !== -1) value = arg.slice(eq + 1);
-      else if (booleans.includes(name) || i + 1 >= rest.length) value = 'true';
-      else value = rest[++i];
+      if (booleans.includes(name)) value = eq === -1 ? 'true' : arg.slice(eq + 1);
+      else if (eq !== -1) value = arg.slice(eq + 1);
+      else {
+        const next = rest[i + 1];
+        const nextIsFlag = next !== undefined && /^--[A-Za-z][\w-]*(?:=|$)/.test(next) && (known.includes(next.slice(2).split('=')[0]) || next.slice(2).split('=')[0] in aliases || next === '--help');
+        if (next === undefined || nextIsFlag) {
+          parsed.errors.push(`--${given} needs a value`);
+          continue;
+        }
+        value = rest[++i];
+      }
       (parsed.flags[name] ??= []).push(value);
     } else {
       parsed.positionals.push(arg);
@@ -380,6 +517,14 @@ export function main(argv) {
   const sub = subcommands[args.command];
   if (!sub) {
     process.stderr.write(`nsit: unknown command "${args.command}"\n` + usage());
+    return EXIT_USAGE;
+  }
+  if (args.help) {
+    process.stdout.write(`usage: nsit ${sub.usage}\n`);
+    return EXIT_OK;
+  }
+  if (args.errors.length) {
+    process.stderr.write(`nsit ${args.command}: ${args.errors[0]}\nusage: nsit ${sub.usage}\n`);
     return EXIT_USAGE;
   }
   return sub.run(args, runContext());

@@ -1,0 +1,23 @@
+{
+  "id": "j3-remember-only-in-needs-scope",
+  "job": 3,
+  "split": "train",
+  "title": "A rule that says it applies only in one place is refused without a scope, and accepted with --scope global",
+  "why": "A rule written as 'only in checkout code' but stored as global applies everywhere; the caller must scope it or confirm.",
+  "setup": {
+    "files": { "src/checkout/total.js": "export const total = () => 0;\n" }
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "Money amounts are integer cents; this applies only in checkout code.", "--why", "Float rounding caused a one-cent mismatch", "--who", "Dana"], "expect": [
+      { "exit": 3 },
+      { "stderr": "--paths" },
+      { "stderr": "--scope global" }
+    ] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Money amounts are integer cents; this applies only in checkout code.", "--why", "Float rounding caused a one-cent mismatch", "--who", "Dana", "--scope", "global"], "expect": [
+      { "exit": 0 }
+    ] }
+  ],
+  "expect": [
+    { "memory": { "scope": "\"global\":true", "body": "integer cents" } }
+  ]
+}

@@ -24,7 +24,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
      [--source "user message" | --source "failure: <command>"]
    ```
 3. Fill the flags that apply:
-   - Scope, so it shows up only where it matters: `--paths "src/checkout/**"`, `--commands "^git commit"` (regex, repeat the flag instead of using commas inside a regex), `--prompts deploy,release`. No scope means global (shown at every session start).
+   - Scope, so it shows up only where it matters: `--paths "src/checkout/**"`, `--commands "^git commit"` (regex, repeat the flag instead of using commas inside a regex), `--prompts deploy,release`. No scope means global (shown at every session start); a rule that names a project path or says "only in ..." is refused without a scope, so pass `--paths`, or `--scope global` to confirm. Unknown flags are refused (exit 2).
    - `--until` for anything temporary: `{"date":"YYYY-MM-DD"}`, `{"gitTag":"v2.0"}`, `{"gitBranchMerged":"redesign"}`, `{"fileExists":"path"}`, `{"fileAbsent":"path"}`, `{"note":"when X ships"}`.
    - `--anchors scripts/deploy.sh,src/api.ts#createOrder` for files or symbols the rule depends on; it is flagged stale when they move.
    - `--guard` when a rule must not be broken: `{"tool":"Bash","pattern":"regex","mode":"watch","instead":"what to do instead"}`. `watch` warns once then blocks; use `block` for rules too costly to break even once. `Edit`/`Write` guards match the project-relative file path.
@@ -38,7 +38,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
 
 ## When the Stop hook blocks
 
-It means a decision-like message or a fail-then-succeed pair was not recorded. Either record it as above (one memory, scoped, with why and who), or reply in one line why it is not worth keeping. Do not argue with it or record filler.
+It fires only on a strong signal (a standing rule or agreement, or a fail-then-succeed pair) that was not recorded. If something durable was said or learned, record it as above; if not, record nothing. Either way, end by giving the user your complete previous answer again, without mentioning the check, memory or hooks unless you recorded something (then one short line saying what).
 
 ## Maintenance
 

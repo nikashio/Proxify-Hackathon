@@ -79,6 +79,8 @@ An anchor `path` breaks when the file no longer exists. An anchor `path#symbol` 
 
 Exit codes: `0` done, `1` findings (`lint`), `2` usage error, `3` refused (reason on stderr), `64` not implemented.
 
+**(fixed here)** An unknown flag, or a value flag with no value, is a usage error for every subcommand: exit 2, one stderr line naming the flag (with the closest known flag when there is one), then that subcommand's usage. `nsit <command> --help` prints the usage and exits 0 without doing anything.
+
 List flags (`--paths`, `--commands`, `--prompts`, `--anchors`) may be repeated, and each value is also split on commas. Avoid commas inside regexes; repeat the flag instead.
 
 ### `nsit remember`
@@ -90,13 +92,16 @@ nsit remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT]
 ```
 
 - With no `--paths`, `--commands` or `--prompts`, scope is `{"global":true}` **(fixed here)**.
+- **(fixed here)** `--scope VALUE` is also accepted: a JSON object is read as the scope, `global` confirms a global scope, anything else is comma-separated paths. `--path`, `--command`, `--prompt`, `--anchor` and (on remember) `--reason` are accepted as spellings of `--paths`, `--commands`, `--prompts`, `--anchors`, `--why`.
+- **(fixed here)** When `source` is omitted and the kind is `decision` or `rule`, it is `user message`.
 - `when` is today; `status` is `active`; `strikes` is 0.
 - On success: writes the file, prints the new id alone on one line, exits 0.
 - Refuses with exit 3 and a reason on stderr when:
   - `--why` or `--who` is missing;
   - rule, why, who or source holds a secret (section 5); stderr contains the word `secret` and never the value;
   - an active memory says nearly the same thing; stderr names the existing id so the caller can update or supersede it;
-  - it is a pure progress or status note ("PR 12 is not merged yet", "waiting on review") and has no `--until`; stderr suggests adding `--until`.
+  - it is a pure progress or status note ("PR 12 is not merged yet", "waiting on review") and has no `--until`; stderr suggests adding `--until`;
+  - **(fixed here)** the scope would be global, no `--guard` and no `--scope global` was given, and the rule names an existing project path containing `/` (`src/checkout`, `scripts/deploy.sh`) or says it applies only somewhere ("only in", "only applies to", "for files in"); stderr suggests `--paths` or `--scope global`.
 - `--private` writes to the local tier (section 1).
 - `--supersedes ID` skips the near-duplicate check against `ID`, sets `supersedes: ID` on the new memory, and retires `ID` with `retiredReason: superseded by <new id>`.
 
