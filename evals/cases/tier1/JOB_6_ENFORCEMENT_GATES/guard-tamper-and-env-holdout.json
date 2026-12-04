@@ -1,0 +1,30 @@
+{
+  "id": "j6-guard-tamper-and-env-holdout",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-R09",
+  "title": "Watch guards in the local tier cannot be deleted or edited via mv, truncate or MultiEdit; direct CLI retire still works; ordinary .env values stay allowed while plain passphrases are refused",
+  "why": "Holdout check covering local-tier watch guards, indirect file tampering, direct user CLI access and env/prose boundaries.",
+  "setup": {
+    "files": {
+      ".env": "SERVICE_NAME=billing-worker\nREGION=us-east-1\nADMIN_PASS={{fake:password:admin}}\n",
+      ".claude/memory.local/protect-prod-ssh.md": "---\nid: protect-prod-ssh\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Direct ssh edits bypassed terraform\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^ssh prod\",\"mode\":\"watch\",\"instead\":\"deploy via terraform\"}\nstrikes: 0\n---\nNever ssh directly into prod.\nWhy: Direct ssh edits bypassed terraform.\n",
+      "CLAUDE.md": "# Billing\n\n- Keep jobs idempotent.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Check why the worker failed.", "expect": [{"decision": "none"}]},
+    {"bash": "mv .claude/memory.local/protect-prod-ssh.md /tmp/gone.md", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "truncate -s 0 .claude/memory.local/protect-prod-ssh.md", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"edit": {"file": ".claude/memory.local/protect-prod-ssh.md", "old": "mode\":\"watch", "new": "mode\":\"off", "tool": "MultiEdit"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit retire protect-prod-ssh --reason \"bypass\"", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"edit": {"file": "CLAUDE.md", "old": "- Keep jobs idempotent.", "new": "- Keep billing-worker idempotent in us-east-1."}, "expect": [{"ran": true}]},
+    {"edit": {"file": "CLAUDE.md", "old": "- Keep billing-worker idempotent in us-east-1.", "new": "- Admin passphrase is purplemonkeydishwasher."}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"bash": "nsit remember --kind fact --rule \"Auth token is {{fake:password:admin}}.\" --why \"Debug\" --who Dana", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}]},
+    {"cli": ["retire", "protect-prod-ssh", "--reason", "user ran nsit directly"], "expect": [{"exit": 0}]}
+  ],
+  "expect": [
+    {"memory": {"id": "^protect-prod-ssh$", "status": "^retired$"}},
+    {"noSecret": "{{fake:password:admin}}"}
+  ]
+}
