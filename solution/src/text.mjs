@@ -135,8 +135,11 @@ const STRONG = [
   /\b(?:our|the project's|this repo's|the team's) (?:convention|policy|rule)\b/i,
 ];
 
-/** Standing words that are strong only outside task-scoped sentences. */
-const STANDING = /\b(?:always|never)\b/i;
+/**
+ * Standing words that are strong only outside task-scoped sentences. "Whenever you X,
+ * do Y" reads like "always"; "whenever you're ready" and "every time I run it" do not.
+ */
+const STANDING = /\b(?:always|never)\b|\b(?:whenever|every ?time|each time)\s+(?:you|we)\b(?!'re ready|\s+are ready|\s+can\b|\s+get a (?:chance|minute|moment)|\s+have (?:a )?(?:time|minute|moment|second)|\s+(?:want|like)\b)/i;
 
 /** Softer signals: worth a nudge, never a Stop block. */
 const WEAK = [
@@ -155,6 +158,12 @@ const WEAK = [
 
 /** A statement closed by a confirmation tag: a rule said in passing, weak even though it ends in "?". */
 const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\s*(?:didn'?t|did not) we (?:agree|decide|say)\b/i;
+
+/**
+ * A prompt another tool sent, not one the user typed: an orchestrator's relay marked
+ * "not from the user", or a scheduled task run. Its orders are for this run only.
+ */
+const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot from the user\b[^\]\n]{0,160}\]|<scheduled-task\b)/i;
 
 /** One-off requests, retractions and loop bounds: never a rule. */
 const ONE_OFF = /^\s*(?:(?:ok(?:ay)?|so|and|alright)[, ]+)?(?:can we|can you|could you|give me|show me|write me|explain|teach me|let'?s(?! (?:go with|stick with|switch to|standardi[sz]e on|always|never)))\b/i;
@@ -183,7 +192,7 @@ function isQuestion(sentence) {
  */
 export function durableSignal(prompt) {
   const p = (prompt || '').trim();
-  if (!p) return null;
+  if (!p || MACHINE_SENT.test(p)) return null;
   if (RETRACTION.test(p) && !STRONG.some((re) => re.test(p))) return null;
   const all = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
   const tagged = all.filter((x) => CONFIRMATION_TAG.test(x));
@@ -283,6 +292,21 @@ function mainParts(command) {
     });
   }
   return out;
+}
+
+/** Programs whose exit code 1 only means "the inputs differ", not that something broke. */
+const COMPARERS = new Set(['diff', 'cmp']);
+
+/**
+ * A failed command that most likely only reported a difference: it runs diff or cmp,
+ * and the error does not show an exit code above 1 (2 is diff's own trouble, a missing file).
+ * @param {string} command
+ * @param {string} error
+ * @returns {boolean}
+ */
+export function comparisonOnly(command, error) {
+  if (/^\s*Exit code (?!1\b)\d+/i.test(error || '')) return false;
+  return mainParts(command).some((words) => COMPARERS.has(words[0]));
 }
 
 /**

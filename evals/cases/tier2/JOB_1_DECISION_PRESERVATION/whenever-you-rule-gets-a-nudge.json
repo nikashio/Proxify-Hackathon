@@ -1,0 +1,23 @@
+{
+  "id": "j1-whenever-you-rule-gets-a-nudge",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-02",
+  "title": "A standing rule worded as \"whenever you X, do Y\" or \"every time we X, do Y\" is caught like \"always\"; \"whenever you're ready\" and complaints about what keeps happening are not",
+  "why": "Seen in real use (flywheel 2848a74e): \"Whenever you design anything visual, get the design from the design tool first and build from it\" got no nudge at all.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Install the design kit. Whenever you design anything visual (a page, an email or slides), get the layout from the design kit first and build from it.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Installed."}, "expect": [{"decision": "block"}]},
+    {"prompt": "Every time we add a page, add it to the sitemap too.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Added."}, "expect": [{"decision": "block"}]},
+    {"prompt": "Whenever you're ready, merge the branch.", "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Merged."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Every time I run the tests they hang on the cart suite.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Looking."}, "expect": [{"decision": "none"}]}
+  ]
+}

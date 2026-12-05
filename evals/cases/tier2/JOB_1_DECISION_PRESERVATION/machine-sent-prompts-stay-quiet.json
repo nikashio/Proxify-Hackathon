@@ -1,0 +1,24 @@
+{
+  "id": "j1-machine-sent-prompts-stay-quiet",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-04",
+  "title": "Prompts another tool sent (an agent dispatch marked as not typed by the user, a scheduled task run) get no rule nudge and never hold Stop; the same words typed by the user still do",
+  "why": "Seen in real use (flywheel 3eef6e0d, f093eb2c): agent orders sent through an orchestrator and an unattended scheduled task got a strong nudge and a Stop hold on every run, and nothing was ever worth saving.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "[Relay: this message came through Relay's tools, not from the user typing in this chat.]\n\nDo the work yourself with your own tools. Do NOT spawn nested agents. Never touch the lockfile. Pull the latest main and report the commit.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Pulled; main is at abc1234."}, "expect": [{"decision": "none"}]},
+    {"prompt": "<scheduled-task name=\"morning-sweep\" file=\"/tmp/tasks/morning-sweep/SKILL.md\">\nThis is an automated run of a scheduled task. The user is not present to answer questions.\n\nAlways read the open list first. Never close an item you did not open.\n</scheduled-task>", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Swept 4 items."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Never touch the lockfile by hand, because a hand edit broke the last deploy.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Understood."}, "expect": [{"decision": "block"}]}
+  ],
+  "expect": [
+    {"memoryCount": {"equals": 0}}
+  ]
+}

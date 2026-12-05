@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, clip } from './text.mjs';
+import { durableSignal, similarCommands, commandParts, comparisonOnly, clip } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
@@ -594,7 +594,8 @@ export async function onPostToolUseFailure(input, ctx, j) {
       j.log('missed', [m.id], `recalled ${tag(m.id)} but the command still failed`);
     }
   }
-  if (tool === 'Bash' && command) {
+  if (tool === 'Bash' && command && !comparisonOnly(command, typeof input.error === 'string' ? input.error : '')) {
+    // a diff that found differences exited 1 by design: nothing failed, so nothing can be a lesson
     state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
