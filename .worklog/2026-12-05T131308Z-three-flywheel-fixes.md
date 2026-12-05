@@ -1,0 +1,8 @@
+- **Their words:**
+  - Yes, fix all 3
+
+- **What I did:** I wrote one eval case per bug and saw all three fail on the current code. Then I fixed them. (1) A prompt another tool sent, which opens with a bracketed "not from the user" note or a `<scheduled-task` tag, no longer counts as a rule, so there is no nudge and no Stop hold. (2) A failed command that runs `diff` or `cmp` and shows no exit code above 1 is not recorded as a failure, so it can't become half of a lesson check. A diff that exits 2 still counts. (3) "Whenever you X", "every time we X" and "each time you X" are now standing rule words like "always", except "whenever you're ready" and similar. I checked the fixes against the real prompts from the transcripts: the two relay prompts and the scheduled task now give no signal, and the design tool rule is strong. Full suite 149/149 (the unchanged plugin scores 146/149 on the same cases), selftest passed, no new type errors (7 before, 7 after), `./check` no FAIL. I updated docs/CONTRACT.md to match and committed on this branch. No helper agents were used.
+
+- **Files changed:** solution/src/text.mjs, solution/src/events.mjs, docs/CONTRACT.md, evals/cases/tier2/JOB_1_DECISION_PRESERVATION/machine-sent-prompts-stay-quiet.json, evals/cases/tier2/JOB_1_DECISION_PRESERVATION/whenever-you-rule-gets-a-nudge.json, evals/cases/tier2/JOB_4_ERROR_LEARNING/diff-exit-one-is-not-a-failure.json
+
+- **Where it stands:** fixed and committed on claude/usage-logs-check-7300c1. Not merged to main, not pushed, and the installed copy still runs the old code, so tomorrow's data will not show the fixes until it is updated.
