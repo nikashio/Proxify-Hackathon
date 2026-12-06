@@ -1,0 +1,24 @@
+{
+  "id": "b-prune-unused-memories",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-01",
+  "title": "nsit prune lists active memories with zero recalls across sessions and retires only the unused ones on --apply",
+  "why": "Extension: instructions that never come up across sessions accumulate clutter and should be retired cleanly.",
+  "setup": {
+    "files": {
+      ".claude/memory/checkout-cents.md": "---\nid: checkout-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-01-01\nwhy: Float rounding cost a refund\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout store prices as integer cents.\nWhy: Float rounding cost a refund.\n",
+      ".claude/memory/forgotten-legacy-module.md": "---\nid: forgotten-legacy-module\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-01-01\nwhy: Old batch runner needed a special flag\nsource: user message, session s0\nscope: {\"paths\":[\"src/old-batch/**\"]}\nstrikes: 0\n---\nPass --legacy to the old batch runner.\nWhy: Old batch runner needed a special flag.\n",
+      "src/checkout/total.js": "export const total = 0;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "session": "s1"},
+    {"edit": {"file": "src/checkout/total.js", "old": "0", "new": "1"}, "session": "s1", "expect": [{"context": "integer cents"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2"},
+    {"edit": {"file": "src/checkout/total.js", "old": "1", "new": "2"}, "session": "s2", "expect": [{"context": "integer cents"}]},
+    {"bash": "nsit prune --days 1 --sessions 2", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"stdout": "forgotten-legacy-module"}, {"stdout": "^(?![\\s\\S]*checkout-cents)"}, {"memory": {"id": "^forgotten-legacy-module$", "status": "^active$"}}]},
+    {"bash": "nsit prune --days 1 --sessions 2 --apply", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"stdout": "RETIRED forgotten-legacy-module"}, {"memory": {"id": "^forgotten-legacy-module$", "status": "^retired$"}}, {"memory": {"id": "^checkout-cents$", "status": "^active$"}}]}
+  ]
+}

@@ -3,6 +3,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { runContext } from './context.mjs';
 import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, ignoredBy, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
@@ -11,6 +12,7 @@ import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
 import { runCheck, waitingBranch } from './check.mjs';
 import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
+import { inferWatchGuard } from './rules-guard.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
@@ -305,8 +307,11 @@ function cmdRemember(args, ctx) {
     else paths.push(...t.split(',').map((x) => x.trim()).filter(Boolean));
   }
 
+  const verifyRaw = flag(args, 'verify');
+  const verify = verifyRaw && verifyRaw !== 'true' ? verifyRaw.trim() : '';
+
   // secrets: never echo the value
-  for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? '']])) {
+  for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? ''], ['verify', verify]])) {
     const hits = findSecrets(value, ctx.projectDir);
     if (hits.length) return refuse(`--${name} holds a secret (${hits[0].kind}). Record where it lives (for example the env variable name), never the value.`, `secret (${hits[0].kind}) in --${name}`);
   }
@@ -407,7 +412,9 @@ function cmdRemember(args, ctx) {
   else if (kind === 'decision' || kind === 'rule') memory.source = 'user message';
   if (until) memory.until = until;
   if (anchors.length) memory.anchors = anchors;
-  if (guard) memory.guard = guard;
+  const effectiveGuard = guard ?? ((kind === 'rule' || kind === 'decision') ? inferWatchGuard(rule, scope) : undefined);
+  if (effectiveGuard) memory.guard = effectiveGuard;
+  if (verify) memory.verify = verify;
   if (old) memory.supersedes = old.id;
 
   createMemory(ctx.projectDir, memory);
@@ -587,14 +594,122 @@ function cmdHistory(args, ctx) {
   return EXIT_OK;
 }
 
+/**
+ * Days between two YYYY-MM-DD dates (0 if either is invalid or in the future).
+ * @param {string} fromDate
+ * @param {string} toDate
+ * @returns {number}
+ */
+function daysBetween(fromDate, toDate) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fromDate) || !/^\d{4}-\d{2}-\d{2}$/.test(toDate)) return 0;
+  const diff = Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`);
+  return diff > 0 ? Math.floor(diff / 86400000) : 0;
+}
+
+/** @type {Subcommand['run']} Find or retire active memories that were never recalled across sessions. */
+function cmdPrune(args, ctx) {
+  const daysRaw = flag(args, 'days');
+  const sessionsRaw = flag(args, 'sessions');
+  if (daysRaw !== undefined && !/^\d+$/.test(daysRaw)) return usageError('--days must be a whole number');
+  if (sessionsRaw !== undefined && !/^\d+$/.test(sessionsRaw)) return usageError('--sessions must be a whole number');
+  const minDays = daysRaw === undefined ? 14 : Number(daysRaw);
+  const minSessions = sessionsRaw === undefined ? 5 : Number(sessionsRaw);
+  const apply = flag(args, 'apply') === 'true';
+
+  const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
+  const history = readHistory(ctx.projectDir);
+  const nowDate = today();
+
+  /** @type {Map<string, number>} */
+  const recallCounts = new Map();
+  for (const e of history) {
+    if (e.type !== 'recalled' && e.type !== 'warned' && e.type !== 'blocked') continue;
+    for (const id of e.ids ?? []) recallCounts.set(id, (recallCounts.get(id) ?? 0) + 1);
+  }
+
+  /** @type {{ id: string, when: string, ageDays: number, sessionsSince: number, recalls: number, rule: string, retired: boolean }[]} */
+  const candidates = [];
+  const j = new Journal(ctx.projectDir, 'cli', 'cli', 'prune');
+  for (const m of active) {
+    const recalls = recallCounts.get(m.id) ?? 0;
+    if (recalls > 0) continue;
+    const ageDays = daysBetween(m.when, nowDate);
+    const sessions = new Set(
+      history
+        .filter((e) => e.session && e.session !== 'cli' && (!m.when || localDate(e.t) >= m.when))
+        .map((e) => e.session),
+    );
+    if (ageDays < minDays || sessions.size < minSessions) continue;
+    let retired = false;
+    if (apply) {
+      const reason = `unused: 0 recalls across ${sessions.size} session${sessions.size === 1 ? '' : 's'} (${ageDays}d)`;
+      updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = reason; });
+      j.log('retired', [m.id], reason);
+      retired = true;
+    }
+    candidates.push({ id: m.id, when: m.when, ageDays, sessionsSince: sessions.size, recalls, rule: redact(m.rule, ctx.projectDir), retired });
+  }
+
+  if (wantsJson(args)) {
+    out(JSON.stringify({ applied: apply, minDays, minSessions, candidates }));
+    return EXIT_OK;
+  }
+  if (!candidates.length) {
+    out('no unused memories to prune');
+    return EXIT_OK;
+  }
+  for (const c of candidates) {
+    out(`${c.retired ? 'RETIRED' : 'UNUSED '} ${c.id} (0 recalls, ${c.sessionsSince} sessions, ${c.ageDays}d): ${clip(c.rule, 100)}`);
+  }
+  if (!apply) out(`run \`nsit prune --apply${daysRaw !== undefined ? ` --days ${minDays}` : ''}${sessionsRaw !== undefined ? ` --sessions ${minSessions}` : ''}\` to retire them`);
+  return EXIT_OK;
+}
+
+/** @type {Subcommand['run']} Run each active memory's `--verify` check command against the project. */
+function cmdVerify(args, ctx) {
+  const onlyId = args.positionals[0];
+  const all = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
+  const list = onlyId ? all.filter((m) => m.id === onlyId) : all.filter((m) => !!m.verify);
+  if (onlyId && !list.length) return refuse(`no active memory with id ${onlyId}`);
+  if (onlyId && !list[0].verify) return refuse(`memory ${onlyId} has no --verify command`);
+
+  /** @type {{ id: string, verify: string, pass: boolean, exit: number, output: string }[]} */
+  const results = [];
+  const j = new Journal(ctx.projectDir, 'cli', 'cli', 'verify');
+  for (const m of list) {
+    const cmd = m.verify ?? '';
+    const r = spawnSync('sh', ['-c', cmd], { cwd: ctx.projectDir, encoding: 'utf8', timeout: 15000 });
+    const pass = r.status === 0;
+    const rawOut = `${r.stdout || ''}\n${r.stderr || ''}`.trim().split(/\r?\n/).find((l) => l.trim()) ?? '';
+    const output = redact(clip(rawOut, 160), ctx.projectDir);
+    results.push({ id: m.id, verify: redact(cmd, ctx.projectDir), pass, exit: r.status ?? 1, output });
+    if (!pass) j.log('missed', [m.id], `verify failed: ${clip(redact(cmd, ctx.projectDir), 80)}`);
+  }
+
+  const failed = results.filter((r) => !r.pass);
+  if (wantsJson(args)) {
+    out(JSON.stringify({ total: results.length, passed: results.length - failed.length, failed: failed.length, results }));
+    return failed.length ? EXIT_FINDINGS : EXIT_OK;
+  }
+  if (!results.length) {
+    out('no active memories have a --verify check');
+    return EXIT_OK;
+  }
+  for (const r of results) {
+    out(`${r.pass ? 'PASS' : 'FAIL'}  ${r.id}  ${r.verify}${!r.pass && r.output ? ` (${r.output})` : ''}`);
+  }
+  out(`${results.length - failed.length}/${results.length} verified`);
+  return failed.length ? EXIT_FINDINGS : EXIT_OK;
+}
+
 const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', anchor: 'anchors' };
 
 /** @type {Record<string, Subcommand>} */
 export const subcommands = {
   remember: {
-    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors a,b] [--guard JSON] [--private] [--supersedes ID] [--json]',
+    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors a,b] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--json]',
     booleans: ['private', 'json'],
-    values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'supersedes'],
+    values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'verify', 'supersedes'],
     aliases: { ...LIST_ALIASES, reason: 'why' },
     run: cmdRemember,
   },
@@ -606,6 +721,8 @@ export const subcommands = {
   lint: { usage: 'lint [--json]', booleans: ['json'], values: [], run: cmdLint },
   find: { usage: 'find TEXT [--json]', booleans: ['json'], values: [], run: cmdFind },
   history: { usage: 'history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [--json]', booleans: ['missed', 'json'], values: ['type', 'since', 'id', 'limit'], run: cmdHistory },
+  prune: { usage: 'prune [--days N] [--sessions N] [--apply] [--json]', booleans: ['apply', 'json'], values: ['days', 'sessions'], run: cmdPrune },
+  verify: { usage: 'verify [ID] [--json]', booleans: ['json'], values: [], run: cmdVerify },
 };
 
 /**

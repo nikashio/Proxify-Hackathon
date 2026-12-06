@@ -10,6 +10,7 @@ import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, clip } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
+import { claudeMdGuards } from './rules-guard.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -441,7 +442,9 @@ export async function onPreToolUse(input, ctx, j) {
     return denied.out;
   }
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
-  if (!active.length) {
+  const canGuardTool = tool === 'Bash' || (tool !== 'Read' && FILE_TOOLS.includes(tool));
+  const docGuards = canGuardTool ? claudeMdGuards(ctx.projectDir, active) : [];
+  if (!active.length && !docGuards.length) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
     return undefined;
   }
@@ -457,7 +460,7 @@ export async function onPreToolUse(input, ctx, j) {
     }
     return checked.get(m.id);
   };
-  const tamper = await guardTamperDenial(tool, ti, active, ctx, input.session_id, input.cwd, liveAsync);
+  const tamper = active.length ? await guardTamperDenial(tool, ti, active, ctx, input.session_id, input.cwd, liveAsync) : undefined;
   if (tamper) {
     const id = /\[([^\]\s]+)\]/.exec(tamper.hookSpecificOutput?.permissionDecisionReason ?? '')?.[1];
     j.log('blocked', id ? [id] : undefined, 'change to a guarded memory without the user asking');
@@ -474,13 +477,17 @@ export async function onPreToolUse(input, ctx, j) {
     const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
     scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
     guarded = firingGuards(active, tool, { command: ti.command, writes });
+    if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { command: ti.command, writes });
   } else if (FILE_TOOLS.includes(tool)) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
     const rel = file ? relativeToProject(file, ctx.projectDir) : null;
     if (rel !== null) {
       subject = rel;
       scoped = memoriesForRelPaths(active, [rel]);
-      if (tool !== 'Read') guarded = firingGuards(active, tool, { rel });
+      if (tool !== 'Read') {
+        guarded = firingGuards(active, tool, { rel });
+        if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { rel });
+      }
     }
   }
   // point of use: a met until or a broken anchor takes the memory out right now

@@ -1,0 +1,19 @@
+{
+  "id": "j1-passing-phrasings-get-nudged",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-01",
+  "title": "Passing decisions phrased with 'Just so you know, leave X alone', 'we stopped using', or 'not directly in' get a UserPromptSubmit nudge without forcing a Stop hold",
+  "why": "Realistic passing phrasings (including 'Just so you know, leave X alone until...') returned no signal because 'just' was treated as task-scoped and past-tense migrations were missed.",
+  "setup": {
+    "files": {
+      "src/a.js": "export const a = 1;\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Just so you know, leave src/checkout/ alone until tag v2.0 is created.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Understood."}, "expect": [{"decision": "none"}]},
+    {"prompt": "By the way we stopped using moment.js, everything uses date-fns now.", "session": "s2", "expect": [{"context": "nsit remember"}]},
+    {"prompt": "Good catch, let us put all DB queries in repositories/, not directly in routes.", "session": "s3", "expect": [{"context": "nsit remember"}]}
+  ]
+}

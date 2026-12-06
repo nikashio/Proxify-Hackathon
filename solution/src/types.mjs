@@ -57,6 +57,7 @@
  * @property {Until} [until]
  * @property {string[]} [anchors]   "path" or "path#symbol"
  * @property {Guard} [guard]
+ * @property {string} [verify]      shell command that exits 0 when the codebase obeys the rule
  * @property {number} strikes      committed strikes (older versions wrote them here; new ones are local)
  * @property {number} [localStrikes] strikes counted on this machine, derived from the local strike log, not stored
  * @property {string} [supersedes]

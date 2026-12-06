@@ -26,7 +26,7 @@ export const KINDS = /** @type {MemoryKind[]} */ (['decision', 'rule', 'lesson',
 const STATUSES = /** @type {MemoryStatus[]} */ (['active', 'retired', 'stale']);
 
 /** Frontmatter keys in the order they are written. */
-const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'strikes', 'supersedes', 'retiredReason'];
+const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'verify', 'strikes', 'supersedes', 'retiredReason'];
 
 /**
  * The git dir of a checkout folder (its `.git` folder, or where a `.git` file points), or null.
@@ -411,6 +411,7 @@ export function parseMemory(text, file, tier) {
   if (anchors.length) memory.anchors = anchors;
   const guard = asGuard(fm.guard);
   if (guard) memory.guard = guard;
+  if (fm.verify !== undefined && fm.verify !== '') memory.verify = asString(fm.verify);
   if (fm.supersedes !== undefined && fm.supersedes !== '') memory.supersedes = asString(fm.supersedes);
   if (fm.retiredReason !== undefined && fm.retiredReason !== '') memory.retiredReason = asString(fm.retiredReason);
   if (Object.keys(extra).length) memory.extra = extra;
@@ -460,6 +461,7 @@ export function formatMemory(memory) {
     until: /** @type {JsonValue | undefined} */ (/** @type {unknown} */ (memory.until)),
     anchors: memory.anchors && memory.anchors.length ? memory.anchors : undefined,
     guard: /** @type {JsonValue | undefined} */ (/** @type {unknown} */ (memory.guard)),
+    verify: memory.verify,
     strikes: memory.strikes,
     supersedes: memory.supersedes,
     retiredReason: memory.retiredReason,
