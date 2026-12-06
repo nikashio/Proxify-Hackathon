@@ -40,7 +40,7 @@ There is nothing to configure. The plugin adds a `memory` skill, a `nsit` comman
 
 | Path | What | Committed? |
 |---|---|---|
-| `<project>/.claude/memory/<id>.md` | One Markdown file per shared memory: flat frontmatter (`kind`, `status`, `who`, `when`, `why`, `scope`, optional `until`, `anchors`, `guard`, `strikes`, `supersedes`) and the rule in one or two sentences. | Yes, it is meant to travel with the repo. |
+| `<project>/.claude/memory/<id>.md` | One Markdown file per shared memory: flat frontmatter (`kind`, `status`, `who`, `when`, `why`, `scope`, optional `until`, `anchors`, `guard`, `strikes`, `supersedes`) and the rule in one or two sentences. In a git worktree it is written to the main checkout, so every worktree sees it and it outlives the worktree. | Yes, it is meant to travel with the repo. If git ignores the folder, `nsit remember` says so and names the ignore rule. |
 | `<project>/.claude/memory.local/<id>.md` | Same format, for machine-only facts such as local paths (`nsit remember --private`). In a git worktree this folder lives in the main checkout so every worktree shares it. | No. |
 | `<project>/.claude/memory.local/strikes.jsonl` | Guard strikes on this machine, one line per strike (memory id and time). Appended, never rewritten. | No. |
 | `<project>/.claude/memory.local/history.jsonl` | What the plugin did, one JSON line per event: saved, recalled, retired, stale, warned, blocked, held, probable misses. Ids, counts, relative paths and short redacted clips only. Kept under 512 KB. In a git worktree it lives in the main checkout, like the local memories. See "Seeing what it does". | No. |
@@ -136,7 +136,7 @@ Beyond the six core jobs, the plugin ships:
 
 - **Automatic error-to-lesson learning and loop breaker:** Detects when a failed command is followed by a changed working command and prompts Claude to record the project-specific difference, while ignoring normal red-green reruns. On the third identical failure in a session, injects a one-line steer to change approach (citing any matching memory).
 - **Multi-ecosystem dependency and rename anchors:** `dep:<pkg>@<major>` anchors check manifests across Node (`package.json`), Python (`pyproject.toml`, `requirements*.txt`, `Pipfile`), Go (`go.mod`), Rust (`Cargo.toml`), Ruby (`Gemfile`), and PHP (`composer.json`). Missing file anchors trace git renames to report the new path.
-- **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store, and linked git worktrees share the main checkout's `.claude/memory.local/` tier automatically.
+- **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store, and linked git worktrees save both tiers to the main checkout, so a memory saved in a throwaway worktree reaches every other session and survives the worktree. A store that git ignores is called out when a memory is saved.
 - **Self-tamper protection for guards:** PreToolUse blocks Claude from editing, deleting, silently retiring (`nsit retire`), or stripping a guard via `--supersedes` on an active guarded memory unless the user explicitly asks to lift it.
 - **Offline replay benchmark with secret kill switch:** `evals/` replays 127 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
 
@@ -148,12 +148,12 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 146 cases in two tiers: 97 fast deterministic checks and 49 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 151 cases in two tiers: 97 fast deterministic checks and 54 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 146 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 151 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 
@@ -162,6 +162,8 @@ A last audit asked what a judge would hit on an unseen repository that is not Ja
 A second review then attacked those fixes themselves. A guard that named a runner or wrapper (`npx`, `sudo`) never fired, and a guard that was only a flag (`--no-verify`) was taken for a program name. `bash -c`, `eval` or a variable carried a write past a file guard and a token into `CLAUDE.md`. The first `"pkg[extra]"` line in `pyproject.toml` ended the dependency list, so every rule anchored on a later package went stale. Everyday phrasings ("the password was ...", "... is the staging password", `mysql --password=...`) were stored, while "the password field is input#password1" was refused. A generated script of 100,000 short commands held a hook for 14 seconds. These became 14 more cases, all failing before the fixes, and were fixed the same way.
 
 A review of everyday use then drove the hooks with ordinary input and found three ways the plugin got in the way. The hooks of parallel tool calls each rewrote one shared session file, so memories already shown came back (12 repeats in 10 trials of four parallel reads); session state is now an append-only log. A guard warning wrote its strike into the committed memory file, leaving `git status` dirty and blocking the next teammate on a rule they never broke; strikes now live in the local store. A public site id was refused in `CLAUDE.md` because it sat in `.env`, although the repo already committed it in its config; a value the repo already tracks under an ordinary key now counts as public. These became 6 more cases. Each fails against the code before the change: the two parallel cases in 15 of 15 runs.
+
+Real use then found what no scripted case had: in three days of the installed plugin, 12 Stop holds saved nothing and no memory was ever recalled. The one memory saved in a real project sat in a throwaway worktree, where a global git ignore listing `.claude/memory/` kept it out of git; no other session saw it, and removing the worktree would have deleted it. Shared memories saved in a worktree now go to the main checkout, and an ignored store is named when a memory is saved. These became 2 more cases, both failing before the fix.
 
 ## Repository layout
 

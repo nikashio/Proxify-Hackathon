@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { runContext } from './context.mjs';
-import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
+import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, ignoredBy, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress, clip } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
@@ -420,6 +420,8 @@ function cmdRemember(args, ctx) {
   if (wantsJson(args)) {
     out(JSON.stringify({ id: memory.id, file: path.relative(ctx.projectDir, memory.file), tier, supersedes: old?.id ?? null, conflicts }));
   } else {
+    const ignored = tier === 'shared' ? ignoredBy(ctx.projectDir, memory.file) : null;
+    if (ignored) out(`note: git ignores .claude/memory/ (${ignored}), so this memory stays on this machine and will not reach teammates through git.`);
     out(memory.id);
     if (conflicts.length) {
       out(`${CONFLICT_HEADING}\n${conflicts.map((c) => `${c.file}:${c.line}: ${c.text}`).join('\n')}`);

@@ -3,7 +3,9 @@
 // Writes are atomic (temp file + rename) because hooks run in parallel.
 
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').MemoryTier} MemoryTier */
@@ -57,8 +59,9 @@ function commonDirOf(gitDir) {
 }
 
 /**
- * Folder whose `.claude/memory.local/` holds the local tier: the project itself,
- * or for a linked worktree the repository's main checkout (docs/CONTRACT.md section 1).
+ * Folder that holds both tiers (`.claude/memory/` and `.claude/memory.local/`): the project
+ * itself, or for a linked worktree the repository's main checkout, so a memory saved in a
+ * worktree reaches every other worktree and outlives the worktree (docs/CONTRACT.md section 1).
  * @param {string} projectDir
  * @returns {string}
  */
@@ -95,7 +98,41 @@ export function resolveProject(dir) {
  * @returns {string}
  */
 export function tierPath(projectDir, tier) {
-  return tier === 'local' ? path.join(localRoot(projectDir), LOCAL_DIR) : path.join(projectDir, SHARED_DIR);
+  return path.join(localRoot(projectDir), tier === 'local' ? LOCAL_DIR : SHARED_DIR);
+}
+
+/**
+ * Folders read for a tier: the tier's folder, then for the shared tier of a linked worktree
+ * the worktree's own tracked `.claude/memory/` (memories committed only on its branch).
+ * @param {string} projectDir
+ * @param {MemoryTier} tier
+ * @returns {string[]}
+ */
+function readPaths(projectDir, tier) {
+  const main = tierPath(projectDir, tier);
+  const own = path.join(projectDir, SHARED_DIR);
+  return tier === 'shared' && path.resolve(own) !== path.resolve(main) ? [main, own] : [main];
+}
+
+/**
+ * The git ignore rule that keeps a store file out of git, as `source:line`, or null when
+ * git tracks it (or there is no git). Reads only (`git check-ignore`).
+ * @param {string} projectDir
+ * @param {string} file absolute path
+ * @returns {string | null}
+ */
+export function ignoredBy(projectDir, file) {
+  try {
+    const r = spawnSync('git', ['check-ignore', '-v', '--', file], { cwd: localRoot(projectDir), encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] });
+    if (r.status !== 0 || !r.stdout) return null;
+    const m = /^(.*):(\d+):[^\t]*\t/.exec(r.stdout);
+    if (!m) return null;
+    const home = os.homedir();
+    const src = home && m[1].startsWith(home + path.sep) ? `~${m[1].slice(home.length)}` : m[1];
+    return `${src}:${m[2]}`;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -106,22 +143,24 @@ export function tierPath(projectDir, tier) {
 export function loadMemories(projectDir) {
   /** @type {Memory[]} */
   const out = [];
+  const seen = new Set();
   for (const tier of /** @type {MemoryTier[]} */ (['shared', 'local'])) {
-    const dir = tierPath(projectDir, tier);
-    /** @type {string[]} */
-    let names = [];
-    try {
-      names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort();
-    } catch {
-      continue;
-    }
-    for (const name of names) {
-      const file = path.join(dir, name);
+    for (const dir of readPaths(projectDir, tier)) {
+      /** @type {string[]} */
+      let names = [];
       try {
-        const m = parseMemory(fs.readFileSync(file, 'utf8'), file, tier);
-        if (m) out.push(m);
+        names = fs.readdirSync(dir).filter((n) => n.endsWith('.md')).sort();
       } catch {
-        // unreadable file: skip it, never crash
+        continue;
+      }
+      for (const name of names) {
+        const file = path.join(dir, name);
+        try {
+          const m = parseMemory(fs.readFileSync(file, 'utf8'), file, tier);
+          if (m && !seen.has(`${tier}:${m.id}`)) { seen.add(`${tier}:${m.id}`); out.push(m); }
+        } catch {
+          // unreadable file: skip it, never crash
+        }
       }
     }
   }
@@ -500,8 +539,8 @@ export function newId(projectDir, rule) {
   const significant = words.filter((w) => !SLUG_SKIP.has(w)).slice(0, 6);
   let base = significant.join('-').slice(0, 48).replace(/-+$/, '') || 'memory';
   base = base.replace(/^-+/, '') || 'memory';
-  const taken = (/** @type {string} */ id) =>
-    fs.existsSync(path.join(tierPath(projectDir, 'shared'), `${id}.md`)) || fs.existsSync(path.join(tierPath(projectDir, 'local'), `${id}.md`));
+  const dirs = [...readPaths(projectDir, 'shared'), tierPath(projectDir, 'local')];
+  const taken = (/** @type {string} */ id) => dirs.some((d) => fs.existsSync(path.join(d, `${id}.md`)));
   if (!taken(base)) return base;
   for (let n = 2; ; n++) if (!taken(`${base}-${n}`)) return `${base}-${n}`;
 }
