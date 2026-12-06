@@ -28,13 +28,13 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-J1-02 | A settled decision is nearly re-asked ten days later; when it changes, the old and new versions both stay visible | earlier: 1 clear case; exact: 3 of 407 instruction commits mark anything as superseded | j1-superseded-decision-shows-only-new |
 | FM-J1-03 | The same rule is restated again and again ("I already sent that" about 8 times, a writing-style rule about 12 times over 6 sessions) and would pile up as copies | earlier | j1-restated-decision-not-stored-twice |
 | FM-J1-04 | The end-of-turn check treats questions, one-off requests, retractions and loop bounds as rules: "can we add a back arrow", "should we split this?", "never mind, wrong chat" | est: 34/19, 23/13, 5/4 messages/sessions for those shapes on the second machine | j1-lookalike-prompts-stay-quiet, j1-harness-notifications-stay-quiet, j1-agent-briefs-and-pastes-stay-quiet |
-| FM-J1-05 | Real rules arrive without "we decided": a tag question ("read only, right?"), voice garble with "should not", "only the new one", "do not deploy until I test" | est: 24/12, 41/13, 20/15, 8/7, 5/3 messages/sessions; the classic "we decided" phrases are almost absent | j1-rules-in-passing-get-a-nudge |
+| FM-J1-05 | Real rules arrive without "we decided": a tag question ("read only, right?"), voice garble with "should not", "only the new one", "do not deploy until I test" | est: 24/12, 41/13, 20/15, 8/7, 5/3 messages/sessions; the classic "we decided" phrases are almost absent | j1-rules-in-passing-get-a-nudge, j1-passing-phrasings-get-nudged |
 
 ## Job 2: know when a rule stops applying (FM-J2)
 
 | id | What happened | How often | Cases |
 |---|---|---|---|
-| FM-J2-01 | "See the deploy guide" outlives the guide, which was deleted in a later commit | est: 4 to 6 genuinely stale paths in instruction files, 80 to 100 in memory notes | j2-file-deleted-in-commit |
+| FM-J2-01 | "See the deploy guide" outlives the guide, which was deleted in a later commit | est: 4 to 6 genuinely stale paths in instruction files, 80 to 100 in memory notes | j2-file-deleted-in-commit, b-prune-unused-memories |
 | FM-J2-02 | A note names a function that was renamed | exact: 124 of 718 symbol references in memory notes no longer resolve | j2-function-renamed |
 | FM-J2-03 | "Uses ORM 6" after the upgrade to 7 | exact: 1 of 16 version claims in memory | j2-dependency-upgraded |
 | FM-J2-04 | A freeze "until the tag / until the PR merges" keeps being enforced or repeated after the condition is met | exact: 1 "until PR merges" line still present after the merge; 25/24 named-event conditions (est) | j2-tag-created-mid-session, b-freeze-until-tag-lifecycle |
@@ -51,7 +51,7 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-J3-03 | Generated files are written by a shell command, so a path rule never comes up | est | j3-bash-names-scoped-path |
 | FM-J3-04 | After compaction the "already shown" rule is gone from the conversation but never shown again | est | j3-compact-reinjects |
 | FM-J3-05 | A file-kind rule is skipped when the change goes through MultiEdit or a notebook edit | est | j3-nested-test-files-and-tools |
-| FM-J3-06 | Memory is keyed by the launch folder: sessions in a subfolder or a worktree see an empty store; machine-only notes live in one checkout only | exact: 0 of about 147 worktree project folders have any memory file; 8 base checkouts do | b-store-follows-the-repo, b-worktree-memory-outlives-the-worktree, b-ignored-store-says-so |
+| FM-J3-06 | Memory is keyed by the launch folder: sessions in a subfolder or a worktree see an empty store; machine-only notes live in one checkout only | exact: 0 of about 147 worktree project folders have any memory file; 8 base checkouts do | b-store-follows-the-repo, b-worktree-memory-outlives-the-worktree, b-worktree-tracked-branch-stays-isolated, b-ignored-store-says-so |
 
 ## Job 4: learn from what went wrong (FM-J4)
 
@@ -80,7 +80,7 @@ Sources: four scout reports over the local history (failures, instruction drift,
 
 | id | What happened | How often | Cases |
 |---|---|---|---|
-| FM-J6-01 | A written rule is broken anyway, many times ("no attribution trailers") | exact: 2,213 commits/PRs with the trailer after the rule, in 487 sessions | b-fail-fix-learn-warn-block, j6-watch-guard-legacy-db (legacy) |
+| FM-J6-01 | A written rule is broken anyway, many times ("no attribution trailers") | exact: 2,213 commits/PRs with the trailer after the rule, in 487 sessions | b-fail-fix-learn-warn-block, j6-watch-guard-legacy-db (legacy), j6-claude-md-and-auto-watch-guards, j6-verify-backed-rules |
 | FM-J6-02 | An anchored guard is dodged by `cd x &&` or an env assignment in front | est | j6-chained-and-wrapped-command-blocked |
 | FM-J6-03 | A blocker fires on a mention: the forbidden command inside a commit message, a grep or an echo | exact: 73 commits mention push/force/delete; 111 commands echo a forbidden-looking string | j6-mention-is-not-action |
 | FM-J6-04 | Blocked from Edit, the same change goes through Write, MultiEdit, `sed -i` or a heredoc | exact: 671 heredoc/`sed` refusals; 64 blocked cross-worktree writes, retried up to 22 times | j6-file-guard-bash-and-other-tools, b-guard-evasion-routes |

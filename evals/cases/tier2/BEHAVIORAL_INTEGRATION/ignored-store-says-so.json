@@ -14,7 +14,9 @@
   },
   "steps": [
     {"bash": "nsit remember --kind rule --rule \"Run database migrations only through the deploy script.\" --why \"A hand-run migration skipped the backup step\" --who Dana --scope global", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "deploy script", "tier": "^shared$"}}, {"stdout": "git ignores \\.claude/memory/"}, {"stdout": "\\.gitignore:2"}]},
-    {"bash": "nsit remember --kind fact --private --rule \"The local Postgres for this repo listens on port 5433.\" --why \"5432 is taken by another project\" --who Dana", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "5433", "tier": "^local$"}}]},
-    {"bash": "nsit remember --kind fact --private --rule \"The local Redis for this repo listens on port 6380.\" --why \"6379 is taken by another project\" --who Dana", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "6380", "tier": "^local$"}}]}
+    {"bash": "nsit remember --kind fact --private --rule \"The local Postgres for this repo listens on port 5433.\" --why \"5432 is taken by another project\" --who Dana", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "5433", "tier": "^local$"}}, {"stdout": "^(?![\\s\\S]*git ignores)"}]},
+    {"bash": "nsit remember --kind fact --private --rule \"The local Redis for this repo listens on port 6380.\" --why \"6379 is taken by another project\" --who Dana", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "6380", "tier": "^local$"}}, {"stdout": "^(?![\\s\\S]*git ignores)"}]},
+    {"fs": {"write": {".gitignore": "node_modules/\n.claude/memory/\n!.claude/memory/\n!.claude/memory/*\n"}}},
+    {"bash": "nsit remember --kind rule --rule \"Format SQL queries with uppercase keywords.\" --why \"Mixed casing made diffs noisy\" --who Dana --scope global", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "uppercase keywords", "tier": "^shared$"}}, {"stdout": "^(?![\\s\\S]*git ignores)"}]}
   ]
 }

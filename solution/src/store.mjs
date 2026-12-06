@@ -26,7 +26,7 @@ export const KINDS = /** @type {MemoryKind[]} */ (['decision', 'rule', 'lesson',
 const STATUSES = /** @type {MemoryStatus[]} */ (['active', 'retired', 'stale']);
 
 /** Frontmatter keys in the order they are written. */
-const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'strikes', 'supersedes', 'retiredReason'];
+const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'verify', 'strikes', 'supersedes', 'retiredReason'];
 
 /**
  * The git dir of a checkout folder (its `.git` folder, or where a `.git` file points), or null.
@@ -59,16 +59,18 @@ function commonDirOf(gitDir) {
 }
 
 /**
- * Folder that holds both tiers (`.claude/memory/` and `.claude/memory.local/`): the project
- * itself, or for a linked worktree the repository's main checkout, so a memory saved in a
- * worktree reaches every other worktree and outlives the worktree (docs/CONTRACT.md section 1).
+ * Folder that holds `.claude/memory.local/` (and `.claude/memory/` when git ignores it in a
+ * linked worktree): the project itself, or for a linked worktree the repository's main
+ * checkout when the common git dir is a normal `.git` folder (docs/CONTRACT.md section 1).
  * @param {string} projectDir
  * @returns {string}
  */
 export function localRoot(projectDir) {
   const g = gitDirOf(projectDir);
   if (!g || !g.linked) return projectDir;
-  const main = path.dirname(commonDirOf(g.gitDir));
+  const common = commonDirOf(g.gitDir);
+  if (path.basename(common) !== '.git') return projectDir; // bare repo or submodule: no main working tree
+  const main = path.dirname(common);
   return fs.existsSync(main) ? main : projectDir;
 }
 
@@ -92,41 +94,59 @@ export function resolveProject(dir) {
 }
 
 /**
- * Absolute folder of a tier for a project.
+ * Absolute folder of a tier for writing a new memory.
+ * Local tier always lives in `localRoot`. Shared tier lives in `projectDir`, except in a
+ * linked worktree where git ignores `.claude/memory/`: then it routes to the main checkout
+ * so the memory reaches every worktree and outlives a throwaway worktree.
  * @param {string} projectDir
  * @param {MemoryTier} tier
  * @returns {string}
  */
 export function tierPath(projectDir, tier) {
-  return path.join(localRoot(projectDir), tier === 'local' ? LOCAL_DIR : SHARED_DIR);
+  if (tier === 'local') return path.join(localRoot(projectDir), LOCAL_DIR);
+  const own = path.join(projectDir, SHARED_DIR);
+  const main = path.join(localRoot(projectDir), SHARED_DIR);
+  if (path.resolve(own) !== path.resolve(main) && ignoredBy(projectDir, path.join(own, '.probe.md'))) {
+    return main;
+  }
+  return own;
 }
 
 /**
- * Folders read for a tier: the tier's folder, then for the shared tier of a linked worktree
- * the worktree's own tracked `.claude/memory/` (memories committed only on its branch).
+ * Folders read for a tier: for the local tier, `localRoot`'s `.claude/memory.local/`.
+ * For the shared tier of a linked worktree, the worktree's own `.claude/memory/` first (so
+ * branch edits win), then the main checkout's `.claude/memory/` (uncommitted or ignored
+ * memories saved there). Never spawns git.
  * @param {string} projectDir
  * @param {MemoryTier} tier
  * @returns {string[]}
  */
 function readPaths(projectDir, tier) {
-  const main = tierPath(projectDir, tier);
+  if (tier === 'local') return [path.join(localRoot(projectDir), LOCAL_DIR)];
   const own = path.join(projectDir, SHARED_DIR);
-  return tier === 'shared' && path.resolve(own) !== path.resolve(main) ? [main, own] : [main];
+  const main = path.join(localRoot(projectDir), SHARED_DIR);
+  return path.resolve(own) !== path.resolve(main) ? [own, main] : [own];
 }
 
 /**
  * The git ignore rule that keeps a store file out of git, as `source:line`, or null when
- * git tracks it (or there is no git). Reads only (`git check-ignore`).
+ * git tracks it (or un-ignores it via a `!` negation rule, or there is no git). Reads only
+ * (`git check-ignore`).
  * @param {string} projectDir
  * @param {string} file absolute path
  * @returns {string | null}
  */
 export function ignoredBy(projectDir, file) {
   try {
-    const r = spawnSync('git', ['check-ignore', '-v', '--', file], { cwd: localRoot(projectDir), encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const abs = path.resolve(file);
+    const base = path.resolve(projectDir);
+    const main = path.resolve(localRoot(projectDir));
+    const cwd = abs.startsWith(base + path.sep) ? base : abs.startsWith(main + path.sep) ? main : base;
+    const target = abs.startsWith(cwd + path.sep) ? path.relative(cwd, abs) : abs;
+    const r = spawnSync('git', ['check-ignore', '-v', '--', target], { cwd, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] });
     if (r.status !== 0 || !r.stdout) return null;
-    const m = /^(.*):(\d+):[^\t]*\t/.exec(r.stdout);
-    if (!m) return null;
+    const m = /^(.*):(\d+):([^\t]*)\t/.exec(r.stdout);
+    if (!m || m[3].startsWith('!')) return null;
     const home = os.homedir();
     const src = home && m[1].startsWith(home + path.sep) ? `~${m[1].slice(home.length)}` : m[1];
     return `${src}:${m[2]}`;
@@ -391,6 +411,7 @@ export function parseMemory(text, file, tier) {
   if (anchors.length) memory.anchors = anchors;
   const guard = asGuard(fm.guard);
   if (guard) memory.guard = guard;
+  if (fm.verify !== undefined && fm.verify !== '') memory.verify = asString(fm.verify);
   if (fm.supersedes !== undefined && fm.supersedes !== '') memory.supersedes = asString(fm.supersedes);
   if (fm.retiredReason !== undefined && fm.retiredReason !== '') memory.retiredReason = asString(fm.retiredReason);
   if (Object.keys(extra).length) memory.extra = extra;
@@ -440,6 +461,7 @@ export function formatMemory(memory) {
     until: /** @type {JsonValue | undefined} */ (/** @type {unknown} */ (memory.until)),
     anchors: memory.anchors && memory.anchors.length ? memory.anchors : undefined,
     guard: /** @type {JsonValue | undefined} */ (/** @type {unknown} */ (memory.guard)),
+    verify: memory.verify,
     strikes: memory.strikes,
     supersedes: memory.supersedes,
     retiredReason: memory.retiredReason,

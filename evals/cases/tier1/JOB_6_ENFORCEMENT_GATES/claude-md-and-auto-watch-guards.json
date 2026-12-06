@@ -1,0 +1,27 @@
+{
+  "id": "j6-claude-md-and-auto-watch-guards",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "Explicit edit/command prohibitions in CLAUDE.md and prohibitive memories saved without --guard enforce in watch mode (warn strike 1, block strike 2), while coding-style rules in a folder do not block edits",
+  "why": "Live try-plugin testing showed a pre-existing CLAUDE.md prohibition on editing migrations/ never warned or blocked when broken, and a prohibitive memory without --guard stayed passive.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Project Rules\n\n- Never edit files inside migrations/ directly; always add a new migration file instead.\n",
+      "migrations/001_init.sql": "CREATE TABLE orders (id INT);\n",
+      "generated/schema.js": "export const schema = 1;\n",
+      "src/checkout/a.js": "export const total = 10;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"edit": {"file": "migrations/001_init.sql", "old": "id INT", "new": "id BIGINT"}, "expect": [{"ran": true}, {"context": "Guard warning"}, {"context": "migrations"}]},
+    {"edit": {"file": "migrations/001_init.sql", "old": "id BIGINT", "new": "id TEXT"}, "expect": [{"ran": false}, {"decision": "deny"}, {"reason": "migrations"}]},
+    {"bash": "nsit remember --kind rule --rule \"Do not edit files in generated/ directly; regenerate with npm run codegen instead.\" --why \"Manual edits are overwritten\" --who Dana --paths \"generated/**\"", "result": "run", "expect": [{"exit": 0}]},
+    {"edit": {"file": "generated/schema.js", "old": "1", "new": "2"}, "expect": [{"ran": true}, {"context": "Guard warning"}, {"context": "codegen"}]},
+    {"edit": {"file": "generated/schema.js", "old": "2", "new": "3"}, "expect": [{"ran": false}, {"decision": "deny"}, {"reason": "codegen"}]},
+    {"bash": "nsit remember --kind rule --rule \"Never use floats for money in src/checkout/; use integer cents.\" --why \"Float rounding broke refunds\" --who Dana --paths \"src/checkout/**\"", "result": "run", "expect": [{"exit": 0}]},
+    {"edit": {"file": "src/checkout/a.js", "old": "10", "new": "20"}, "expect": [{"ran": true}, {"context": "integer cents"}]},
+    {"edit": {"file": "src/checkout/a.js", "old": "20", "new": "30"}, "expect": [{"ran": true}]}
+  ]
+}

@@ -40,7 +40,7 @@ There is nothing to configure. The plugin adds a `memory` skill, a `nsit` comman
 
 | Path | What | Committed? |
 |---|---|---|
-| `<project>/.claude/memory/<id>.md` | One Markdown file per shared memory: flat frontmatter (`kind`, `status`, `who`, `when`, `why`, `scope`, optional `until`, `anchors`, `guard`, `strikes`, `supersedes`) and the rule in one or two sentences. In a git worktree it is written to the main checkout, so every worktree sees it and it outlives the worktree. | Yes, it is meant to travel with the repo. If git ignores the folder, `nsit remember` says so and names the ignore rule. |
+| `<project>/.claude/memory/<id>.md` | One Markdown file per shared memory: flat frontmatter (`kind`, `status`, `who`, `when`, `why`, `scope`, optional `until`, `anchors`, `guard`, `strikes`, `supersedes`) and the rule in one or two sentences. In a linked git worktree it stays in the worktree when tracked (so PRs include it), and routes to the main checkout when git ignores `.claude/memory/` so every worktree sees it and it outlives a throwaway worktree. | Yes, it is meant to travel with the repo. If git ignores the folder, `nsit remember` says so and names the ignore rule. |
 | `<project>/.claude/memory.local/<id>.md` | Same format, for machine-only facts such as local paths (`nsit remember --private`). In a git worktree this folder lives in the main checkout so every worktree shares it. | No. |
 | `<project>/.claude/memory.local/strikes.jsonl` | Guard strikes on this machine, one line per strike (memory id and time). Appended, never rewritten. | No. |
 | `<project>/.claude/memory.local/history.jsonl` | What the plugin did, one JSON line per event: saved, recalled, retired, stale, warned, blocked, held, probable misses. Ids, counts, relative paths and short redacted clips only. Kept under 512 KB. In a git worktree it lives in the main checkout, like the local memories. See "Seeing what it does". | No. |
@@ -120,11 +120,13 @@ Claude runs it; you can too.
 ```
 nsit remember --kind decision|rule|lesson|fact --rule TEXT --why TEXT --who TEXT
               [--paths a,b] [--commands re] [--prompts k1,k2] [--until JSON]
-              [--anchors a,b] [--guard JSON] [--private] [--supersedes ID]
+              [--anchors a,b] [--guard JSON] [--verify CMD] [--private] [--supersedes ID]
 nsit list [--all]      nsit show ID       nsit find TEXT
 nsit retire ID --reason TEXT              nsit strike ID
 nsit check             retire met end conditions, flag broken anchors
 nsit lint              duplicates, contradictions, files over 200 lines
+nsit prune [--days N] [--sessions N] [--apply]   retire rules never recalled across sessions
+nsit verify [ID]       run executable --verify checks backing active rules
 nsit history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [--json]
 ```
 
@@ -135,10 +137,13 @@ nsit history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [-
 Beyond the six core jobs, the plugin ships:
 
 - **Automatic error-to-lesson learning and loop breaker:** Detects when a failed command is followed by a changed working command and prompts Claude to record the project-specific difference, while ignoring normal red-green reruns. On the third identical failure in a session, injects a one-line steer to change approach (citing any matching memory).
+- **Retiring instructions that never matter (`nsit prune`):** Uses the local recall history (`history.jsonl`) to surface active rules that were never recalled, warned, or blocked across sessions, and retires dead clutter with `--apply`.
+- **Rules backed by runnable checks (`--verify` + `nsit verify`):** Any memory can carry an executable `--verify` command (a lint rule, grep assertion, or test script) checked on demand with `nsit verify` to prove the codebase still obeys the rule.
+- **Auto-enforced `CLAUDE.md` prohibitions and auto-`watch` guards:** Explicit file/command prohibitions already written in `CLAUDE.md`, `CLAUDE.local.md`, or `.claude/rules/` (such as *"Never edit files inside `migrations/` directly"*) and prohibitive memories saved without `--guard` enforce automatically in `watch` mode (warn on strike 1, block on strike 2).
 - **Multi-ecosystem dependency and rename anchors:** `dep:<pkg>@<major>` anchors check manifests across Node (`package.json`), Python (`pyproject.toml`, `requirements*.txt`, `Pipfile`), Go (`go.mod`), Rust (`Cargo.toml`), Ruby (`Gemfile`), and PHP (`composer.json`). Missing file anchors trace git renames to report the new path.
-- **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store, and linked git worktrees save both tiers to the main checkout, so a memory saved in a throwaway worktree reaches every other session and survives the worktree. A store that git ignores is called out when a memory is saved.
+- **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store; linked git worktrees share the main checkout's `.claude/memory.local/` tier, read branch-tracked rules first with fallback to uncommitted rules in the main checkout, keep tracked shared writes in the worktree for PRs (never mutating `main`'s files from a branch), and route shared writes to the main checkout when git ignores `.claude/memory/` while naming the ignore rule.
 - **Self-tamper protection for guards:** PreToolUse blocks Claude from editing, deleting, silently retiring (`nsit retire`), or stripping a guard via `--supersedes` on an active guarded memory unless the user explicitly asks to lift it.
-- **Offline replay benchmark with secret kill switch:** `evals/` replays 127 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
+- **Offline replay benchmark with secret kill switch:** `evals/` replays 159 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
 
 ## How it was tested
 
@@ -148,12 +153,12 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 156 cases in two tiers: 97 fast deterministic checks and 59 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 161 cases in two tiers: 99 fast deterministic checks and 62 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 156 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 161 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 
@@ -163,11 +168,11 @@ A second review then attacked those fixes themselves. A guard that named a runne
 
 A review of everyday use then drove the hooks with ordinary input and found three ways the plugin got in the way. The hooks of parallel tool calls each rewrote one shared session file, so memories already shown came back (12 repeats in 10 trials of four parallel reads); session state is now an append-only log. A guard warning wrote its strike into the committed memory file, leaving `git status` dirty and blocking the next teammate on a rule they never broke; strikes now live in the local store. A public site id was refused in `CLAUDE.md` because it sat in `.env`, although the repo already committed it in its config; a value the repo already tracks under an ordinary key now counts as public. These became 6 more cases. Each fails against the code before the change: the two parallel cases in 15 of 15 runs.
 
-Real use then found what no scripted case had: in three days of the installed plugin, 12 Stop holds saved nothing and no memory was ever recalled. The one memory saved in a real project sat in a throwaway worktree, where a global git ignore listing `.claude/memory/` kept it out of git; no other session saw it, and removing the worktree would have deleted it. Shared memories saved in a worktree now go to the main checkout, and an ignored store is named when a memory is saved. These became 2 more cases, both failing before the fix.
+Real use then found what no scripted case had: in three days of the installed plugin, 12 Stop holds saved nothing and no memory was ever recalled. The one memory saved in a real project sat in a throwaway worktree, where a global git ignore listing `.claude/memory/` kept it out of git; no other session saw it, and removing the worktree would have deleted it. When git ignores `.claude/memory/`, shared memories saved in a linked worktree now route to the main checkout and name the ignore rule; when `.claude/memory/` is tracked, linked worktrees read their own branch first, keep new shared rules in the worktree for PRs, and never mutate `main`'s memory files from a feature branch. These became 3 more cases.
 
 The same data showed where the noise came from. Prompts that tools send (a background agent's `<task-notification>`, an orchestrator's delegated task report) got a strong nudge and a Stop hold. Lesson checks were asked on exploratory scripts where exit 1 only meant "found nothing" (a serial port not plugged in, a grep with no match, a Python heredoc assert): 9 asked, none saved. And a lesson check alone held Stop. Those prompts are now quiet, a search or script that exits 1 is not a failure, and only a rule the user typed holds Stop. Replayed on the real data, 6 of 7 lesson checks are gone (the one left is a real lesson, a zsh variable that does not split into words), and none of the 12 wasted holds would happen. These became 3 more cases, all failing before the change; 7 older cases that expected a lesson to hold Stop, 2 of them holdout, now expect the miss in the history instead.
 
-To measure noise on more than one machine's three days, `evals/flywheel/replay.mjs` replays every transcript on the machine through the real hooks. Over 1,014 sessions and 9,189 typed turns, Stop holds fell from 21.6 to 3.2 per 100 turns with those fixes, lesson checks from 21 to 11.7, and hook context by 67%. The replay also showed what was left: briefs that an orchestrator agent writes to a worker session, Claude Code's own notices and pasted chats read as rules, and two commands that only share a leading `cd` were paired as a lesson. Those prompts are now quiet, pasted text no longer counts as the user's words, a prompt over 2,000 characters can no longer hold Stop, and `cd`, `echo` and similar parts no longer make two commands similar. These became 2 more cases, both failing before. That first replay also sent denied and blocked tool calls to the plugin as failures, which Claude Code does not do (its hooks reference: permission denials fire PreToolUse but not PostToolUseFailure), so its lesson counts were too high for every version; the replay now skips them, and the plugin ignores them if they ever arrive.
+To measure noise on more than one machine's three days, `evals/flywheel/replay.mjs` replays every transcript on the machine through the real hooks. Over 1,014 sessions and 9,189 typed turns, Stop holds fell from 21.6 to 3.2 per 100 turns with those fixes, lesson checks from 21 to 11.7, and hook context by 67%. The replay also showed what was left: briefs that an orchestrator agent writes to a worker session, Claude Code's own notices and pasted chats read as rules, and two commands that only share a leading `cd` were paired as a lesson. Those prompts are now quiet, pasted text no longer counts as the user's words, a prompt over 2,000 characters can no longer hold Stop, and `cd`, `echo` and similar parts no longer make two commands similar. These became 2 more cases, both failing before. That first replay also sent denied and blocked tool calls to the plugin as failures, which Claude Code does not do (its hooks reference: permission denials fire PreToolUse but not PostToolUseFailure), so its lesson counts were too high for every version; the replay now skips them, and the plugin ignores them if they ever arrive. Replayed that way over 1,024 sessions and 9,143 typed turns, this round cut Stop holds from 3.2 to 1.3 per 100 turns, strong nudges from 3.3 to 1.4, lesson checks from 4.6 to 3.7, and hook context by 21%.
 
 ## Repository layout
 

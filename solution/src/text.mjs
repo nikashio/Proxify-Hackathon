@@ -148,7 +148,10 @@ const WEAK = [
   /\b(?:remember|note|keep in mind)\s+(?:that|this)\b/i,
   /^\s*(?:no|nope|wrong|actually)\s*[,.!:]/i,
   /\bthat(?:'s| is) (?:wrong|not right|not how)\b/i,
-  /\b(?:stop|quit) (?:using|doing|adding|calling)\b/i,
+  /\b(?:stop|stopped|quit) (?:using|doing|adding|calling)\b/i,
+  /\b(?:switched|moved|migrated) (?:to|from|off|away from)\b/i,
+  /\bleave\b[^.!?]{0,60}\b(?:alone|untouched|as[- ]is)\b|\bhands off\b/i,
+  /\b(?:not|never) directly in\b/i,
   /\b(?:because|since|so that)\b/i,
   /\bshould (?:not|always|never|stay|only)\b|\bshouldn't\b/i, // a principle said in passing
   /\b(?:keep(?:ing)? in mind|do not forget|don't forget)\b/i,
@@ -180,7 +183,7 @@ const RETRACTION = /\b(?:never ?mind|wrong chat|another chat|start (?:again|over
 const LOOP_BOUND = /\b(?:iterate|run|keep going|loop|continue|repeat)\s+until\b/i;
 
 /** Sentences about the current task or the shape of the answer. */
-const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|just|keep it short|be brief)\b/i;
+const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|just(?! so you know\b)|keep it short|be brief)\b/i;
 
 const QUESTION_START = /^\s*(?:what|why|how|where|when|who|whom|which|whose|does|do|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has)\b(?!\s*not\b|n't)/i;
 

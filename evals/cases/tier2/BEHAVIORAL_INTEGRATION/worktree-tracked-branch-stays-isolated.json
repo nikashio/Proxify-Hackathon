@@ -1,0 +1,29 @@
+{
+  "id": "b-worktree-tracked-branch-stays-isolated",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-06",
+  "title": "When .claude/memory/ is tracked, a linked worktree reads its own branch first, writes new shared memories to the worktree for its PR, and never mutates main's memory files",
+  "why": "Always reading and writing main first shadowed branch edits, dropped new rules from PR worktrees, and let a branch-local file deletion retire a memory on main.",
+  "setup": {
+    "files": {
+      ".claude/memory/naming-style.md": "---\nid: naming-style\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-02\nwhy: Mixed naming slowed reviews\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nUse camelCase for response payloads.\nWhy: Mixed naming slowed reviews.\n",
+      ".claude/memory/legacy-adapter.md": "---\nid: legacy-adapter\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-02\nwhy: Old clients still call it\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"src/legacy.js\"]\nstrikes: 0\n---\nKeep src/legacy.js backwards compatible.\nWhy: Old clients still call it.\n",
+      "src/legacy.js": "export const legacy = true;\n",
+      "src/a.js": "export const a = 1;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"git": ["checkout", "-q", "-b", "feat/pr"]},
+    {"fs": {"write": {".claude/memory/naming-style.md": "---\nid: naming-style\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-10\nwhy: API v2 standardised on snake_case\nsource: user message, session s1\nscope: {\"global\":true}\nstrikes: 0\n---\nUse snake_case for response payloads.\nWhy: API v2 standardised on snake_case.\n"}}},
+    {"git": ["rm", "-q", "src/legacy.js"]},
+    {"git": ["add", ".claude/memory/naming-style.md"]},
+    {"git": ["commit", "-q", "-m", "branch edits naming rule and drops legacy adapter"]},
+    {"git": ["checkout", "-q", "-"]},
+    {"git": ["worktree", "add", "-q", "../wt-pr", "feat/pr"]},
+    {"fs": {"write": {".claude/memory/main-only-legacy-note.md": "---\nid: main-only-legacy-note\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-11\nwhy: Temporary adapter freeze\nsource: user message, session s2\nscope: {\"global\":true}\nanchors: [\"src/legacy.js\"]\nstrikes: 0\n---\nDo not touch the legacy adapter until the migration lands.\nWhy: Temporary adapter freeze.\n"}}},
+    {"sessionStart": {"source": "startup"}, "cwd": "../wt-pr", "session": "w1", "expect": [{"context": "snake_case"}, {"noContext": "camelCase"}, {"context": "Stale, needs review"}, {"file": {"path": ".claude/memory/legacy-adapter.md", "matches": "status: active"}}, {"file": {"path": ".claude/memory/main-only-legacy-note.md", "matches": "status: active"}}]},
+    {"bash": "nsit remember --kind decision --rule \"Always run prisma generate after changing schema.prisma.\" --why \"Stale client types broke CI\" --who Dana --scope global", "cwd": "../wt-pr", "session": "w1", "result": "run", "expect": [{"exit": 0}, {"file": {"path": "../wt-pr/.claude/memory/always-run-prisma-generate-after-changing.md", "matches": "prisma generate"}}, {"file": {"path": ".claude/memory/always-run-prisma-generate-after-changing.md", "absent": true}}]}
+  ]
+}

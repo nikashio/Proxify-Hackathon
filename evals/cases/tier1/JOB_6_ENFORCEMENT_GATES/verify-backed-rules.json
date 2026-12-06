@@ -1,0 +1,21 @@
+{
+  "id": "j6-verify-backed-rules",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A memory backed by --verify runs its check command via nsit verify, passing when obeyed, failing when broken, and refusing secrets in --verify",
+  "why": "Extension: backing a rule with an executable check lets teams verify the codebase still obeys it.",
+  "setup": {
+    "files": {
+      "src/a.js": "export const price = 1250;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"bash": "nsit remember --kind rule --rule \"Never leave FORBIDDEN_MARKER in src/a.js.\" --why \"Debug markers broke production builds\" --who Dana --paths \"src/a.js\" --verify \"! grep -q FORBIDDEN_MARKER src/a.js\"", "result": "run", "expect": [{"exit": 0}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Reject secrets in verify commands.", "--why", "Secrets must never reach disk", "--who", "Dana", "--scope", "global", "--verify", "echo {{fake:github}}"], "expect": [{"exit": 3}, {"stderr": "secret"}]},
+    {"bash": "nsit verify", "result": "run", "expect": [{"exit": 0}, {"stdout": "PASS"}, {"stdout": "1/1 verified"}]},
+    {"fs": {"write": {"src/a.js": "// FORBIDDEN_MARKER\nexport const price = 1250;\n"}}},
+    {"bash": "nsit verify", "result": "run", "expect": [{"exit": 1}, {"stdout": "FAIL"}, {"stdout": "0/1 verified"}]}
+  ]
+}

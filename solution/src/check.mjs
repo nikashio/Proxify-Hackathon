@@ -178,6 +178,33 @@ export function brokenAnchor(anchors, projectDir, withRenames = false) {
 }
 
 /**
+ * Whether `check` may write a status change back to `m.file` on disk.
+ * In a linked worktree, a shared memory loaded from the main checkout belongs to another
+ * working tree: a branch-local file deletion must not dirty or retire main's copy.
+ * @param {Memory} m
+ * @param {string} projectDir
+ * @returns {boolean}
+ */
+function mayWriteStatus(m, projectDir) {
+  if (m.tier !== 'shared') return true;
+  const root = path.resolve(projectDir);
+  const file = path.resolve(m.file);
+  return file === root || file.startsWith(root + path.sep);
+}
+
+/**
+ * Apply a status update to `m`, writing to disk only when `m` belongs to `projectDir`.
+ * @param {Memory} m
+ * @param {string} projectDir
+ * @param {(x: Memory) => void} change
+ * @returns {void}
+ */
+function applyStatus(m, projectDir, change) {
+  if (mayWriteStatus(m, projectDir)) Object.assign(m, updateMemory(m, change));
+  else change(m);
+}
+
+/**
  * Evaluate every active (and stale) memory; write status changes.
  * @param {string} projectDir
  * @param {boolean} [withRenames] look up renamed files for the reason (nsit check; SessionStart does it only for the lines it shows)
@@ -192,16 +219,16 @@ export function runCheck(projectDir, withRenames = true) {
     const from = m.status;
     const met = m.until ? untilMet(m.until, projectDir) : null;
     if (met) {
-      Object.assign(m, updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = met; }));
+      applyStatus(m, projectDir, (x) => { x.status = 'retired'; x.retiredReason = met; });
       changes.push({ id: m.id, from, to: 'retired', reason: met });
       continue;
     }
     const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir, withRenames && from === 'active') : null;
     if (broken && from === 'active') {
-      Object.assign(m, updateMemory(m, (x) => { x.status = 'stale'; }));
+      applyStatus(m, projectDir, (x) => { x.status = 'stale'; });
       changes.push({ id: m.id, from, to: 'stale', reason: broken.reason });
     } else if (!broken && from === 'stale' && m.anchors && m.anchors.length) {
-      Object.assign(m, updateMemory(m, (x) => { x.status = 'active'; }));
+      applyStatus(m, projectDir, (x) => { x.status = 'active'; });
       changes.push({ id: m.id, from, to: 'active', reason: 'anchors resolve again' });
     }
   }
@@ -221,13 +248,13 @@ export function stillActive(m, projectDir, onChange) {
   if (m.status !== 'active') return false;
   const met = m.until ? untilMet(m.until, projectDir) : null;
   if (met) {
-    Object.assign(m, updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = met; }));
+    applyStatus(m, projectDir, (x) => { x.status = 'retired'; x.retiredReason = met; });
     onChange?.(m, 'retired', met);
     return false;
   }
   const broken = m.anchors && m.anchors.length ? brokenAnchor(m.anchors, projectDir) : null;
   if (broken) {
-    Object.assign(m, updateMemory(m, (x) => { x.status = 'stale'; }));
+    applyStatus(m, projectDir, (x) => { x.status = 'stale'; });
     onChange?.(m, 'stale', broken.reason);
     return false;
   }
