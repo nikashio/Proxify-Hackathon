@@ -51,7 +51,7 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-J3-03 | Generated files are written by a shell command, so a path rule never comes up | est | j3-bash-names-scoped-path |
 | FM-J3-04 | After compaction the "already shown" rule is gone from the conversation but never shown again | est | j3-compact-reinjects |
 | FM-J3-05 | A file-kind rule is skipped when the change goes through MultiEdit or a notebook edit | est | j3-nested-test-files-and-tools |
-| FM-J3-06 | Memory is keyed by the launch folder: sessions in a subfolder or a worktree see an empty store; machine-only notes live in one checkout only | exact: 0 of about 147 worktree project folders have any memory file; 8 base checkouts do | b-store-follows-the-repo, b-worktree-memory-outlives-the-worktree, b-ignored-store-says-so |
+| FM-J3-06 | Memory is keyed by the launch folder: sessions in a subfolder or a worktree see an empty store; machine-only notes live in one checkout only | exact: 0 of about 147 worktree project folders have any memory file; 8 base checkouts do | b-store-follows-the-repo, b-worktree-memory-outlives-the-worktree, b-worktree-tracked-branch-stays-isolated, b-ignored-store-says-so |
 
 ## Job 4: learn from what went wrong (FM-J4)
 

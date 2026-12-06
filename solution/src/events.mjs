@@ -189,6 +189,8 @@ export async function onSessionStart(input, ctx, j) {
     const shown = globals.slice(0, memLines.length).map((m) => m.id);
     j.log('recalled', shown, `${shown.length} at session start${reviewLines.length ? `, ${reviewLines.length} need review` : ''}`);
     j.say(`recalled ${shown.length} project rule${shown.length === 1 ? '' : 's'}${reviewLines.length ? `, ${reviewLines.length} need review` : ''}`);
+  } else if (reviewLines.length) {
+    j.say(`${reviewLines.length} project rule${reviewLines.length === 1 ? ' needs' : 's need'} review`);
   }
   const status = noteStatus(j);
   const byIdAll = new Map(memories.map((m) => [m.id, m]));
@@ -431,15 +433,18 @@ export async function onPreToolUse(input, ctx, j) {
   const ti = input.tool_input ?? {};
   const denied = secretWriteDenial(tool, ti, ctx, input.cwd);
   const nsitCommand = tool === 'Bash' && typeof ti.command === 'string' && runsNsit(ti.command) ? ti.command : '';
-  if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, !!denied);
   if (denied) {
+    if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, true);
     const target = denied.where === 'an nsit command' ? 'memory' : denied.where;
     j.log('secret-blocked', undefined, `${denied.kind} in ${target}`);
     j.say(`blocked a secret (${denied.kind}) from being written to ${target}`);
     return denied.out;
   }
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
-  if (!active.length) return undefined;
+  if (!active.length) {
+    if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
+    return undefined;
+  }
   const checked = new Map();
   const status = noteStatus(j);
   /** @type {typeof import('./check.mjs').stillActive | null} */
@@ -502,6 +507,7 @@ export async function onPreToolUse(input, ctx, j) {
       },
     };
   }
+  if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
   const state = loadState(ctx.dataDir, input.session_id);
   const guardIds = guarded.map((g) => g.id);
   const lines = [];
@@ -561,7 +567,6 @@ export function onPostToolUse(input, ctx, j) {
     return undefined;
   }
   const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
-  state.pending.push({ kind: 'lesson', detail: pair });
   state.lessonsAsked.push(pair);
   j.log('lesson-asked', undefined, pair);
   saveState(ctx.dataDir, input.session_id, state);
@@ -595,7 +600,8 @@ export async function onPostToolUseFailure(input, ctx, j) {
     }
   }
   const rawError = typeof input.error === 'string' ? input.error : '';
-  if (tool === 'Bash' && command && !comparisonOnly(command, rawError) && !exploratoryFailure(command, rawError)) {
+  const nonFailure = tool === 'Bash' && !!command && (comparisonOnly(command, rawError) || exploratoryFailure(command, rawError));
+  if (tool === 'Bash' && command && !nonFailure) {
     // a diff that found differences, a search that found nothing or a script saying no exited 1
     // by design: nothing broke, so nothing can be half of a lesson
     state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
@@ -605,7 +611,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
   const subject = tool === 'Bash' ? commandParts(redact(head(command, 300), ctx.projectDir)).map((p) => p.join(' ')).join(' && ')
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
   let out;
-  if (subject) {
+  if (subject && !nonFailure) {
     const { createHash } = await import('node:crypto'); // loaded here only: it adds 10 ms to every hook otherwise
     const key = createHash('sha256').update(`${tool}\u0000${subject}`).digest('hex').slice(0, 32);
     const n = (state.failCounts[key] ?? 0) + 1;

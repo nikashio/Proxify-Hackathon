@@ -3,8 +3,8 @@
   "job": 1,
   "split": "train",
   "mode": "FM-J3-06",
-  "title": "A shared memory saved in a linked worktree goes to the main checkout, so other worktrees see it and it survives the worktree being removed; a memory only on the worktree's branch is still read there",
-  "why": "Real use: the one memory saved in a real project sat in a throwaway T3 worktree. No other session saw it and removing the worktree deleted it.",
+  "title": "When git ignores .claude/memory/, a shared memory saved in a linked worktree goes to the main checkout, so other worktrees see it and it survives the worktree being removed; a tracked memory only on the worktree's branch is still read there",
+  "why": "Real use: the one memory saved in a real project sat in a throwaway T3 worktree under a global git ignore. No other session saw it and removing the worktree deleted it.",
   "setup": {
     "files": {
       ".claude/memory/branch-only-feature-flags.md": "---\nid: branch-only-feature-flags\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-02\nwhy: Flags left on leaked an unfinished page\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nTurn every feature flag off by default in config/flags.json.\nWhy: Flags left on leaked an unfinished page.\n",
@@ -13,11 +13,12 @@
     "git": []
   },
   "steps": [
+    {"fs": {"write": {".git/info/exclude": ".claude/memory/\n"}}},
     {"git": ["worktree", "add", "-q", "../wt-one", "-b", "one"]},
     {"git": ["rm", "-q", ".claude/memory/branch-only-feature-flags.md"]},
     {"git": ["commit", "-q", "-m", "drop flag rule on main"]},
     {"sessionStart": {"source": "startup"}, "cwd": "../wt-one", "session": "w1", "expect": [{"context": "feature flag off"}]},
-    {"bash": "nsit remember --kind decision --rule \"Never reintroduce the dark summary bar on the SOW page.\" --why \"Rejected twice in design review\" --who Dana --scope global", "cwd": "../wt-one", "session": "w1", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "dark summary bar", "tier": "^shared$"}}, {"file": {"path": "../wt-one/.claude/memory/never-reintroduce-dark-summary-bar-sow-page.md", "absent": true}}]},
+    {"bash": "nsit remember --kind decision --rule \"Never reintroduce the dark summary bar on the SOW page.\" --why \"Rejected twice in design review\" --who Dana --scope global", "cwd": "../wt-one", "session": "w1", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "dark summary bar", "tier": "^shared$"}}, {"stdout": "git ignores \\.claude/memory/"}, {"file": {"path": "../wt-one/.claude/memory/never-reintroduce-dark-summary-bar-sow-page.md", "absent": true}}]},
     {"sessionEnd": {"reason": "logout"}, "cwd": "../wt-one", "session": "w1"},
     {"git": ["worktree", "add", "-q", "../wt-two", "-b", "two"]},
     {"sessionStart": {"source": "startup"}, "cwd": "../wt-two", "session": "w2", "expect": [{"context": "dark summary bar"}, {"noContext": "feature flag off"}]},
