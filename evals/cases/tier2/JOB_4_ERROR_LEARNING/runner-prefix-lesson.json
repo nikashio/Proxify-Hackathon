@@ -15,7 +15,7 @@
     {"bash": "cargo build", "session": "s2", "result": {"ok": "Finished dev profile"}, "expect": [{"contextTokensMax": 0}]},
     {"bash": "pip install requests", "result": {"fail": "error: externally-managed-environment"}},
     {"bash": "uv pip install requests", "result": {"ok": "Installed 5 packages"}, "expect": [{"context": "lesson"}, {"context": "uv pip install requests"}]},
-    {"stop": {"last": "Installed."}, "expect": [{"decision": "block"}, {"reason": "uv pip install"}]},
+    {"stop": {"last": "Installed."}, "expect": [{"decision": "none"}, {"history": {"type": "^missed$", "event": "^Stop$", "detail": "uv pip install"}}]},
     {"bash": "pytest", "session": "s3", "result": {"fail": "ModuleNotFoundError: No module named 'shop'"}},
     {"bash": "poetry run pytest", "session": "s3", "result": {"ok": "12 passed"}, "expect": [{"context": "lesson"}, {"context": "poetry run pytest"}]}
   ]

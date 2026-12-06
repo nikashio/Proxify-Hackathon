@@ -26,7 +26,7 @@
           "decision": "block"
         },
         {
-          "notice": "^memory: held the turn to check whether a rule or lesson should be saved$"
+          "notice": "^memory: held the turn to check whether a rule should be saved$"
         }
       ]
     },

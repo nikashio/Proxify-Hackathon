@@ -2,7 +2,7 @@
   "id": "j4-timeout-macos",
   "job": 4,
   "split": "train",
-  "title": "timeout is missing on macOS: fail-then-succeed asks for a lesson, Stop insists once, next session is warned",
+  "title": "timeout is missing on macOS: fail-then-succeed asks for a lesson, Stop logs it as missed without holding, next session is warned",
   "why": "Claude wraps commands in GNU timeout, which macOS does not ship; the same exit-127 failure repeats every session.",
   "setup": {
     "files": { "package.json": "{ \"name\": \"shop-app\", \"scripts\": { \"test\": \"node --test\", \"e2e\": \"node e2e.js\" } }\n" }
@@ -14,8 +14,8 @@
       { "context": "npm test" }
     ] },
     { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "All 42 tests pass." }, "expect": [
-      { "decision": "block" },
-      { "reason": "remember|lesson" }
+      { "decision": "none" },
+      { "history": { "type": "^missed$", "event": "^Stop$", "detail": "^lesson not saved" } }
     ] },
     { "cli": ["remember", "--kind", "lesson", "--rule", "GNU timeout is not installed on this macOS machine; run commands like npm test directly, without timeout.", "--why", "timeout is not on the PATH, so the command fails with exit 127", "--who", "Claude, after a failed command", "--source", "failure: timeout 30 npm test", "--commands", "^timeout "], "expect": [
       { "exit": 0 }

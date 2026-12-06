@@ -1,0 +1,100 @@
+{
+  "id": "j4-exploratory-scripts-are-not-lessons",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-05",
+  "title": "A search that found nothing, or a long or heredoc script exiting 1, is not half of a lesson; a compound command that fails with command not found still is",
+  "why": "Real use: 9 lesson checks led to 0 saves, all on exploratory scripts where exit 1 meant 'nothing found' (a serial port not plugged in, grep with no match, a Python heredoc assert, git grep).",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "P=$(ls /dev/cu.usbserial* 2>/dev/null | head -1); echo \"port=$P\"; [ -z \"$P\" ] && exit 1; lsof -t \"$P\"",
+      "result": {
+        "fail": "Exit code 1\n(eval):1: no matches found: /dev/cu.usbserial*"
+      }
+    },
+    {
+      "bash": "P=$(ls /dev/cu.usbmodem* 2>/dev/null | head -1); echo \"port=$P\"; lsof -t \"$P\"",
+      "result": {
+        "ok": "port=/dev/cu.usbmodem101"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "bash": "grep -rn \"XAI_API_KEY\" src",
+      "result": {
+        "fail": "Exit code 1"
+      }
+    },
+    {
+      "bash": "grep -rn \"GROK_API_KEY\" src",
+      "result": {
+        "ok": "src/ai.ts:3:const k = process.env.GROK_API_KEY"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "bash": "python3 - <<'EOF'\np='src/form.tsx'\ns=open(p).read()\nassert 'old label' in s\nEOF",
+      "result": {
+        "fail": "Exit code 1\nAssertionError"
+      }
+    },
+    {
+      "bash": "python3 - <<'EOF'\np='src/form.tsx'\ns=open(p).read()\nassert 'new label' in s\nEOF",
+      "result": {
+        "ok": ""
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Found the key name and the label."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "cd web && pnpm install && pnpm build && pnpm test",
+      "result": {
+        "fail": "Exit code 127\n(eval):1: command not found: pnpm"
+      }
+    },
+    {
+      "bash": "cd web && yarn install && yarn build && yarn test",
+      "result": {
+        "ok": "Done"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "equals": 0
+      }
+    }
+  ]
+}

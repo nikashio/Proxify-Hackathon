@@ -62,10 +62,10 @@
       },
       "expect": [
         {
-          "decision": "block"
+          "decision": "none"
         },
         {
-          "notice": "held the turn"
+          "noNotice": "held the turn"
         }
       ]
     },

@@ -1,0 +1,67 @@
+{
+  "id": "j4-lesson-check-alone-does-not-hold-stop",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-05",
+  "title": "A lesson check is asked in the turn, but on its own it never holds Stop; a typed rule still does",
+  "why": "Real use: 12 Stop holds led to 0 saves, and lesson-only holds were a third of them. The in-turn lesson check stays; the extra turn goes.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "npm test",
+      "result": {
+        "fail": "Exit code 1\nnpm ERR! Missing script: test"
+      }
+    },
+    {
+      "bash": "yarn test",
+      "result": {
+        "ok": "Done in 2.1s"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Tests pass with yarn."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Never run npm in this repo, because the lockfile is yarn's.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Understood."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "equals": 0
+      }
+    }
+  ]
+}

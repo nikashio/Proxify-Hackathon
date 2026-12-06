@@ -161,9 +161,10 @@ const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\
 
 /**
  * A prompt another tool sent, not one the user typed: an orchestrator's relay marked
- * "not from the user", or a scheduled task run. Its orders are for this run only.
+ * "not from the user", a scheduled task run, a background agent's task notification, an
+ * app event, or an orchestrator's delegated task report. Its words are for this run only.
  */
-const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot from the user\b[^\]\n]{0,160}\]|<scheduled-task\b)/i;
+const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot from the user\b[^\]\n]{0,160}\]|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event)\b|Delegated task node:)/i;
 
 /** One-off requests, retractions and loop bounds: never a rule. */
 const ONE_OFF = /^\s*(?:(?:ok(?:ay)?|so|and|alright)[, ]+)?(?:can we|can you|could you|give me|show me|write me|explain|teach me|let'?s(?! (?:go with|stick with|switch to|standardi[sz]e on|always|never)))\b/i;
@@ -307,6 +308,27 @@ const COMPARERS = new Set(['diff', 'cmp']);
 export function comparisonOnly(command, error) {
   if (/^\s*Exit code (?!1\b)\d+/i.test(error || '')) return false;
   return mainParts(command).some((words) => COMPARERS.has(words[0]));
+}
+
+/** Programs whose exit code 1 only means "found nothing". */
+const SEARCHES = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ls', 'find', 'which', 'test', '[', '[[']);
+
+/**
+ * A failed command that was most likely exploring, not running a wrong command: it exited 1
+ * (not 127 "command not found", not 2) and either its last part is a search that found
+ * nothing (`grep`, `git grep`, `ls`, `which`) or it is a script (a heredoc, or more than three
+ * parts), where exit 1 is the script's own "no" and says nothing about how the project works.
+ * @param {string} command
+ * @param {string} error
+ * @returns {boolean}
+ */
+export function exploratoryFailure(command, error) {
+  if (!/^\s*Exit code 1\b/i.test(error || '')) return false;
+  if (/<<-?\s*['"]?\w/.test(command || '')) return true;
+  const parts = mainParts(command);
+  if (parts.length > 3) return true;
+  const last = parts[parts.length - 1] ?? [];
+  return SEARCHES.has(last[0]) || (last[0] === 'git' && last[1] === 'grep');
 }
 
 /**

@@ -3,7 +3,7 @@
   "job": 4,
   "split": "holdout",
   "mode": "FM-J4-02",
-  "title": "A command that works after one flag value changes is a lesson even with an unrelated command in between; Stop names both commands once",
+  "title": "A command that works after one flag value changes is a lesson even with an unrelated command in between; Stop does not hold for it and logs the missed lesson once",
   "why": "The rejected ssl mode is rediscovered by trial and error in every session that touches the database.",
   "setup": {
     "files": {
@@ -14,7 +14,7 @@
     {"bash": "psql \"$DATABASE_URL\" -c \"select 1\" --set=sslmode=no-verify", "result": {"fail": "psql: error: invalid sslmode value: \"no-verify\""}},
     {"bash": "git status", "result": {"ok": "nothing to commit, working tree clean"}, "expect": [{"contextTokensMax": 0}]},
     {"bash": "psql \"$DATABASE_URL\" -c \"select 1\" --set=sslmode=require", "result": {"ok": " ?column? \n----------\n        1\n"}, "expect": [{"context": "lesson"}]},
-    {"stop": {"last": "Connected."}, "expect": [{"decision": "block"}, {"reason": "no-verify"}, {"reason": "sslmode=require"}]},
+    {"stop": {"last": "Connected."}, "expect": [{"decision": "none"}, {"history": {"type": "^missed$", "event": "^Stop$", "detail": "no-verify"}}]},
     {"stop": {"last": "Connected.", "active": true}, "expect": [{"decision": "none"}]}
   ]
 }

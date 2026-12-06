@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, comparisonOnly, clip } from './text.mjs';
+import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, clip } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
@@ -594,8 +594,10 @@ export async function onPostToolUseFailure(input, ctx, j) {
       j.log('missed', [m.id], `recalled ${tag(m.id)} but the command still failed`);
     }
   }
-  if (tool === 'Bash' && command && !comparisonOnly(command, typeof input.error === 'string' ? input.error : '')) {
-    // a diff that found differences exited 1 by design: nothing failed, so nothing can be a lesson
+  const rawError = typeof input.error === 'string' ? input.error : '';
+  if (tool === 'Bash' && command && !comparisonOnly(command, rawError) && !exploratoryFailure(command, rawError)) {
+    // a diff that found differences, a search that found nothing or a script saying no exited 1
+    // by design: nothing broke, so nothing can be half of a lesson
     state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
@@ -662,11 +664,9 @@ export async function onStop(input, ctx, j) {
     if (turnEnds(state, j)) saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
-  const items = state.pending.map((p) =>
-    p.kind === 'decision'
-      ? `The user stated what may be a lasting rule: "${p.detail}".`
-      : `${p.detail}.`,
-  );
+  // only a rule the user typed holds the turn; a lesson check was already asked in the turn,
+  // and in real use a hold for it alone never led to a save
+  const items = state.pending.filter((p) => p.kind === 'decision').map((p) => `The user stated what may be a lasting rule: "${p.detail}".`);
   /** @type {string[]} */
   const conflictLines = [];
   if (state.written.length) {
@@ -687,8 +687,8 @@ export async function onStop(input, ctx, j) {
   state.pending = []; // at most once per flag
   saveState(ctx.dataDir, input.session_id, state);
   if (items.length) {
-    j.log('held', undefined, 'rule or lesson check');
-    j.say('held the turn to check whether a rule or lesson should be saved');
+    j.log('held', undefined, 'rule check');
+    j.say('held the turn to check whether a rule should be saved');
   } else {
     const ids = [...new Set(conflictLines.map((l) => /\(contradicts memory ([^)]+)\)$/.exec(l)?.[1] ?? '').filter(Boolean))];
     j.log('held', ids, 'instruction lines contradict a new memory');
@@ -697,7 +697,7 @@ export async function onStop(input, ctx, j) {
   /** @type {string[]} */
   const reason = [];
   if (items.length) {
-    reason.push(...items, 'If it is lasting, record it now with `nsit remember` (--kind lesson for a failure); otherwise record nothing.');
+    reason.push(...items, 'If it is lasting, record it now with `nsit remember`; otherwise record nothing.');
   }
   if (conflictLines.length) {
     reason.push('These instruction lines contradict a memory written this turn. Replace each in place now (do not append, do not ask):', ...conflictLines);

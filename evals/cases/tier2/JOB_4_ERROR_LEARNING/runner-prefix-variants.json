@@ -15,7 +15,7 @@
     {"bash": "make lint", "session": "n1", "result": {"ok": "lint ok"}, "expect": [{"contextTokensMax": 0}]},
     {"bash": "rspec spec/models", "session": "r1", "result": {"fail": "Gem::LoadError: rspec-core 3.12 is not the bundled version"}},
     {"bash": "bundle exec rspec spec/models", "session": "r1", "result": {"ok": "24 examples, 0 failures"}, "expect": [{"context": "lesson"}, {"context": "bundle exec rspec"}]},
-    {"stop": {"last": "Specs pass."}, "session": "r1", "expect": [{"decision": "block"}, {"reason": "bundle exec rspec"}]},
+    {"stop": {"last": "Specs pass."}, "session": "r1", "expect": [{"decision": "none"}, {"history": {"type": "^missed$", "event": "^Stop$", "detail": "bundle exec rspec"}}]},
     {"bash": "pytest tests/", "session": "p1", "result": {"fail": "pytest: command not found"}},
     {"bash": "python -m pytest tests/", "session": "p1", "result": {"ok": "8 passed"}, "expect": [{"context": "lesson"}]},
     {"bash": "jest src/cart", "session": "j1", "result": {"fail": "jest: command not found"}},

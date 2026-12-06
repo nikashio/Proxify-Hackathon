@@ -39,7 +39,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
 
 ## When the Stop hook blocks
 
-It fires only on a strong signal (a standing rule or agreement, or a fail-then-succeed pair) that was not recorded. If something durable was said or learned, record it as above; if not, record nothing. Either way, end by giving the user your complete previous answer again, without mentioning the check, memory or hooks unless you recorded something (then one short line saying what).
+It fires only on a strong signal (a standing rule or agreement the user typed) that was not recorded. If something durable was said or learned, record it as above; if not, record nothing. Either way, end by giving the user your complete previous answer again, without mentioning the check, memory or hooks unless you recorded something (then one short line saying what).
 
 ## Maintenance
 

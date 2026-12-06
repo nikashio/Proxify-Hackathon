@@ -1,0 +1,76 @@
+{
+  "id": "j1-harness-notifications-stay-quiet",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-04",
+  "title": "A background agent's task notification and an orchestrator's delegated task report get no rule nudge and never hold Stop, even when the report repeats a rule",
+  "why": "Seen in real use (flywheel 0f3f775c, 6658c6cf): <task-notification> messages and T3 'Delegated task node:' reports got a strong nudge, a Stop hold and a false miss in the history each time.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "<task-notification>\n<task-id>ab5c1889af71a9fb1</task-id>\n<status>completed</status>\n<summary>Agent \"Trace prefixes usage\" finished</summary>\n<result>Done. We decided to always load prefixes through the shared settings module; never read them from the table directly.</result>\n</task-notification>",
+      "expect": [
+        {
+          "noContext": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "The agent traced prefixes; nothing else to do."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Delegated task node:delegated-task:command%3Amcp%3Ac6ef%3Adelegate-task%3A6e78 (SOW page redesign) in child thread thread:delegated-task:command%3Amcp%3Ac6ef [completed]:\nThe SOW page now follows the new design. From now on always open PRs against staging, never main.",
+      "expect": [
+        {
+          "noContext": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Reviewed the child report."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "From now on always open PRs against staging, never main.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Understood."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "equals": 0
+      }
+    }
+  ]
+}
