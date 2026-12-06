@@ -70,7 +70,7 @@ Options: `--since 3d` or an ISO time, `--limit N` sessions, `--samples N` exampl
 
 It prints strong and weak nudges, Stop holds, lesson checks, steers and hook context tokens, each as a count and per 100 typed turns, and writes `<label>.json` and `<label>.md` (with evenly spread examples, taken from the plugin's own redacted history lines) to `~/.nsit-flywheel/replay/`, outside the repo. The fast path calls the handlers in process; `--spawn` runs `hooks/hook.mjs` once per event instead. On 40 sessions both gave identical counts (3 s against 453 s).
 
-A change that should cut noise is checked by comparing the two numbers; a change that adds a nudge shows up as a higher rate. On 2026-12-06, over 1,014 sessions and 9,189 typed turns on this machine, the plugin from before that day's fixes (f693bbc) held Stop 21.6 times and asked 21 lesson checks per 100 turns; after them, 3.2 holds and 11.7 lesson checks, and 67% less hook context.
+A change that should cut noise is checked by comparing the two numbers; a change that adds a nudge shows up as a higher rate. Tool calls that never ran (a denied permission prompt, a declined call, a blocked call) are not replayed as failures, because Claude Code fires no PostToolUseFailure for them. The first version of the replay did, which put 635 denied calls among 1,077 lesson checks; its numbers on 2026-12-06 (Stop holds 21.6 to 3.2 per 100 turns with that day's first fixes, lesson checks 21 to 11.7) overstate lesson checks for every version.
 
 ## Judge
 

@@ -62,12 +62,20 @@ const SINCE = (() => {
 const COMPARE = opt('compare');
 const SPAWN = args.includes('--spawn');
 const TEMP_CWD = /^(?:\/private)?\/(?:tmp|var\/folders)\//;
+/**
+ * Tool results of calls that never ran (a denied permission prompt, a declined call, a hook or
+ * one of Claude Code's own checks blocking it). Claude Code fires no PostToolUseFailure for
+ * them (code.claude.com/docs/en/hooks: "Permission denials fire PreToolUse but not this event"),
+ * so the replay does not either.
+ */
+const NEVER_RAN = /^\s*(?:Permission (?:to use|for)\b|The user doesn't want to (?:proceed|take this action)|<tool_use_error>|Claude Code's [\w ]{0,40}check|(?:PreToolUse:\w+ )?hook error|Hook PreToolUse\b)/i;
 /** Harness lines that never reach UserPromptSubmit. */
 const NOT_A_PROMPT = /^(?:<command-|<local-command|\[Request interrupted|Caveat:)/;
 /** Prompts a tool sent; they do reach UserPromptSubmit, so they are replayed and counted apart. */
-const MACHINE = /^\s*(?:\[[^\]\n]{0,160}\bnot from the user\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event)\b|Delegated task node:)/i;
+const MACHINE = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b|\[SYSTEM NOTIFICATION\b|<(?:cross-session-message|wake)\b|Context handoff\b|Background \(from the session that started this one\)|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event)\b|Delegated task node:)/i;
 
 const { handlers } = /** @type {{ handlers: Record<string, Handler> }} */ (await import(pathToFileURL(path.join(PLUGIN, 'src', 'events.mjs')).href));
+const { redact } = /** @type {{ redact: (text: string, projectDir: string) => string }} */ (await import(pathToFileURL(path.join(PLUGIN, 'src', 'secrets.mjs')).href));
 
 /** @param {string} dir @returns {string[]} top-level session transcripts, no subagents */
 function transcripts(dir) {
@@ -97,7 +105,7 @@ function textOf(content) {
 const zero = () => ({ sessions: 0, turns: 0, machinePrompts: 0, bash: 0, bashFailed: 0, strong: 0, weak: 0, held: 0, lessons: 0, steered: 0, errors: 0, contextChars: 0 });
 const totals = zero();
 /** @type {Record<string, string[]>} */
-const samples = { strong: [], weak: [], held: [], lessons: [], steered: [], errors: [] };
+const samples = { strong: [], weak: [], held: [], lessons: [], pairs: [], steered: [], errors: [] };
 /** @param {keyof typeof samples} kind @param {string} text */
 const sample = (kind, text) => { if (samples[kind].length < 2000) samples[kind].push(text); };
 
@@ -120,6 +128,8 @@ async function replay(file, n) {
   const tools = new Map();
   let started = false;
   let turnOpen = false;
+  /** @type {{ command: string, error: string }[]} recent failed Bash commands, to show a lesson pair in full */
+  const failedBash = [];
 
   /** @param {string} event @param {Record<string, unknown>} extra @returns {Promise<HookOut | undefined>} */
   const fire = async (event, extra) => {
@@ -179,8 +189,22 @@ async function replay(file, n) {
         if (!tool) continue;
         const text = textOf(r.content).slice(0, 4000);
         if (tool.name === 'Bash') { totals.bash++; if (r.is_error) totals.bashFailed++; }
-        if (r.is_error) await fire('PostToolUseFailure', { tool_name: tool.name, tool_input: tool.input, error: text });
-        else await fire('PostToolUse', { tool_name: tool.name, tool_input: tool.input, tool_response: { stdout: text, stderr: '', interrupted: false, isImage: false } });
+        const command = tool.name === 'Bash' && typeof tool.input.command === 'string' ? tool.input.command : '';
+        if (r.is_error && NEVER_RAN.test(text)) continue;
+        if (r.is_error) {
+          await fire('PostToolUseFailure', { tool_name: tool.name, tool_input: tool.input, error: text });
+          if (command) { failedBash.push({ command, error: text.split('\n').slice(0, 2).join(' ') }); if (failedBash.length > 20) failedBash.shift(); }
+        } else {
+          const out = await fire('PostToolUse', { tool_name: tool.name, tool_input: tool.input, tool_response: { stdout: text, stderr: '', interrupted: false, isImage: false } });
+          const lesson = /^Lesson check: `([^`…]{1,60})/.exec(out?.hookSpecificOutput?.additionalContext ?? '');
+          if (lesson && command) {
+            // the full pair, redacted, for judging why two commands were paired (local report only)
+            const head = lesson[1];
+            const f = [...failedBash].reverse().find((x) => redact(x.command, projectDir).replace(/\s+/g, ' ').startsWith(head.replace(/\s+/g, ' ').trim()));
+            const safe = (/** @type {string} */ t) => redact(t, projectDir).replace(/\s+/g, ' ').slice(0, 600);
+            sample('pairs', JSON.stringify({ failed: f ? safe(f.command) : `${head}…`, error: f ? safe(f.error).slice(0, 120) : '', worked: safe(command) }));
+          }
+        }
       }
       continue;
     }
@@ -242,6 +266,7 @@ const result = { label: LABEL, plugin: PLUGIN, generated: new Date().toISOString
 
 fs.mkdirSync(OUT, { recursive: true });
 fs.writeFileSync(path.join(OUT, `${LABEL}.json`), JSON.stringify(result, null, 2) + '\n');
+fs.writeFileSync(path.join(OUT, `${LABEL}.samples.json`), JSON.stringify(samples, null, 1) + '\n'); // every example (up to 2000 per kind), for analysis
 
 /** @param {string[]} xs @returns {string[]} evenly spread picks, so one long session does not fill the list */
 const spread = (xs) => (xs.length <= SAMPLES ? xs : Array.from({ length: SAMPLES }, (_, i) => xs[Math.floor((i * xs.length) / SAMPLES)]));

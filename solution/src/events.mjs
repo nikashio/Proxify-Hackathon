@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, clip } from './text.mjs';
+import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
@@ -595,9 +595,9 @@ export async function onPostToolUseFailure(input, ctx, j) {
     }
   }
   const rawError = typeof input.error === 'string' ? input.error : '';
-  if (tool === 'Bash' && command && !comparisonOnly(command, rawError) && !exploratoryFailure(command, rawError)) {
-    // a diff that found differences, a search that found nothing or a script saying no exited 1
-    // by design: nothing broke, so nothing can be half of a lesson
+  if (tool === 'Bash' && command && !neverRan(rawError) && !comparisonOnly(command, rawError) && !exploratoryFailure(command, rawError)) {
+    // a denied or blocked call never ran; a diff that found differences, a search that found nothing
+    // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
     state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }

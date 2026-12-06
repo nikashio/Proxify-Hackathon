@@ -160,11 +160,19 @@ const WEAK = [
 const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\s*(?:didn'?t|did not) we (?:agree|decide|say)\b/i;
 
 /**
- * A prompt another tool sent, not one the user typed: an orchestrator's relay marked
- * "not from the user", a scheduled task run, a background agent's task notification, an
- * app event, or an orchestrator's delegated task report. Its words are for this run only.
+ * A prompt another tool or agent sent, not one the user typed: an orchestrator's relay marked
+ * "not (from) the user", a scheduled task run, a background agent's task notification, an app
+ * event or wake-up, a message from another session, an orchestrator's delegated task report or
+ * context handoff, the brief a new session starts with, or a brief that casts the session in a
+ * role ("You are building ...", "Act as ...", "From the orchestrator."). Its orders are for this run only.
  */
-const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot from the user\b[^\]\n]{0,160}\]|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event)\b|Delegated task node:)/i;
+const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Context handoff\b|Background \(from the session that started this one\)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:building|making|implementing|redesigning|reviewing|fixing|doing|running) )/i;
+
+/** Text the user pasted from somewhere else: someone else's words, not the user's rule. */
+const PASTED = /<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content>/gi;
+
+/** Above this many characters a prompt is a brief or a paste: at most a weak signal, never a Stop hold. */
+const LONG_PROMPT = 2000;
 
 /** One-off requests, retractions and loop bounds: never a rule. */
 const ONE_OFF = /^\s*(?:(?:ok(?:ay)?|so|and|alright)[, ]+)?(?:can we|can you|could you|give me|show me|write me|explain|teach me|let'?s(?! (?:go with|stick with|switch to|standardi[sz]e on|always|never)))\b/i;
@@ -192,8 +200,19 @@ function isQuestion(sentence) {
  * @returns {'strong' | 'weak' | null}
  */
 export function durableSignal(prompt) {
-  const p = (prompt || '').trim();
-  if (!p || MACHINE_SENT.test(p)) return null;
+  const raw = (prompt || '').trim();
+  if (!raw || MACHINE_SENT.test(raw)) return null;
+  const p = raw.replace(PASTED, ' ').trim();
+  if (!p) return null;
+  const signal = signalOf(p);
+  return signal === 'strong' && p.length > LONG_PROMPT ? 'weak' : signal;
+}
+
+/**
+ * @param {string} p a prompt the user typed, pasted text removed
+ * @returns {'strong' | 'weak' | null}
+ */
+function signalOf(p) {
   if (RETRACTION.test(p) && !STRONG.some((re) => re.test(p))) return null;
   const all = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
   const tagged = all.filter((x) => CONFIRMATION_TAG.test(x));
@@ -310,6 +329,19 @@ export function comparisonOnly(command, error) {
   return mainParts(command).some((words) => COMPARERS.has(words[0]));
 }
 
+/**
+ * The tool call never ran: a permission prompt was denied, the user declined, a hook or one of
+ * Claude Code's own checks blocked it, or a memory guard did. Not a failure of the command.
+ * @param {string} error
+ * @returns {boolean}
+ */
+export function neverRan(error) {
+  return /^\s*(?:Permission (?:to use|for)\b|The user doesn't want to (?:proceed|take this action)|<tool_use_error>|Claude Code's [\w ]{0,40}check|(?:PreToolUse:\w+ )?hook error|Hook PreToolUse\b)|\bThis would keep a secret\b|Why: [^\n]*\[[\w-]+\]\s*$/i.test(error || '');
+}
+
+/** Parts that move around or print, never the work: two commands that share only these are not similar. */
+const NOT_THE_WORK = new Set(['cd', 'pushd', 'popd', 'echo', 'printf', 'pwd', 'sleep', 'export', 'source', '.', 'true', ':', 'set', 'clear', 'date']);
+
 /** Programs whose exit code 1 only means "found nothing". */
 const SEARCHES = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ls', 'find', 'which', 'test', '[', '[[']);
 
@@ -339,8 +371,11 @@ export function exploratoryFailure(command, error) {
  * @returns {boolean}
  */
 export function similarCommands(a, b) {
-  const pa = mainParts(a);
-  const pb = mainParts(b);
+  const work = (/** @type {string[][]} */ parts) => parts.filter((w) => !NOT_THE_WORK.has(w[0]));
+  const ma = mainParts(a);
+  const mb = mainParts(b);
+  // two commands that are nothing but `cd`/`echo` parts are still compared on those (a corrected path)
+  const [pa, pb] = work(ma).length && work(mb).length ? [work(ma), work(mb)] : [ma, mb];
   for (const x of pa) {
     for (const y of pb) {
       if (x.join(' ') === y.join(' ')) return true;

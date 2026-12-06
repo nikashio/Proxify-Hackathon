@@ -148,12 +148,12 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 154 cases in two tiers: 97 fast deterministic checks and 57 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 156 cases in two tiers: 97 fast deterministic checks and 59 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 
-The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 154 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 156 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 
@@ -167,7 +167,7 @@ Real use then found what no scripted case had: in three days of the installed pl
 
 The same data showed where the noise came from. Prompts that tools send (a background agent's `<task-notification>`, an orchestrator's delegated task report) got a strong nudge and a Stop hold. Lesson checks were asked on exploratory scripts where exit 1 only meant "found nothing" (a serial port not plugged in, a grep with no match, a Python heredoc assert): 9 asked, none saved. And a lesson check alone held Stop. Those prompts are now quiet, a search or script that exits 1 is not a failure, and only a rule the user typed holds Stop. Replayed on the real data, 6 of 7 lesson checks are gone (the one left is a real lesson, a zsh variable that does not split into words), and none of the 12 wasted holds would happen. These became 3 more cases, all failing before the change; 7 older cases that expected a lesson to hold Stop, 2 of them holdout, now expect the miss in the history instead.
 
-To measure noise on more than one machine's three days, `evals/flywheel/replay.mjs` replays every transcript on the machine through the real hooks. Over 1,014 sessions and 9,189 typed turns, Stop holds fell from 21.6 to 3.2 per 100 turns with those fixes, lesson checks from 21 to 11.7, and hook context by 67%. The replay also shows what is left: briefs that an orchestrator agent writes to a worker session read as rules, and two commands that only share a leading `cd` are paired as a lesson.
+To measure noise on more than one machine's three days, `evals/flywheel/replay.mjs` replays every transcript on the machine through the real hooks. Over 1,014 sessions and 9,189 typed turns, Stop holds fell from 21.6 to 3.2 per 100 turns with those fixes, lesson checks from 21 to 11.7, and hook context by 67%. The replay also showed what was left: briefs that an orchestrator agent writes to a worker session, Claude Code's own notices and pasted chats read as rules, and two commands that only share a leading `cd` were paired as a lesson. Those prompts are now quiet, pasted text no longer counts as the user's words, a prompt over 2,000 characters can no longer hold Stop, and `cd`, `echo` and similar parts no longer make two commands similar. These became 2 more cases, both failing before. That first replay also sent denied and blocked tool calls to the plugin as failures, which Claude Code does not do (its hooks reference: permission denials fire PreToolUse but not PostToolUseFailure), so its lesson counts were too high for every version; the replay now skips them, and the plugin ignores them if they ever arrive.
 
 ## Repository layout
 
