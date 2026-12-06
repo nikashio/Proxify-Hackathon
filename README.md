@@ -167,6 +167,8 @@ Real use then found what no scripted case had: in three days of the installed pl
 
 The same data showed where the noise came from. Prompts that tools send (a background agent's `<task-notification>`, an orchestrator's delegated task report) got a strong nudge and a Stop hold. Lesson checks were asked on exploratory scripts where exit 1 only meant "found nothing" (a serial port not plugged in, a grep with no match, a Python heredoc assert): 9 asked, none saved. And a lesson check alone held Stop. Those prompts are now quiet, a search or script that exits 1 is not a failure, and only a rule the user typed holds Stop. Replayed on the real data, 6 of 7 lesson checks are gone (the one left is a real lesson, a zsh variable that does not split into words), and none of the 12 wasted holds would happen. These became 3 more cases, all failing before the change; 7 older cases that expected a lesson to hold Stop, 2 of them holdout, now expect the miss in the history instead.
 
+To measure noise on more than one machine's three days, `evals/flywheel/replay.mjs` replays every transcript on the machine through the real hooks. Over 1,014 sessions and 9,189 typed turns, Stop holds fell from 21.6 to 3.2 per 100 turns with those fixes, lesson checks from 21 to 11.7, and hook context by 67%. The replay also shows what is left: briefs that an orchestrator agent writes to a worker session read as rules, and two commands that only share a leading `cd` are paired as a lesson.
+
 ## Repository layout
 
 ```

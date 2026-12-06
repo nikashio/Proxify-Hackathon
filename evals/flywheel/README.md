@@ -54,6 +54,24 @@ The wording filters are wider than the plugin's own on purpose. Most candidates 
 
 Not seen by the collector: a memory being retired or marked stale inside a hook, because that leaves no trace in a transcript.
 
+## Noise replay: how often the plugin speaks up
+
+`collect.mjs` scores the sessions the installed plugin actually ran in. `replay.mjs` asks a different question: across all your history, before and after the plugin existed, how often would this version of the plugin speak up? It feeds every top-level transcript in `~/.claude/projects/` through the plugin's real hook handlers (typed and tool-sent prompts, every tool result, a Stop at the end of each turn), each session in its own empty throwaway project. No memory exists there, so every nudge, hold and lesson check it counts is the plugin reacting to prompts and commands alone: the noise floor.
+
+```bash
+node evals/flywheel/replay.mjs                                   # current plugin, all history
+git archive <rev> solution | tar -x -C /tmp/old                   # an older plugin
+node evals/flywheel/replay.mjs --plugin /tmp/old/solution --label before
+node evals/flywheel/replay.mjs --compare ~/.nsit-flywheel/replay/before.json
+node evals/flywheel/replay.mjs --limit 40 --spawn                 # one process per hook, as Claude Code runs them
+```
+
+Options: `--since 3d` or an ISO time, `--limit N` sessions, `--samples N` examples per kind, `--root DIR` for another transcript folder. Headless `claude -p` runs and sessions in temp folders are skipped, as in `collect.mjs`.
+
+It prints strong and weak nudges, Stop holds, lesson checks, steers and hook context tokens, each as a count and per 100 typed turns, and writes `<label>.json` and `<label>.md` (with evenly spread examples, taken from the plugin's own redacted history lines) to `~/.nsit-flywheel/replay/`, outside the repo. The fast path calls the handlers in process; `--spawn` runs `hooks/hook.mjs` once per event instead. On 40 sessions both gave identical counts (3 s against 453 s).
+
+A change that should cut noise is checked by comparing the two numbers; a change that adds a nudge shows up as a higher rate. On 2026-12-06, over 1,014 sessions and 9,189 typed turns on this machine, the plugin from before that day's fixes (f693bbc) held Stop 21.6 times and asked 21 lesson checks per 100 turns; after them, 3.2 holds and 11.7 lesson checks, and 67% less hook context.
+
 ## Judge
 
 Open each candidate's transcript at the line given, decide, and record it:
