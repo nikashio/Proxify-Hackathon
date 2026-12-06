@@ -1,0 +1,17 @@
+- **Their words:**
+  - Yes, fix it
+  - commit and update plugins installed ones
+
+- **What I did:**
+  - I made the replay keep every lesson pair in full (redacted, in the local report folder only) and sorted the 1,077 remaining lesson checks by cause: 635 followed a call that never ran (a denied permission prompt, a declined call, Claude Code's own sleep block or removal check), and most of the rest were paired only because both commands started with the same `cd /path`. I sorted the 294 remaining strong nudges too: mostly orchestrator briefs, Claude Code's "Background (from the session that started this one)" brief, notices and pasted chats.
+  - A helper agent (Claude Code docs guide) reported, quoting code.claude.com/docs/en/hooks, that PostToolUseFailure does not fire for permission denials. So the replay had been overcounting: I changed it to skip calls that never ran, and kept a matching check in the plugin as a safeguard.
+  - Plugin changes in `solution/src/text.mjs` and `events.mjs`: more openers count as sent by a tool or agent (`[SYSTEM NOTIFICATION`, `<cross-session-message`, `<wake`, "Context handoff", the session brief header, "From/This is the orchestrator", "Act as the ... agent", "You are building ..."); `<pasted_content>` is removed before a prompt is classified; a prompt over 2,000 characters is at most weak; `cd`, `echo` and similar parts are left out when comparing commands (a corrected `cd` path alone still pairs); a call that never ran is not a failure. The plugin's own hook had nudged on a `[SYSTEM NOTIFICATION` message in this session, which is how I found that form.
+  - Two new eval cases, both failing on the old code. Under load averages of 80 to 350 from other sessions, two or three timing-sensitive tier 1 cases failed, and they failed on the old plugin too; at low concurrency the suite passed.
+  - When I went to push, origin/main had two new commits from another session (CLAUDE.md prohibitions, `nsit prune` and `nsit verify`, worktree review fixes). I merged them: `events.mjs` keeps main's `nonFailure` flag with `neverRan` added, and the case counts and failure-mode lists were combined. Merged suite 161/161, selftest passed, type errors unchanged at 7, `./check` all good. I pushed to origin/main (16a5d9b).
+  - The corrected replay over 1,024 sessions and 9,143 typed turns, this morning's plugin against this one: Stop holds 3.2 to 1.3 per 100 turns, strong nudges 3.3 to 1.4, lesson checks 4.6 to 3.7, hook context down 21%. A replay of the plugin from before today's fixes is still running.
+  - I pulled the installed copy (`~/.t3/projects/nsit-live`) to 16a5d9b. `claude plugin update` said the plugin is read from that folder and changes take effect at the next session start or `/reload-plugins`; the registry's Dec 4 cache copy is not what runs (it has no history code, yet this session wrote history lines). A 12-step hook test on the installed copy gave the expected result on every step.
+  - I noted the ship on board task T-509.
+
+- **Files changed:** solution/src/text.mjs, solution/src/events.mjs, docs/CONTRACT.md, README.md, evals/README.md, evals/FAILURE_MODES.md, evals/flywheel/replay.mjs, evals/flywheel/README.md, two new cases (agent-briefs-and-pastes-stay-quiet, shared-cd-or-denied-call-is-not-a-lesson), plus the merge of origin/main.
+
+- **Where it stands:** done and shipped. Sessions already open keep the old hooks until they restart or run `/reload-plugins`. The before-today replay number is not in yet.
