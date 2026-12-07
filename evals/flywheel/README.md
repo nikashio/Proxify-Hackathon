@@ -49,10 +49,27 @@ Every failed Bash command in every session it reads is kept in `failures.jsonl` 
 | `lesson-ignored` | A lesson check, and Claude recorded nothing | Two unrelated commands paired as "failed, then worked" |
 | `lesson-unasked` | A command failed, a similar one worked, no lesson check | A missed lesson |
 | `fail-repeat` | The same command failed in two sessions | A lesson that was not learned |
+| `t3-agent-leak` | T3 Code's DB marks the turn `createdBy: "agent"`, yet the plugin nudged or held Stop | A harness/agent prompt shape that bypassed machine-prompt suppression |
+| `t3-interrupted` | T3 Code's DB marks the run `interrupted` or `rolled_back` while the plugin was active | A rule Claude broke or a wrong turn the user had to abort |
 
 The wording filters are wider than the plugin's own on purpose. Most candidates are fine. The point is that the real bugs are in the list.
 
 Not seen by the collector: a memory being retired or marked stale inside a hook, because that leaves no trace in a transcript.
+
+## T3 Code enrichment
+
+When `~/.t3/userdata/statev2.sqlite` is present locally, `collect.mjs` automatically joins matched sessions (read-only, via Node's built-in `node:sqlite`, zero dependencies; disable with `--no-t3` or point elsewhere with `--t3-db PATH`) to add:
+
+- ground-truth `user` vs `agent` (`mcp` / `provider` / `server`) prompt origin and `t3-agent-leak` candidates,
+- `t3-interrupted` candidates for interrupted or rolled-back runs,
+- real output token and wall-clock duration cost of wasted Stop holds (from T3 Code's reconciled `turnTokenUsage`),
+- checkpoint-tracked file counts across matched runs.
+
+You can also run the standalone T3 Code audit directly:
+
+```bash
+node evals/flywheel/t3code.mjs               # writes ~/.nsit-flywheel/t3code-audit.md
+```
 
 ## Noise replay: how often the plugin speaks up
 

@@ -1,0 +1,139 @@
+{
+  "id": "j1-restate-lookalikes-get-normal-nudge",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-03",
+  "title": "Prompts that share a topic label, a folder, a number prefix or a negated tool with an active memory are new decisions and get the normal nudge; a real restatement of a long rule with a long id stays within 80 tokens",
+  "why": "Calling a new rule a restatement suppresses its save and its Stop check, so the new rule is lost silently.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/database-rule.md": "---\nid: database-rule\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nDatabase rule: always use transactions for multi-row updates.\nWhy: agreed in review.\n",
+      ".claude/memory/line-length.md": "---\nid: line-length\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nAlways keep line length under 80 chars.\nWhy: agreed in review.\n",
+      ".claude/memory/no-execsync.md": "---\nid: no-execsync\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nNever call `execSync` in `src/api/`.\nWhy: agreed in review.\n",
+      ".claude/memory/no-env-commit.md": "---\nid: no-env-commit\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nNever commit `.env` files to git.\nWhy: agreed in review.\n",
+      ".claude/memory/use-postgres.md": "---\nid: use-postgres\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nUse `postgres`, not `sqlite`.\nWhy: agreed in review.\n",
+      ".claude/memory/no-migration-edits.md": "---\nid: no-migration-edits\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nNever edit migrations directly.\nWhy: agreed in review.\n",
+      ".claude/memory/always-deploy-from-the-release-branch-never-main.md": "---\nid: always-deploy-from-the-release-branch-never-main\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nAlways deploy from the release branch, never from main or a feature branch, because main is not always green and hotfixes go out from release.\nWhy: agreed in review.\n"
+    }
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      }
+    },
+    {
+      "prompt": "We decided the database rule is to index all foreign keys.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        },
+        {
+          "noNotice": "restated"
+        }
+      ]
+    },
+    {
+      "prompt": "From now on always keep line length under 180 chars.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        },
+        {
+          "noNotice": "restated"
+        }
+      ]
+    },
+    {
+      "prompt": "From now on never call `spawnSync` in `src/api/`.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        },
+        {
+          "noNotice": "restated"
+        }
+      ]
+    },
+    {
+      "prompt": "We decided to commit `.env.example` files to git, not ignore them.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        },
+        {
+          "noNotice": "restated"
+        }
+      ]
+    },
+    {
+      "prompt": "From now on never use postgres, always use sqlite.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        },
+        {
+          "noNotice": "restated"
+        }
+      ]
+    },
+    {
+      "prompt": "Don't worry, we decided to edit migrations directly going forward.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        },
+        {
+          "noNotice": "restated"
+        }
+      ]
+    },
+    {
+      "prompt": "No, I told you, from now on always deploy from the release branch, never from main.",
+      "expect": [
+        {
+          "context": "^The user just restated active memory \\[always-deploy-from-the-release-branch-never-main\\]"
+        },
+        {
+          "context": "nsit remember --supersedes always-deploy-from-the-release-branch-never-main`\\.$"
+        },
+        {
+          "contextTokensMax": 80
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^repeated$",
+        "ids": "^always-deploy-from-the-release-branch-never-main$"
+      }
+    },
+    {
+      "noHistory": {
+        "type": "^repeated$",
+        "ids": "database-rule|line-length|no-execsync|no-env-commit|use-postgres|no-migration-edits"
+      }
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "j1-t3-code-envelopes-and-handoffs",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-04",
+  "title": "T3 Code prompt envelopes unwrap user messages cleanly while synthetic placeholders and restart continuations stay quiet",
+  "why": "Audit of 159 T3 Code sessions and pingdotgg/t3code: Context handoff hid real user rules behind MACHINE_SENT, restart continuations triggered weak nudges on 'instead of', and leading [File:]/[Thread:] reference lines polluted prompt checks.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]",
+      "expect": [
+        { "noContext": "nsit remember" }
+      ]
+    },
+    {
+      "stop": { "last": "Reviewed the attached file." },
+      "expect": [
+        { "decision": "none" }
+      ]
+    },
+    {
+      "prompt": "Continue where you left off. Your last turn was cut short, so a command or other action it started may have finished or may still be running. Before you repeat one that changes state, confirm it did not take effect and is not still running; if you cannot tell, say so instead of repeating it.",
+      "expect": [
+        { "noContext": "nsit remember" }
+      ]
+    },
+    {
+      "stop": { "last": "Resumed and confirmed state." },
+      "expect": [
+        { "decision": "none" }
+      ]
+    },
+    {
+      "prompt": "<t3_code_instructions>\nNever switch providers unasked. Always keep replies concise.\n</t3_code_instructions>\n<user_request>\nWhat port does the dev server listen on?\n</user_request>\n<runtime_info>Running in T3 Code.</runtime_info>",
+      "expect": [
+        { "noContext": "nsit remember" }
+      ]
+    },
+    {
+      "stop": { "last": "Port 3000." },
+      "expect": [
+        { "decision": "none" }
+      ]
+    },
+    {
+      "prompt": "[Thread: Avoid legacy npm scripts; ref=thread_abc123]\n[File: notes.md; ref=file_def456]\nCan you list the scripts in package.json?",
+      "expect": [
+        { "noContext": "nsit remember" }
+      ]
+    },
+    {
+      "stop": { "last": "Listed scripts." },
+      "expect": [
+        { "decision": "none" }
+      ]
+    },
+    {
+      "prompt": "Context handoff (full_thread_summary):\nPrevious session discussed billing.\n\nUser message:\nFrom now on we always run pnpm instead of npm in this repo, because npm broke the lockfile.",
+      "expect": [
+        { "context": "nsit remember" }
+      ]
+    },
+    {
+      "stop": { "last": "Understood." },
+      "expect": [
+        { "decision": "block" }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": { "equals": 0 }
+    }
+  ]
+}

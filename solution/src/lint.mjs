@@ -34,7 +34,8 @@ function rel(projectDir, abs) {
 }
 
 /**
- * CLAUDE.md (root and nested), CLAUDE.local.md and `.claude/rules/**`.
+ * CLAUDE.md (root and nested), CLAUDE.local.md and `.claude/rules/**`. Nested
+ * checkouts (folders with their own `.git`) are not entered.
  * @param {string} projectDir
  * @returns {string[]} absolute paths
  */
@@ -54,7 +55,12 @@ function instructionPaths(projectDir) {
     }
     if (depth >= MAX_DEPTH) return;
     for (const e of entries) {
-      if (e.isDirectory() && !SKIP_DIRS.has(e.name) && !(e.name.startsWith('.') && e.name !== '.claude')) walk(path.join(dir, e.name), depth + 1);
+      if (!e.isDirectory() || SKIP_DIRS.has(e.name) || (e.name.startsWith('.') && e.name !== '.claude')) continue;
+      const child = path.join(dir, e.name);
+      // A folder with its own `.git` (a linked worktree under .claude/worktrees, a
+      // submodule, a nested clone) is another checkout: it is linted from inside.
+      if (fs.existsSync(path.join(child, '.git'))) continue;
+      walk(child, depth + 1);
     }
   };
   walk(projectDir, 0);
@@ -312,6 +318,38 @@ export function replacementConflict(rule, line) {
     const usesNew = new RegExp(`(?<![\\w@./-])${esc(r.use)}(?![\\w@/-])`, 'i').test(line);
     return !usesNew && tellsToUse(line, r.avoid);
   });
+}
+
+/**
+ * Tools a text says not to use: "never use X", "don't use X", "stop using X", "avoid X".
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+function avoidedTools(text) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const m of text.matchAll(/\b(?:never|don'?t|do not|stop|avoid|no longer)\s+(?:use\s+|using\s+|run\s+|running\s+)?`?([A-Za-z0-9@][\w@./-]*)`?/gi)) {
+    out.add(m[1].toLowerCase().replace(/[.]+$/, ''));
+  }
+  return out;
+}
+
+/**
+ * A text contradicts a replacement rule: it flips a stated pair ("use npm instead of
+ * yarn" against "use yarn, not npm", where both name both tools), says not to use the
+ * tool the rule prescribes ("never use postgres" against "use postgres, not sqlite"),
+ * or is a replacement conflict either way.
+ * @param {string} rule
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function contradicts(rule, text) {
+  const reps = replacements(rule);
+  const said = replacements(text);
+  if (reps.some((r) => said.some((p) => p.use === r.avoid || p.avoid === r.use))) return true;
+  const avoided = avoidedTools(text);
+  if (reps.some((r) => avoided.has(r.use))) return true;
+  return replacementConflict(rule, text) || replacementConflict(text, rule);
 }
 
 /** @typedef {InstructionLine & { scope?: string }} ScopedLine */

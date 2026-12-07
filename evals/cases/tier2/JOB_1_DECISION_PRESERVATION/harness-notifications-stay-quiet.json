@@ -3,8 +3,8 @@
   "job": 1,
   "split": "train",
   "mode": "FM-J1-04",
-  "title": "A background agent's task notification and an orchestrator's delegated task report get no rule nudge and never hold Stop, even when the report repeats a rule",
-  "why": "Seen in real use (flywheel 0f3f775c, 6658c6cf): <task-notification> messages and T3 'Delegated task node:' reports got a strong nudge, a Stop hold and a false miss in the history each time.",
+  "title": "A background agent's task notification, an orchestrator's delegated task report, a PR watcher's update and a forked side chat's notice get no rule nudge and never hold Stop, even when the report repeats a rule",
+  "why": "Seen in real use (flywheel 0f3f775c, 6658c6cf): <task-notification> messages and T3 'Delegated task node:' reports got a strong nudge, a Stop hold and a false miss in the history each time. T3 Code's PR-watch updates (flywheel 0f04d925) relay review comments as a user prompt. A forked side chat's first prompt carries a system reminder saying 'continue from here on', which held Stop on the prompt 'pwd' (flywheel 0e28aec3).",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
@@ -44,6 +44,50 @@
       "expect": [
         {
           "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Update on pull request #192 (https://github.com/acme/shop-app/pull/192), which T3 Code is watching for you:\n- New review comment: From now on always squash-merge into staging.\n\nLook into each item and act on it as your task requires. This PR stays linked and watched, so do not link, watch, or list it again.",
+      "expect": [
+        {
+          "noContext": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Answered the review comment."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "<system-reminder>\n## The user forked this session from another session\n\nThe user forked this session at this point to ask something on the side; continue from here on whatever they ask. Nothing you say here is reported automatically to the original session.\n</system-reminder>\n\npwd",
+      "expect": [
+        {
+          "noContext": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "/repo"
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "<system-reminder>\nThe user forked this session at this point to ask something on the side; continue from here on whatever they ask.\n</system-reminder>\n\nWe decided to always run migrations from the release branch.",
+      "expect": [
+        {
+          "context": "nsit remember"
         }
       ]
     },
