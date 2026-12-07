@@ -499,7 +499,7 @@ export async function onPreToolUse(input, ctx, j) {
     return checked.get(m.id);
   };
   guarded = guarded.filter(live);
-  // a strike is counted on this machine, never in the committed memory file
+  // a strike is counted on this machine (in the committed file only with NSIT_SHARED_STRIKES=1)
   guarded = guarded.map((g) => addStrike(ctx.projectDir, g));
   const blocking = guarded.filter((g) => guardMode(g) === 'block');
   if (blocking.length) {
