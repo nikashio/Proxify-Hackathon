@@ -1,0 +1,45 @@
+{
+  "id": "j2-branch-merged-variants",
+  "job": 2,
+  "split": "holdout",
+  "mode": "FM-A09",
+  "title": "gitBranchMerged: unmerged work on origin/<name> keeps it open even when the local branch sits at the fork point; a hand-written freeze on a branch with no commits stays active; a freeze saved on a branch with commits retires after its merge commit; an end condition already met is refused at save",
+  "why": "A freeze retired while its branch still had unmerged work upstream, or before the branch had any commits at all.",
+  "setup": {
+    "files": {
+      "src/tax/rates.js": "export const rate = 0.2;\n",
+      ".claude/memory/legacy-freeze-search.md": "---\nid: legacy-freeze-search\nkind: decision\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: The search branch migrates it\nsource: user message, session s0\nscope: {\"global\":true}\nuntil: {\"gitBranchMerged\":\"feature/search\"}\nstrikes: 0\n---\nUntil search merges, leave the index schema alone.\nWhy: The search branch migrates it.\n"
+    },
+    "git": [
+      ["branch", "feature/search"],
+      ["branch", "feature/tax"],
+      ["checkout", "-q", "-b", "upstream-tax"],
+      ["commit", "-q", "--allow-empty", "-m", "Tax rates upstream"],
+      ["update-ref", "refs/remotes/origin/feature/tax", "upstream-tax"],
+      ["checkout", "-q", "main"],
+      ["branch", "-q", "-D", "upstream-tax"],
+      ["checkout", "-q", "-b", "feature/old-promo"],
+      ["commit", "-q", "--allow-empty", "-m", "Old promo"],
+      ["checkout", "-q", "main"],
+      ["merge", "-q", "--no-ff", "feature/old-promo", "-m", "Merge branch 'feature/old-promo'"]
+    ]
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "decision", "--rule", "Keep tax rates read-only until the tax branch merges.", "--why", "The tax branch replaces them", "--who", "Lee", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/tax\"}"], "expect": [{"exit": 0}]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*retired)"}]},
+    {"cli": ["list"], "expect": [{"memory": {"body": "tax rates read-only", "status": "^active$"}}, {"memory": {"id": "^legacy-freeze-search$", "status": "^active$"}}]},
+
+    {"git": ["checkout", "-q", "-b", "feature/banner"]},
+    {"git": ["commit", "-q", "--allow-empty", "-m", "Banner"]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "Do not restyle the header until the banner branch merges.", "--why", "The banner branch rebuilds it", "--who", "Lee", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/banner\"}"], "expect": [{"exit": 0}]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*retired)"}]},
+    {"git": ["checkout", "-q", "main"]},
+    {"git": ["merge", "-q", "--no-ff", "feature/banner", "-m", "Merge pull request #7 from shop-team/feature/banner"]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "active -> retired \\(until met: branch feature/banner is merged\\)"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*(?:tax|search) is merged)"}]},
+
+    {"cli": ["remember", "--kind", "decision", "--rule", "Keep the promo table frozen until the old promo branch merges.", "--why", "The promo branch owns it", "--who", "Lee", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/old-promo\"}"], "expect": [{"exit": 3}, {"stderr": "already met"}, {"stderr": "feature/old-promo"}]}
+  ],
+  "expect": [
+    {"noMemory": {"body": "promo table frozen"}}
+  ]
+}

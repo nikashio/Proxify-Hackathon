@@ -22,13 +22,14 @@
  */
 
 /**
- * End condition. Exactly one key is set.
+ * End condition. Exactly one key is set (plus `base` beside `gitBranchMerged`).
  * @typedef {object} Until
  * @property {string} [date]            YYYY-MM-DD; met once today is after it
  * @property {string} [fileAbsent]      project-relative path; met when it does not exist
  * @property {string} [fileExists]      project-relative path; met when it exists
  * @property {string} [gitTag]          tag name or glob; met when a matching tag exists
  * @property {string} [gitBranchMerged] branch name; met when merged into HEAD
+ * @property {string} [base]            with gitBranchMerged only: the HEAD commit when the memory was saved (optional)
  * @property {string} [note]            free text; never met automatically
  */
 

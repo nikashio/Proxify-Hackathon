@@ -54,26 +54,54 @@ function inProject(projectDir, rel) {
 const branchCache = new Map();
 
 /**
+ * The refs a `gitBranchMerged` name has here (local, then origin), or null when git fails.
+ * @param {string} projectDir
+ * @param {string} name
+ * @returns {string[] | null}
+ */
+function branchRefs(projectDir, name) {
+  const refs = git(projectDir, ['for-each-ref', '--format=%(refname)', `refs/heads/${name}`, `refs/remotes/origin/${name}`]);
+  if (!refs || refs.status !== 0) return null;
+  return refs.stdout.split('\n').filter((r) => r === `refs/heads/${name}` || r === `refs/remotes/origin/${name}`);
+}
+
+/**
+ * The baseline `nsit remember` records beside a `gitBranchMerged` end condition: the HEAD
+ * commit at save time, when the branch exists then. Undefined otherwise.
+ * @param {string} projectDir
+ * @param {string} name
+ * @returns {string | undefined}
+ */
+export function branchBase(projectDir, name) {
+  if (name.startsWith('-') || !branchRefs(projectDir, name)?.length) return undefined;
+  const head = git(projectDir, ['rev-parse', '--verify', '-q', 'HEAD']);
+  const sha = head && head.status === 0 ? head.stdout.trim() : '';
+  return /^[0-9a-f]{40,64}$/.test(sha) ? sha : undefined;
+}
+
+/**
  * Where a `gitBranchMerged` branch stands: merged into HEAD, still open, merged and
  * deleted (a merge commit subject names it), missing (exists nowhere, no merge found),
  * or unknown (no git, or a value starting with `-`, which is never handed to git).
+ * An existing branch is merged only when HEAD is not on it, every ref of it (local and
+ * origin) is an ancestor of HEAD, and it had work of its own: a ref with commits that were
+ * not in `base` (HEAD when the memory was saved), or a merge commit in HEAD that merged it.
+ * So a branch with no commits of its own yet is never merged.
  * @param {string} projectDir
  * @param {string} name
+ * @param {string} [base]
  * @returns {'merged' | 'open' | 'merged-deleted' | 'missing' | 'unknown'}
  */
-export function branchState(projectDir, name) {
-  const key = `${projectDir}\u0000${name}`;
+export function branchState(projectDir, name, base) {
+  const key = `${projectDir}\u0000${name}\u0000${base ?? ''}`;
   const cached = branchCache.get(key);
   if (cached) return cached;
   /** @type {'merged' | 'open' | 'merged-deleted' | 'missing' | 'unknown'} */
   let state = 'unknown';
   if (!name.startsWith('-')) {
-    const refs = git(projectDir, ['for-each-ref', '--format=%(refname)', `refs/heads/${name}`, `refs/remotes/origin/${name}`]);
-    const ref = refs && refs.status === 0 ? refs.stdout.split('\n').filter(Boolean).find((r) => r === `refs/heads/${name}` || r === `refs/remotes/origin/${name}`) : undefined;
-    if (refs && ref) {
-      const r = git(projectDir, ['merge-base', '--is-ancestor', ref, 'HEAD']);
-      state = r && r.status === 0 ? 'merged' : 'open';
-    } else if (refs) {
+    const refs = branchRefs(projectDir, name);
+    if (refs && refs.length) state = existingBranchState(projectDir, name, refs, base);
+    else if (refs) {
       const log = git(projectDir, ['log', '--merges', '--format=%s', 'HEAD']);
       const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const subject = new RegExp(`^(?:Merge branch '${esc}'(?: into .*)?|Merge pull request #\\d+ from [^/\\s]+/${esc})$`, 'm');
@@ -85,6 +113,26 @@ export function branchState(projectDir, name) {
 }
 
 /**
+ * @param {string} projectDir
+ * @param {string} name
+ * @param {string[]} refs existing refs of the branch
+ * @param {string} [base]
+ * @returns {'merged' | 'open'}
+ */
+function existingBranchState(projectDir, name, refs, base) {
+  const head = git(projectDir, ['symbolic-ref', '-q', '--short', 'HEAD']);
+  if (head && head.stdout.trim() === name) return 'open';
+  const ancestor = (/** @type {string} */ a, /** @type {string} */ b) => git(projectDir, ['merge-base', '--is-ancestor', a, b])?.status === 0;
+  if (!refs.every((ref) => ancestor(ref, 'HEAD'))) return 'open';
+  if (base && refs.some((ref) => !ancestor(ref, base))) return 'merged';
+  const tips = git(projectDir, ['rev-parse', ...refs]);
+  const shas = tips && tips.status === 0 ? tips.stdout.split('\n').filter(Boolean) : [];
+  const merges = git(projectDir, ['log', '--merges', '--format=%P', 'HEAD']);
+  if (!shas.length || !merges || merges.status !== 0) return 'open';
+  return merges.stdout.split('\n').some((line) => line.split(' ').slice(1).some((p) => shas.includes(p))) ? 'merged' : 'open';
+}
+
+/**
  * The branch a memory waits for when that branch exists nowhere and left no merge, or null.
  * @param {Memory} m
  * @param {string} projectDir
@@ -92,7 +140,7 @@ export function branchState(projectDir, name) {
  */
 export function waitingBranch(m, projectDir) {
   const name = m.until?.gitBranchMerged;
-  return name && m.status === 'active' && branchState(projectDir, name) === 'missing' ? name : null;
+  return name && m.status === 'active' && branchState(projectDir, name, m.until?.base) === 'missing' ? name : null;
 }
 
 /**
@@ -117,7 +165,7 @@ export function untilMet(until, projectDir) {
     return r && r.status === 0 && r.stdout.trim() ? `until met: tag ${until.gitTag} exists` : null;
   }
   if (until.gitBranchMerged) {
-    const b = branchState(projectDir, until.gitBranchMerged);
+    const b = branchState(projectDir, until.gitBranchMerged, until.base);
     if (b === 'merged') return `until met: branch ${until.gitBranchMerged} is merged`;
     if (b === 'merged-deleted') return `until met: branch ${until.gitBranchMerged} was merged and deleted`;
     return null;

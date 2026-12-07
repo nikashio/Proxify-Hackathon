@@ -10,7 +10,7 @@ import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress, clip } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
-import { runCheck, waitingBranch } from './check.mjs';
+import { runCheck, waitingBranch, untilMet, branchBase } from './check.mjs';
 import { lint, find, conflictsFor, replacementConflict, contradicts } from './lint.mjs';
 import { inferWatchGuard } from './rules-guard.mjs';
 import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
@@ -378,6 +378,10 @@ function cmdRemember(args, ctx) {
     if (keys[0] === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(String(v.date))) return usageError('--until date must be YYYY-MM-DD');
     if ((keys[0] === 'gitTag' || keys[0] === 'gitBranchMerged') && String(v[keys[0]]).startsWith('-')) return usageError(`--until ${keys[0]} must not start with "-"`);
     until = /** @type {Until} */ ({ [keys[0]]: String(v[keys[0]]) });
+    const base = until.gitBranchMerged ? branchBase(ctx.projectDir, until.gitBranchMerged) : undefined;
+    if (base) until.base = base;
+    const met = untilMet(until, ctx.projectDir);
+    if (met) return refuse(`the end condition is already met (${met.replace(/^until met: /, '')}), so the memory would retire at once. Leave out --until, or give one that is not met yet.`, 'until already met');
   }
 
   const guardRaw = flag(args, 'guard');

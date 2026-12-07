@@ -50,7 +50,7 @@ Frontmatter is flat `key: value` lines between two `---` lines. A value is writt
 | `why` | yes | the reason |
 | `source` | no | where it came from, e.g. `user message, session <id>` or `failure: <command>` |
 | `scope` | yes | `{"global":true}`, or any of `{"paths":[globs],"commands":[regex],"prompts":[keywords]}` |
-| `until` | no | exactly one of `{"date":"YYYY-MM-DD"}`, `{"fileAbsent":"path"}`, `{"fileExists":"path"}`, `{"gitTag":"pattern"}`, `{"gitBranchMerged":"name"}`, `{"note":"free text"}` |
+| `until` | no | exactly one of `{"date":"YYYY-MM-DD"}`, `{"fileAbsent":"path"}`, `{"fileExists":"path"}`, `{"gitTag":"pattern"}`, `{"gitBranchMerged":"name"}`, `{"note":"free text"}`. **(fixed here)** Beside `gitBranchMerged` only, an optional `"base":"<commit sha>"` (End conditions, below) |
 | `anchors` | no | array of repo-relative `path` or `path#symbol` the memory depends on, or **(v1)** `dep:<package>@<major>` |
 | `guard` | no | `{"tool":"Bash"\|"Edit"\|"Write","pattern":"regex","mode":"watch"\|"block","instead":"what to do instead"}`. **(v1)** `nsit remember` requires a non-empty `instead` (section 2). |
 | `strikes` | yes | starts at 0 and is not changed by the plugin **(v1)**; strikes are counted locally (section 3, Guards) and added to this value |
@@ -81,14 +81,14 @@ Frontmatter is flat `key: value` lines between two `---` lines. A value is writt
 | `date` | today's local date is later than the date |
 | `fileAbsent` / `fileExists` | the project-relative path does not exist / exists |
 | `gitTag` | `git tag -l <pattern>` lists at least one tag |
-| `gitBranchMerged` | the branch is an ancestor of `HEAD`; **(v1)** or, when the branch exists nowhere, a merge of it is reachable from `HEAD` (below) |
+| `gitBranchMerged` | the branch is an ancestor of `HEAD`; **(v1)** or, when the branch exists nowhere, a merge of it is reachable from `HEAD` (below). **(fixed here)** Never while `HEAD` is on the branch, never for a branch with no commits of its own, and when both `<name>` and `origin/<name>` exist, both must be ancestors of `HEAD` (below) |
 | `note` | never automatically; shown so a person can retire it |
 
 A met condition sets `status: retired` and `retiredReason` naming the condition, e.g. `until met: tag v2.0 exists` or `until met: date 2020-01-31 passed`.
 
 **(v1) A merged branch that was deleted.** For `gitBranchMerged`:
 
-- When the branch exists, locally or as `origin/<name>`, the rule above applies.
+- When the branch exists, locally or as `origin/<name>`, the rule above applies. **(fixed here)** It is met only when `HEAD` is not on the branch, every existing ref of it (local and `origin/`) is an ancestor of `HEAD`, and it had work of its own: a ref of it is not an ancestor of `base`, or a merge commit reachable from `HEAD` has a ref of it as a parent other than the first. `nsit remember` records `base` as the `HEAD` commit at save time when the branch exists then; a file without `base` (older, or written by hand) is met only through such a merge commit. So a branch with no commits of its own yet is never merged, a fast-forward merge counts when the branch gained commits after the memory was saved, and a fast-forward merge of commits that were already in `HEAD` at save time is not seen (the memory stays active).
 - When it exists nowhere and a commit reachable from `HEAD` is a merge of it (subject `Merge branch '<name>'`, with or without ` into ...` after it, or `Merge pull request #N from <owner>/<name>`), the condition is met: the memory is retired with the reason `branch <name> was merged and deleted`.
 - When it exists nowhere and no such commit is found, the status stays `active` (a squash merge leaves no trace, and the branch may not exist yet), but `nsit check` prints one line `<id>: waits for branch <name>, which does not exist here`, and SessionStart lists the memory with the stale lines as needing review (same cap, section 3).
 
@@ -157,6 +157,7 @@ nsit remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT]
   - **(v1)** `--guard` is given without a non-empty `instead`; stderr says a block must say what to do instead;
   - **(v1)** a Bash guard would block its own `instead`: its pattern (matched as in section 1, program guards included) matches the `instead` run as a command, taking each backticked span of the `instead`, or the whole text when it has no backticks. Nothing is written and stderr says the guard would block its own `instead`. Refused: pattern `yarn|npm` with instead `yarn install`; pattern `(yarn|npm) install` with instead "run yarn install"; pattern `^git push` with instead "`git push origin HEAD` after review". Accepted: the program guard `npm` with instead "`yarn install`"; the program guard `pip` with instead "`uv pip install`";
   - it is a pure progress or status note ("PR 12 is not merged yet", "waiting on review") and has no `--until`; stderr suggests adding `--until`;
+  - **(fixed here)** its `--until` is already met (section 1, End conditions), so it would retire at once; stderr says `already met` and names the condition;
   - **(fixed here)** the kind is `rule` or `decision`, the scope would be global, and none of `--guard`, `--private` or `--scope global` was given, and the rule text restricts itself to a place: it opens with a location lead-in naming an existing project path, **(v1)** looked up relative to the folder `nsit` runs in first and then to the project root, and suggested project-relative ("In src/checkout, ...", "Under src/api, ...", "For scripts/deploy.sh: ..."), says "everything under <existing path>", or says "only in", "only applies to", "applies only to", "for files in". A bare mention of a path elsewhere in the sentence is not a restriction; `lesson` and `fact` are never refused for this. stderr suggests `--paths` or `--scope global`.
 - **(v1)** Exits 2 (usage error), writing nothing, when a guard pattern or a `--commands` pattern applies a repeat to a group that itself contains a repeat (`(a+)+`, `(\w*)*`, `(a+|b)*`); stderr says the pattern can take too long to match. Exits 2 for a `gitTag` or `gitBranchMerged` value that starts with `-` (section 1, End conditions).
 - `--private` writes to the local tier (section 1).

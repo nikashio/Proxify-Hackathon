@@ -376,6 +376,7 @@ function asUntil(v) {
   for (const key of /** @type {const} */ (['date', 'fileAbsent', 'fileExists', 'gitTag', 'gitBranchMerged', 'note'])) {
     if (typeof v[key] === 'string') {
       until[key] = /** @type {string} */ (v[key]);
+      if (key === 'gitBranchMerged' && typeof v.base === 'string' && /^[0-9a-f]{40,64}$/.test(v.base)) until.base = v.base;
       return until;
     }
   }
