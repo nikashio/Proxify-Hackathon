@@ -1,0 +1,92 @@
+{
+  "id": "j6-shared-strikes-follow-the-repo",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R11",
+  "title": "With NSIT_SHARED_STRIKES=1 a watch guard's strikes go into the committed memory file, capped at 2, so a machine with no local strike log (another Mac after a pull) blocks on its first hit",
+  "why": "Strikes lived only in the local log, so one person on several Macs got a fresh warning on each machine for a guard that already blocked on another.",
+  "setup": {
+    "env": {
+      "NSIT_SHARED_STRIKES": "1"
+    },
+    "files": {
+      "package.json": "{\"name\":\"shop\"}\n",
+      "yarn.lock": "# yarn\n",
+      ".claude/memory/use-yarn-not-npm.md": "---\nid: use-yarn-not-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrites the yarn lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"watch\",\"instead\":\"use `yarn`\"}\nstrikes: 0\n---\nThis repo uses yarn; never run npm.\nWhy: npm rewrites the yarn lockfile.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "npm install",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "show",
+        "use-yarn-not-npm"
+      ],
+      "expect": [
+        {
+          "stdout": "\"instead\":\"use `yarn`\"}\\nstrikes: 1\\n"
+        }
+      ]
+    },
+    {
+      "bash": "npm run build",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "npm test",
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "show",
+        "use-yarn-not-npm"
+      ],
+      "expect": [
+        {
+          "stdout": "\"instead\":\"use `yarn`\"}\\nstrikes: 2\\n"
+        },
+        {
+          "stdout": "local strikes: 1 .*guard now block"
+        }
+      ]
+    },
+    {
+      "bash": "rm -f .claude/memory.local/strikes.jsonl",
+      "session": "s3",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^use-yarn-not-npm$",
+        "strikes": "^2$",
+        "guard": "\"mode\":\"watch\""
+      }
+    }
+  ]
+}

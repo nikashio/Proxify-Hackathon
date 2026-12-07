@@ -198,6 +198,10 @@ export function loadMemories(projectDir) {
 // broke the rule. The file is append-only, so parallel hooks cannot lose a strike.
 // The `strikes:` value in a memory file is still read and added (a strike written by
 // an older version, or one a team chose to commit).
+// With NSIT_SHARED_STRIKES=1 (one person on several machines), a watch guard's first two
+// strikes go into the committed memory file instead, so once it blocks on one machine
+// it blocks on every machine that pulls. Two strikes is the cap: by then the guard
+// blocks for good, so later strikes go to the local log and the file stops changing.
 
 /** Local strike log, in the local tier folder. */
 export const STRIKES_FILE = 'strikes.jsonl';
@@ -208,6 +212,30 @@ export const STRIKES_FILE = 'strikes.jsonl';
  */
 export function strikesPath(projectDir) {
   return path.join(tierPath(projectDir, 'local'), STRIKES_FILE);
+}
+
+/** Committed strikes stop here: a watch guard blocks from its second strike on. */
+const SHARED_STRIKE_CAP = 2;
+
+/** @returns {boolean} NSIT_SHARED_STRIKES is on */
+export function sharedStrikesOn() {
+  const v = process.env.NSIT_SHARED_STRIKES;
+  return !!v && v !== '0' && v.toLowerCase() !== 'false';
+}
+
+/**
+ * Whether this strike goes into the committed memory file: shared strikes are on, the
+ * guard is a watch guard below the cap, and the memory is this checkout's own
+ * `.claude/memory/<id>.md` (never a CLAUDE.md rule, a private memory, or another
+ * worktree's copy).
+ * @param {string} projectDir
+ * @param {Memory} memory
+ * @returns {boolean}
+ */
+function sharedStrike(projectDir, memory) {
+  if (!sharedStrikesOn() || memory.tier !== 'shared' || memory.guard?.mode !== 'watch') return false;
+  if ((memory.strikes || 0) >= SHARED_STRIKE_CAP) return false;
+  return path.resolve(memory.file) === path.resolve(projectDir, SHARED_DIR, `${memory.id}.md`);
 }
 
 /**
@@ -238,6 +266,12 @@ export function localStrikeCounts(projectDir) {
  * @returns {Memory}
  */
 export function addStrike(projectDir, memory) {
+  if (sharedStrike(projectDir, memory)) {
+    try {
+      const updated = updateMemory(memory, (m) => { m.strikes = Math.min((m.strikes || 0) + 1, SHARED_STRIKE_CAP); });
+      return { ...updated, localStrikes: localStrikeCounts(projectDir).get(memory.id) ?? 0 };
+    } catch { /* unwritable file: count it locally */ }
+  }
   const file = strikesPath(projectDir);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   ensureLocalExcluded(projectDir);

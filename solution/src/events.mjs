@@ -206,8 +206,8 @@ const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|s
 
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
 export async function onUserPromptSubmit(input, ctx, j) {
-  const prompt = typeof input.prompt === 'string' ? input.prompt : '';
-  const userPrompt = extractUserPrompt(prompt);
+  // strip app reminders and unwrap harness prompt envelopes so only the user's words are checked
+  const userPrompt = extractUserPrompt(typeof input.prompt === 'string' ? input.prompt : '');
   const state = loadState(ctx.dataDir, input.session_id);
   const safePrompt = redact(head(userPrompt, 90), ctx.projectDir);
   state.pending = []; // a new turn starts
@@ -499,7 +499,7 @@ export async function onPreToolUse(input, ctx, j) {
     return checked.get(m.id);
   };
   guarded = guarded.filter(live);
-  // a strike is counted on this machine, never in the committed memory file
+  // a strike is counted on this machine (in the committed file only with NSIT_SHARED_STRIKES=1)
   guarded = guarded.map((g) => addStrike(ctx.projectDir, g));
   const blocking = guarded.filter((g) => guardMode(g) === 'block');
   if (blocking.length) {
