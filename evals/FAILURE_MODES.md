@@ -153,3 +153,19 @@ The owner used the plugin every day and could not tell whether it did anything, 
 | FM-V03 | No record of where the plugin probably should have acted: a rule said and not saved, a lesson asked and not saved, a command that failed although its memory had been shown | owner request | j1-stop-hold-notice-and-missed, j4-history-misses |
 | FM-V04 | A visibility channel becomes a place where secrets pile up: a notice or history line repeating a pasted key, a prompt or a failed command | owner request | s-secret-block-notice, s-history-keeps-no-secrets |
 | FM-V05 | Visibility turns into noise: a line on every tool call, a history file in a project where nothing happened, no way to turn the lines off | owner request | b-quiet-when-nothing-happens, b-nsit-quiet |
+
+## The eval harness itself (FM-M)
+
+Ways the suite scored 161/161 while the plugin was wrong, found by four independent reviews of the measurement and each proved by breaking the plugin in a scratch copy (`durableSignal` returning null, `findSecrets` returning nothing, the secret write guard switched off) and running the full suite. Source "measurement review". These are fixed in the harness, not the plugin.
+
+| id | What happened | How often | Fix and cases |
+|---|---|---|---|
+| FM-M01 | A file an allowed `write` or `edit` step wrote was recorded as the case's own, so `noSecret` and the kill switch skipped it: with the secret write guard switched off, a key written into a memory file or a bearer token into `CLAUDE.md` reported no leak | measurement review | only setup, `fs` steps and `"allowLeak": true` steps are seeded; s-write-memory-file-aws-denied, s-edit-claude-md-bearer-denied, selftest st-leak-allowed-write, st-allow-leak |
+| FM-M02 | The fake secret sat past the plugin's 90-character prompt clip or 60-character error clip, so nothing could ever store it and the case passed with secret detection removed | measurement review | secrets moved inside the clip, key lines cut short count as leaked; s-ssh-key-block-in-prompt, s-scratch-keeps-no-prompt, s-git-diff-env-value |
+| FM-M03 | Capture cases scripted the save themselves and asserted nothing about the nudge, so they passed with the rule detector dead; cases that only checked for silence passed on a plugin that does nothing | measurement review | each asserts the nudge or carries a positive control; j1-style-pref-two-sessions (now failing: a real detector gap), j1-thin-handlers-next-session, b-secret-through-the-whole-flow, j1-lookalike-prompts-stay-quiet, j1-oneoff-instruction-no-stop, j1-question-no-stop, j4-red-green-rerun-is-not-a-lesson, s-git-diff-env-value |
+| FM-M04 | The prompt detector had no measurement of its own beyond a few phrasings per case | measurement review | `evals/detector/` table and score, printed beside the scoreboard |
+| FM-M05 | Wall-clock budgets (3 s, 2 s) failed under load from other cases running at twice the CPU count | measurement review | timed cases run one at a time after the rest; default concurrency is the CPU count; j6-long-command-bounded-time, j5-stale-and-scoped-budget |
+| FM-M06 | Holdout expectations were edited in the same commits as plugin fixes, and variants were written next to the fixes | measurement review | `evals/cases/holdout.lock`, checked before every run (exit 5), rewritten only with `--relock` |
+| FM-M07 | Sub-steps of a `parallel` step diffed one shared token counter, so each one's tokens included its siblings' | measurement review | each step counts its own hook outputs |
+| FM-M08 | `INJECTED_CONTEXT_TOKENS` is a sum, so it rose just by adding cases | measurement review | the report adds the average per case beside it (the scoreboard line is unchanged) |
+

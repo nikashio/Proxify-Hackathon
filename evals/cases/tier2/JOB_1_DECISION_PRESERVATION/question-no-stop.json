@@ -14,6 +14,12 @@
     ] },
     { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "In a refunds service under src/services, because handlers stay thin." }, "expect": [
       { "decision": "none" }
+    ] },
+    { "hook": "UserPromptSubmit", "input": { "prompt": "We decided refund amounts are always computed in src/services/refunds.js." }, "expect": [
+      { "context": "nsit remember" }
+    ] },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Noted." }, "expect": [
+      { "decision": "block" }
     ] }
   ]
 }

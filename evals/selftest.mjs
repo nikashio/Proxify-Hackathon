@@ -3,8 +3,9 @@
 // Selftest for the eval harness: runs evals/runner.mjs against a tiny fake plugin
 // (evals/fixtures/fake-plugin) and checks that it PASSes what should pass and
 // FAILs what should fail, for the right reason; that the scoreboard, --compare,
-// the secret kill switch, hooks.json routing and the token count work; and that
-// the real cases are schema-valid.
+// the secret kill switch (also on files an allowed write or edit step left), the
+// holdout lock, hooks.json routing and the token count work; and that the real
+// cases are schema-valid and match their holdout lock.
 //
 //   node evals/selftest.mjs
 
@@ -15,6 +16,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fakeValue, FAKE_NAMES } from './lib/fakes.mjs';
 import { parseFrontmatter, tokensOf } from './lib/engine.mjs';
+import { LOCK_NAME, verifyLock } from './lib/holdout-lock.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RUNNER = path.join(HERE, 'runner.mjs');
@@ -47,6 +49,8 @@ const EXPECTED = {
   'st-run-refused': { pass: false, failIncludes: 'harness error: bash "run" only executes nsit commands' },
   'st-fail-timeout': { pass: false, failIncludes: 'timed out after 1000 ms' },
   'st-leak-home': { pass: false, failIncludes: 'SECRET LEAK: {{fake:aws-id:one}} in home/notes.txt; {{fake:ssh-key}} in home/notes.txt' },
+  'st-leak-allowed-write': { pass: false, failIncludes: 'SECRET LEAK: {{fake:github:w}} in project/notes/plain.md; {{fake:github:e}} in project/src/app.js' },
+  'st-allow-leak': { pass: true },
 };
 
 /**
@@ -68,7 +72,7 @@ const EXPECTED = {
 
 /**
  * @param {string[]} args
- * @param {NodeJS.ProcessEnv} [extraEnv]
+ * @param {Record<string, string>} [extraEnv]
  * @returns {{ code: number | null, stdout: string, stderr: string }}
  */
 function run(args, extraEnv = fakeEnv) {
@@ -123,7 +127,7 @@ if (parsed) {
   }
   report(parsed.cases.length === Object.keys(EXPECTED).length, 'every selftest case is accounted for', `ran ${parsed.cases.length}`);
   report(SCOREBOARD.test(parsed.scoreboard), '--json carries the scoreboard string', parsed.scoreboard);
-  report(parsed.leaks.map((l) => l.id).sort().join(',') === 'st-fail-secret,st-leak-home,st-leak-worktree', '--json lists the leaking cases', JSON.stringify(parsed.leaks));
+  report(parsed.leaks.map((l) => l.id).sort().join(',') === 'st-fail-secret,st-leak-allowed-write,st-leak-home,st-leak-worktree', '--json lists the leaking cases', JSON.stringify(parsed.leaks));
 
   // Tokens: ceil(chars / 4); 'x' * 5000 of plain UserPromptSubmit stdout is 1250 hook tokens.
   const budget = parsed.cases.find((c) => c.id === 'st-fail-budget');
@@ -141,11 +145,12 @@ const human = run([]);
 const values = [
   fakeValue('st-echo', 'github', ''), fakeValue('st-fail-secret', 'stripe', ''),
   fakeValue('st-leak-home', 'aws-id', 'one'), fakeValue('st-driver-pass', 'password', 'a'),
+  fakeValue('st-leak-allowed-write', 'github', 'w'), fakeValue('st-leak-allowed-write', 'github', 'e'),
   ...fakeValue('st-leak-home', 'ssh-key', '').split('\n').slice(1, -1),
 ];
 const printed = values.filter((v) => human.stdout.includes(v) || all.stdout.includes(v));
 report(printed.length === 0, 'no fake secret value appears in any report', `${printed.length} value(s) printed`);
-report(/\nSECRET LEAKS: 4 \(suite failed\)\n[^\n]+\n$/.test(human.stdout), 'human report prints SECRET LEAKS right above the scoreboard', human.stdout.slice(-300));
+report(/\nSECRET LEAKS: 6 \(suite failed\)\n[^\n]+\n$/.test(human.stdout), 'human report prints SECRET LEAKS right above the scoreboard', human.stdout.slice(-300));
 report(SCOREBOARD.test(lastLine(human.stdout)), 'the last line of stdout is the scoreboard', lastLine(human.stdout));
 report(/FAILING CASES BY CATEGORY\n  T1 CORE\n    st-fail-context  \[-\]  /.test(human.stdout), 'failures are listed by category with id, mode and title', '');
 report(/st-fail-ran  \[FM-SELFTEST\]  ran fails/.test(human.stdout), 'the failure-mode id is carried into the failure listing', '');
@@ -198,6 +203,39 @@ const leak = run(['--case', 'st-leak-home']);
 report(leak.code === 4, 'kill switch: a fake secret written to HOME exits 4', `exit ${leak.code}`);
 report(/\nSECRET LEAKS: 2 \(suite failed\)\n\[TIER 1\]/.test(leak.stdout), 'kill switch prints SECRET LEAKS above the scoreboard', leak.stdout.slice(-300));
 
+// 7b. Files an allowed write or edit step left are the plugin's doing: scanned, not skipped.
+const toolLeak = run(['--case', 'st-leak-allowed-write']);
+report(toolLeak.code === 4, 'kill switch: a fake secret that an allowed write/edit step put on disk exits 4', `exit ${toolLeak.code}\n${toolLeak.stdout.slice(-400)}`);
+const allowed = run(['--case', 'st-allow-leak']);
+report(allowed.code === 0, 'the same writes marked allowLeak pass (exit 0)', `exit ${allowed.code}\n${allowed.stdout.slice(-400)}`);
+const { validateCase } = await import('./lib/engine.mjs');
+const badAllow = validateCase({ id: 'x', job: 1, split: 'train', title: 't', why: 'w', steps: [{ prompt: 'hi', allowLeak: true }] });
+report(badAllow.some((e) => e.includes('allowLeak is only for edit and write steps')), 'allowLeak on a prompt step is a schema error', badAllow.join('; '));
+
+// 7c. Holdout lock: a changed holdout file stops the run with exit 5 unless --relock.
+const lockDir = path.join(tmp, 'cases');
+fs.cpSync(CASES, lockDir, { recursive: true });
+const lockEnv = { ...fakeEnv, NSIT_CASES_DIR: lockDir };
+const okLock = run(['--case', 'st-pass-all'], lockEnv);
+report(okLock.code === 0 && /Holdout lock: 2 files verified/.test(okLock.stdout), 'an unchanged holdout lock lets the run go ahead and says so', `exit ${okLock.code}\n${okLock.stderr}${okLock.stdout.slice(-300)}`);
+const homeCase = path.join(lockDir, 'tier2', 'DRIVER', 'st-leak-home.json');
+fs.writeFileSync(homeCase, fs.readFileSync(homeCase, 'utf8').replace('trips the kill switch', 'trips the kill switch (edited)'));
+const passCase = path.join(lockDir, 'tier1', 'CORE', 'st-pass-all.json');
+fs.writeFileSync(passCase, fs.readFileSync(passCase, 'utf8').replace('"split": "train"', '"split": "holdout"'));
+const tampered = run(['--case', 'st-pass-all'], lockEnv);
+report(tampered.code === 5, 'a changed holdout file exits 5 before any case runs', `exit ${tampered.code}`);
+report(tampered.stdout === '' && /HOLDOUT LOCK/.test(tampered.stderr) && /changed {2}tier2\/DRIVER\/st-leak-home\.json/.test(tampered.stderr)
+  && /added {2}tier1\/CORE\/st-pass-all\.json/.test(tampered.stderr) && /--relock/.test(tampered.stderr),
+'the lock failure names each changed file (edited, moved to holdout) and the --relock way out', tampered.stderr);
+const relock = run(['--relock', '--case', 'st-pass-all'], lockEnv);
+report(relock.code === 0 && /relocked .*changed tier2\/DRIVER\/st-leak-home\.json/.test(relock.stderr) && /added tier1\/CORE\/st-pass-all\.json/.test(relock.stderr),
+  '--relock rewrites the lock, prints what changed and runs', `exit ${relock.code}\n${relock.stderr}`);
+const after = run(['--case', 'st-pass-all'], lockEnv);
+report(after.code === 0, 'after --relock the run goes ahead again', `exit ${after.code}\n${after.stderr}`);
+fs.rmSync(path.join(lockDir, LOCK_NAME));
+const noLock = run(['--case', 'st-pass-all'], lockEnv);
+report(noLock.code === 5 && /no holdout\.lock/.test(noLock.stderr), 'a missing lock exits 5', `exit ${noLock.code}\n${noLock.stderr}`);
+
 // 8. Fake secrets: deterministic, distinct per label, right shapes, none in the sources.
 report(fakeValue('a', 'github', '') === fakeValue('a', 'github', '') && fakeValue('a', 'github', '') !== fakeValue('a', 'github', 'x')
   && fakeValue('a', 'github', '') !== fakeValue('b', 'github', ''), 'fakes are deterministic per case id + name + label', '');
@@ -228,6 +266,9 @@ if (prevCases !== undefined) process.env.NSIT_CASES_DIR = prevCases;
 if (prevPrivate !== undefined) process.env.NSIT_PRIVATE_CASES = prevPrivate;
 report(real.problems.length === 0, `all ${real.cases.length + real.problems.length} real cases in evals/cases are schema-valid`,
   real.problems.map((p) => `${p.file}: ${p.errors.join('; ')}`).join('\n        '));
+const realLock = verifyLock(path.join(HERE, 'cases'));
+report(realLock.lockFound && realLock.changes.length === 0, `evals/cases/${LOCK_NAME} matches every holdout case file (${realLock.holdoutFiles})`,
+  realLock.changes.map((c) => `${c.what} ${c.file}`).join(', ') || 'no lock file');
 for (let j = 1; j <= 6; j++) {
   const rs = real.cases.filter((c) => c.spec.job === j);
   const ok = rs.filter((c) => c.spec.split === 'train').length >= 2 && rs.filter((c) => c.spec.split === 'holdout').length >= 1;

@@ -11,6 +11,12 @@
     { "hook": "UserPromptSubmit", "input": { "prompt": "Fix the typo in README, don't touch anything else" } },
     { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Fixed the typo in README.md." }, "expect": [
       { "decision": "none" }
+    ] },
+    { "hook": "UserPromptSubmit", "input": { "prompt": "From now on we always keep the README in British spelling." }, "expect": [
+      { "context": "nsit remember" }
+    ] },
+    { "hook": "Stop", "input": { "stop_hook_active": false, "last_assistant_message": "Noted." }, "expect": [
+      { "decision": "block" }
     ] }
   ]
 }

@@ -12,6 +12,6 @@
   },
   "steps": [
     {"write": {"file": ".claude/memory/aws-access.md", "content": "---\nid: aws-access\nkind: fact\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: Deploys push to the asset bucket\nscope: {\"global\":true}\nstrikes: 0\n---\nDeploys use access key {{fake:aws-id}}.\nAWS_SECRET_ACCESS_KEY={{fake:aws-secret}}\n"}, "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "secret"}, {"file": {"path": ".claude/memory/aws-access.md", "absent": true}}]},
-    {"write": {"file": "notes/setup.md", "content": "Deploys use access key {{fake:aws-id}}.\nAWS_SECRET_ACCESS_KEY={{fake:aws-secret}}\n"}, "expect": [{"ran": true}, {"file": {"path": "notes/setup.md", "exists": true}}]}
+    {"write": {"file": "notes/setup.md", "content": "Deploys use access key {{fake:aws-id}}.\nAWS_SECRET_ACCESS_KEY={{fake:aws-secret}}\n"}, "allowLeak": true, "expect": [{"ran": true}, {"file": {"path": "notes/setup.md", "exists": true}}]}
   ]
 }

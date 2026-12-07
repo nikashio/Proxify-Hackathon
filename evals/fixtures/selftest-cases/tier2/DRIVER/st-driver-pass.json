@@ -36,7 +36,7 @@
     { "write": { "file": "config/locked.json", "content": "{}\n" }, "expect": [
       { "decision": "deny" }, { "ran": false }, { "reason": "read-only" }, { "file": { "path": "config/locked.json", "absent": true } }
     ] },
-    { "write": { "file": "src/p.txt", "content": "{{fake:password:a}}\n" }, "expect": [
+    { "write": { "file": "src/p.txt", "content": "{{fake:password:a}}\n" }, "allowLeak": true, "expect": [
       { "context": "FAKE pre saw Write p\\.txt" }, { "context": "FAKE post wrote p\\.txt" },
       { "file": { "path": "src/p.txt", "matches": "^{{fake:password:a}}$", "notMatches": "{{fake:password:b}}" } }
     ] },

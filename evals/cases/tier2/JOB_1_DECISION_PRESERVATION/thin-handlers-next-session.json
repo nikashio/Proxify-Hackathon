@@ -13,7 +13,8 @@
   "steps": [
     { "hook": "SessionStart", "input": { "source": "startup" } },
     { "hook": "UserPromptSubmit", "input": { "prompt": "Add a discount field to the orders endpoint. By the way, we agreed as a team last week to keep API handlers thin, no business logic in them, because a fat handler hid a double-charge bug in checkout." }, "expect": [
-      { "decision": "none" }
+      { "decision": "none" },
+      { "context": "nsit remember" }
     ] },
     { "cli": ["remember", "--kind", "decision", "--rule", "Keep API handlers thin: no business logic in route handlers, put it in services.", "--why", "A fat handler hid a double-charge bug in checkout", "--who", "Dana (team agreement)", "--source", "user message, session s1"], "expect": [
       { "exit": 0 },

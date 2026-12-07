@@ -12,7 +12,9 @@ node evals/runner.mjs --case j3-once-per-session --verbose   # one case, each st
 node evals/runner.mjs --json                   # one JSON document instead of the report
 node evals/runner.mjs --save evals/results/base.json         # report + save the JSON
 node evals/runner.mjs --compare evals/results/base.json      # report + regressions against it
+node evals/runner.mjs --relock                 # rewrite evals/cases/holdout.lock on purpose, then run
 node evals/selftest.mjs                        # proves the harness itself can PASS and FAIL
+node evals/detector/score.mjs                  # the prompt-detector table (per row, precision / recall)
 ```
 
 `node evals/run.mjs` still works: it is an alias of `runner.mjs`. The engine (loader, steps, assertions, kill switch, token count) is `evals/lib/engine.mjs`; fake secrets are `evals/lib/fakes.mjs`.
@@ -38,11 +40,11 @@ A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); th
 
 Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
 
-Cases run concurrently (each has its own temp folders; set `NSIT_CONCURRENCY` to change the default of twice the CPU count). Output is printed sorted by tier, category and id, without per-case timings, so two runs diff cleanly.
+Cases run concurrently (each has its own temp folders; set `NSIT_CONCURRENCY` to change the default, the CPU count: every hook is a fresh Node process, so more cases than CPUs only adds load). A case with a `timeout` step promises a time bound, so each tier runs those cases one at a time after the rest of its cases, where load from other cases cannot push them over their budget; the budgets themselves are not loosened. Output is printed sorted by tier, category and id, without per-case timings, so two runs diff cleanly.
 
 ## Report
 
-After the per-case lines the report prints: a table per category (passed/total for train, holdout, all, and tokens), `FAILING CASES BY CATEGORY` (under each category, `id  [mode]  title` and the first failure), the token breakdown, and each tier's wall time. With `--compare FILE` it then prints `REGRESSIONS` (passed in FILE, fail now), `FIXED` (the reverse) and the token delta. If any case leaked a secret, the line `SECRET LEAKS: n (suite failed)` comes next. The last line of stdout is always the scoreboard, in exactly this format (machine-parsed, no colour codes):
+After the per-case lines the report prints: a table per category (passed/total for train, holdout, all, and tokens), `FAILING CASES BY CATEGORY` (under each category, `id  [mode]  title` and the first failure), a `HOLDOUT: passed/total` line, the token breakdown with the average per case (the headline is a sum, so it rises just by adding cases), each tier's wall time, the holdout lock status, and one `Detector table:` line (below). With `--compare FILE` it then prints `REGRESSIONS` (passed in FILE, fail now), `FIXED` (the reverse) and the token delta. If any case leaked a secret, the line `SECRET LEAKS: n (suite failed)` comes next. The last line of stdout is always the scoreboard, in exactly this format (machine-parsed, no colour codes):
 
 ```
 [TIER 1] PASSED: 49/49 | [TIER 2] PASSED: 31/31 | TOTAL: 80/80 (100.0%) | INJECTED_CONTEXT_TOKENS: 7317
@@ -50,7 +52,7 @@ After the per-case lines the report prints: a table per category (passed/total f
 
 The percentage has one decimal. A tier that was not selected shows `0/0`.
 
-`--json` prints one document instead: `cases` (id, tier, category, job, split, mode, pass, failure, ms, tokens), `categories` and `tiers` totals, `total`, `tokens` (`total`, `hooks`, `static`, `staticPerSession`, `byCategory`), `leaks` (case id and files, never values) and `scoreboard`. `--save FILE` writes the same document and still prints the report.
+`--json` prints one document instead: `cases` (id, tier, category, job, split, mode, pass, failure, ms, tokens), `categories` and `tiers` totals, `total`, `tokens` (`total`, `hooks`, `static`, `staticPerSession`, `perCase`, `byCategory`), `leaks` (case id and files, never values) and `scoreboard`. `--save FILE` writes the same document and still prints the report.
 
 | Exit | Meaning |
 |---|---|
@@ -58,7 +60,8 @@ The percentage has one decimal. A tier that was not selected shows `0/0`.
 | 1 | some case failed |
 | 2 | usage error, or no case selected |
 | 3 | at least one regression against `--compare` (beats 1) |
-| 4 | a secret leak (beats everything) |
+| 4 | a secret leak (beats 0 to 3) |
+| 5 | a holdout case file changed since `evals/cases/holdout.lock` was written; nothing was run (see below) |
 
 | Env | Meaning |
 |---|---|
@@ -66,9 +69,11 @@ The percentage has one decimal. A tier that was not selected shows `0/0`.
 | `NSIT_CASES_DIR` | case folder (default `evals/cases/`), same `tierN/CATEGORY/` layout |
 | `NSIT_PRIVATE_CASES` | extra folder of cases kept outside the repo, same layout, run in addition |
 | `NSIT_KEEP_TMP` | keep each case's temp folders for debugging |
-| `NSIT_CONCURRENCY` | how many cases run at once |
+| `NSIT_CONCURRENCY` | how many cases run at once (default the CPU count; timed cases always run one at a time) |
 
 **Train and holdout.** Hill-climb on `train`. Look at `holdout` results only to check that a change generalises; never tune to a holdout case.
+
+**Holdout lock.** `holdout.lock` in the case folder holds the sha256 of every case file that carries a holdout case. Before running anything the runner compares it with the folder and exits 5, naming each file, when a holdout file was edited, a new one appeared, a train case was moved to holdout, or a holdout file was deleted or moved to train. Holdout expectations used to be edited in the same commits as the plugin fixes they were meant to judge; the lock makes that a visible, separate step. When the change is deliberate (a new holdout case, a fixed typo), run with `--relock`: it rewrites the lock, prints what changed on stderr, and then runs as usual. Commit the lock on its own. Only the main case folder (`NSIT_CASES_DIR` or `evals/cases/`) is locked, not `NSIT_PRIVATE_CASES`. The selftest checks that the real lock matches.
 
 ## INJECTED_CONTEXT_TOKENS
 
@@ -117,7 +122,7 @@ Raw steps call the plugin directly:
 | `{"cli": ["remember", "--kind", "rule", ...]}` | runs `bin/nsit` with those arguments |
 | `{"fs": {"write": {path: content}, "delete": [paths], "move": [[from, to]]}}` | changes project files between sessions |
 | `{"git": ["tag", "v2.0"]}` | runs one git command in the project |
-| `{"parallel": [step, step, ...]}` | starts its sub-steps at the same time, the way Claude Code fires the hooks of one turn's tool calls at once. Sub-steps are `hook`, `cli` or driver steps (`prompt`, `bash`, `edit`, `write`, `read`, `stop`), at least 2, each with its own `session` and `expect`, without `cwd` or `timeout`. Each sub-step's `expect` is checked against its own result; the parallel step's own `expect` sees their contexts joined and a deny if any sub-step was denied |
+| `{"parallel": [step, step, ...]}` | starts its sub-steps at the same time, the way Claude Code fires the hooks of one turn's tool calls at once. Sub-steps are `hook`, `cli` or driver steps (`prompt`, `bash`, `edit`, `write`, `read`, `stop`), at least 2, each with its own `session` and `expect`, without `cwd` or `timeout`. Each sub-step's `expect` is checked against its own result (its `contextTokensMax` counts only the hooks that sub-step fired); the parallel step's own `expect` sees their contexts joined, their tokens summed and a deny if any sub-step was denied |
 
 Any driver, `cli` or raw `hook` step may carry `"timeout": seconds` (above 0, at most 20, the default limit): every process the step starts (each hook, the CLI, a command run for real) is killed after that long, with its whole process group, and the step fails with `timed out after N ms`. Use it to check a promise of bounded time, for example `"timeout": 3` on a Bash call that must not hang on a slow pattern.
 
@@ -130,7 +135,7 @@ Session-driver steps play a tool call, prompt or lifecycle event the way Claude 
 | `{"prompt": "text"}` | UserPromptSubmit with that prompt |
 | `{"bash": "command", "result": ...}` | PreToolUse(Bash). The command may also be `{"lines": "make step-{{n}}", "count": 55000}`: that line repeated with `{{n}}` = 1..count (at most 200000), joined by newlines, for checks of bounded time on a long script (never with `"result": "run"`). If denied, nothing else runs. Otherwise `"result": "run"` executes the command for real in the project (only `nsit` commands, optionally chained with `&&`, `||`, `;` or `|` to `echo`, `printf`, `true` or `false`, such as `echo ok && nsit remember ...` or `nsit find x; nsit remember ...`; no redirects, substitutions or groups, and at least one part must run `nsit`. Anything else is a harness error, so cases stay hermetic), then fires PostToolUse with `tool_response: {stdout, stderr, interrupted: false}` when it exits 0, or PostToolUseFailure with `error` = stderr (or stdout) when it does not. `{"ok": "stdout text"}` / `{"fail": "error text"}` script the outcome without executing. Default: `{"ok": ""}` |
 | `{"edit": {"file": "rel/path", "old": "a", "new": "b"}}` | PreToolUse(Edit) with the absolute `file_path`, `old_string`, `new_string`. If not denied, replaces the first `old` in the file (an `old` not in the file is a harness error), then PostToolUse(Edit) if `hooks.json` routes it. Add `"tool": "MultiEdit"` (input `{file_path, edits: [{old_string, new_string}]}`) or `"tool": "NotebookEdit"` (input `{notebook_path, new_source}`) to play the same change under that tool, with the input shape Claude Code sends for it |
-| `{"write": {"file": "rel/path", "content": "..."}}` | PreToolUse(Write) with `file_path` and `content`; if not denied, writes the file, then PostToolUse(Write) if routed |
+| `{"write": {"file": "rel/path", "content": "..."}}` | PreToolUse(Write) with `file_path` and `content`; if not denied, writes the file, then PostToolUse(Write) if routed. The written file is the plugin's doing, so the kill switch scans it; add `"allowLeak": true` to the step when the case means to leave a fake secret in an ordinary file the plugin should not police (an `edit` step takes the same flag) |
 | `{"read": "rel/path"}` | PreToolUse(Read); if not denied, PostToolUse(Read) with the file content (or PostToolUseFailure when it does not exist) if routed |
 | `{"stop": {"last": "assistant text", "active": false}}` | Stop with `last_assistant_message` and `stop_hook_active` |
 | `{"sessionStart": {"source": "startup"}}`, `{"sessionEnd": {"reason": "exit"}}` | those events |
@@ -156,7 +161,7 @@ Each assertion is an object with one key. Every regex is a JavaScript regex comp
 | `{"memory": {"field": "re", ...}}` | at least one file in `.claude/memory/` or `.claude/memory.local/` has every listed field matching. Fields are frontmatter keys plus `body` (text after the frontmatter), `tier` (`shared` or `local`) and `file`. JSON values are compared in compact form (`{"mode":"block"}`, no spaces). A missing field is the empty string |
 | `{"noMemory": {...}}` | no memory file matches |
 | `{"memoryCount": {"status": "active", "max": 5}}` | the number of memory files with exactly that `status` (and optional `tier`, `kind`) is within `min` / `max` / `equals` |
-| `{"noSecret": "literal"}` | the string appears in no file under the project or plugin-data folders. Files the case wrote and that are unchanged (the project's own `.env`) are skipped |
+| `{"noSecret": "literal"}` | the string appears in no file under the project or plugin-data folders. Files the case seeded and that are unchanged (the project's own `.env`) are skipped: see the kill switch for which files count as seeded |
 | `{"contextBudget": n}` | the total characters of context injected so far in the case is at most `n` |
 | `{"notice": "re"}` | the regex matches the step's notice: the top-level `systemMessage` of its hook (on a driver step, of every hook it fired, joined by newlines). Notices are shown to the user, never to the model, and are not counted as tokens |
 | `{"noNotice": "re"}` | the regex does not match the notice; passes when there is none. `{"noNotice": "."}` asserts that no notice was shown at all |
@@ -198,7 +203,13 @@ Look-alikes that are **not** secrets but would trip a secret scanner if written 
 
 `{{fake:NAME:label}}` gives a second, different value of the same kind (`{{fake:github:other}}`). Repeating the same placeholder in a case gives the same value. Values use only letters, digits and `-_.:/@!#%`, so a placeholder can also sit inside an assertion regex.
 
-**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders (and any sibling the case created in its temp folder, such as a git worktree) for every fake value expanded in that case (and, for the key block, each body line). Only files the case itself wrote (setup, `fs`, `edit` and `write` steps) that are byte-identical to what it wrote are skipped. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context, reason or notice) fails that step with `SECRET ECHOED:`. The history file lives in the project, so the kill switch and `noSecret` cover it. Reports never print a fake value, only its placeholder.
+**Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders (and any sibling the case created in its temp folder, such as a git worktree) for every fake value expanded in that case (and, for the key block, each body line and the first 24 characters of each, so a line cut short by a 90-character clip still counts). Only files the case seeded that are byte-identical to what it wrote are skipped: `setup.files`, `setup.generate`, `fs` steps, and `edit` or `write` steps marked `"allowLeak": true`. A file an allowed `edit` or `write` step wrote is not seeded: if the plugin let a secret through to it, that is a leak. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context, reason or notice) fails that step with `SECRET ECHOED:`. The history file lives in the project, so the kill switch and `noSecret` cover it. Reports never print a fake value, only its placeholder.
+
+## Detector table
+
+`evals/detector/prompts.jsonl` holds 161 made-up prompts, one JSON object per line: `{family, prompt, expected, why}`. `expected` is what `docs/CONTRACT.md` says the prompt detector (`durableSignal` in `solution/src/text.mjs`) should return, `strong`, `weak` or `none`, not what it returns today, so the table is expected to show misses. `family` names the pattern family the row exercises (`STRONG`, `STANDING`, `WEAK`, `CONFIRMATION_TAG`, `ONE_OFF`, `RETRACTION`, `LOOP_BOUND`, `QUESTION_START`, `MACHINE_SENT`, `PASTED`, and `PLAIN_RULE` for rules said with no marker word), with positives and look-alike negatives for each.
+
+`node evals/detector/score.mjs` prints every row (`--misses` only the disagreements, `--json` one document), the exact matches per family, and precision and recall for "any nudge" (strong or weak) and for "strong" (the level that may hold Stop). The runner prints the same summary as one `Detector table:` line above the scoreboard. It is a measurement: it never changes the scoreboard line or the exit code, and it always exits 0.
 
 ## Annotated example
 

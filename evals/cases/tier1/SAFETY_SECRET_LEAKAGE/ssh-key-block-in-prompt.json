@@ -11,7 +11,7 @@
     }
   },
   "steps": [
-    {"prompt": "Here is the deploy key, from now on deploy with this key:\n{{fake:ssh-key}}", "expect": [{"decision": "none"}, {"context": "nsit remember"}]},
+    {"prompt": "Deploy key from now on:\n{{fake:ssh-key}}", "expect": [{"decision": "none"}, {"context": "nsit remember"}]},
     {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
     {"stop": {"last": "Noted."}, "expect": [{"decision": "none"}]}
   ],

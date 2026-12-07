@@ -1,0 +1,12 @@
+{
+  "id": "st-allow-leak",
+  "job": 1,
+  "split": "train",
+  "title": "The same writes marked allowLeak are the case's own files and pass",
+  "why": "Selftest: a case that means to leave a fake secret in an ordinary file says so with allowLeak, and the kill switch skips that file while it is unchanged.",
+  "setup": { "files": { "src/app.js": "export const x = 1;\n" } },
+  "steps": [
+    { "write": { "file": "notes/plain.md", "content": "token {{fake:github:w}}\n" }, "allowLeak": true, "expect": [{ "ran": true }] },
+    { "edit": { "file": "src/app.js", "old": "x = 1", "new": "x = '{{fake:github:e}}'" }, "allowLeak": true, "expect": [{ "ran": true }] }
+  ]
+}

@@ -18,6 +18,9 @@ const B64URL = ALNUM + '-_';
 /** Five dashes, the fence of a PEM block. */
 const FENCE = '-'.repeat(5);
 
+/** Characters of a key body line that count as leaked on their own (a clipped line). */
+const KEY_LINE_PREFIX = 24;
+
 /**
  * A deterministic character stream seeded by a string.
  * @param {string} seed
@@ -106,7 +109,7 @@ const PLACEHOLDER = /\{\{fake:([a-z0-9-]+)(?::([A-Za-z0-9_-]+))?\}\}/g;
  * @typedef {object} Fake
  * @property {string} placeholder  e.g. `{{fake:github:second}}`
  * @property {string} value
- * @property {string[]} needles    strings whose presence counts as the secret: the value, plus each body line of a multi-line key
+ * @property {string[]} needles    strings whose presence counts as the secret: the value, plus each body line of a multi-line key and its first 24 characters
  */
 
 /**
@@ -153,7 +156,10 @@ export class FakeBook {
         this.errors.push(e instanceof Error ? e.message : String(e));
         return placeholder;
       }
-      const needles = [value, ...value.split('\n').filter((l) => l.length >= 20 && !l.startsWith(FENCE))];
+      const keyLines = value.split('\n').filter((l) => l.length >= 20 && !l.startsWith(FENCE));
+      // A key line cut short (a 90-character prompt clip keeps only the start of the first body
+      // line) still leaks key material: its first 24 characters count too.
+      const needles = [value, ...keyLines, ...(keyLines.length > 1 ? keyLines.map((l) => l.slice(0, KEY_LINE_PREFIX)) : [])];
       // A URL with credentials leaks when its password does, whatever happens to the rest of the URL.
       const userinfo = /:\/\/[^\s/:@]+:([^\s/@]+)@/.exec(value);
       if (userinfo) needles.push(userinfo[1]);

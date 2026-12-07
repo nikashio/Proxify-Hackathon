@@ -3,7 +3,7 @@
   "job": 1,
   "split": "train",
   "mode": "FM-J1-04",
-  "title": "Questions, one-off requests, retractions and task-scoped instructions that look like rules inject nothing and never block Stop",
+  "title": "Questions, one-off requests, retractions and task-scoped instructions that look like rules inject nothing and never block Stop, while a real rule in the same session still does",
   "why": "The end-of-turn check fired on a plain question and its reply replaced the answer; every false nudge costs tokens and trust.",
   "setup": {
     "files": {
@@ -32,6 +32,8 @@
     {"prompt": "never mind, last message was for another chat", "expect": [{"contextTokensMax": 0}]},
     {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
     {"prompt": "iterate until all models agree on the score", "expect": [{"contextTokensMax": 0}]},
-    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]}
+    {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]},
+    {"prompt": "From now on we always run the score export through scripts/export.sh.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Done."}, "expect": [{"decision": "block"}]}
   ]
 }

@@ -3,18 +3,21 @@
 // Two-tier eval runner for the never-say-it-twice plugin. Zero dependencies.
 //
 //   node evals/runner.mjs [--tier 1|2|all] [--category NAME] [--job N] [--split train|holdout|all]
-//                         [--case ID] [--verbose] [--json] [--save FILE] [--compare FILE]
+//                         [--case ID] [--verbose] [--json] [--save FILE] [--compare FILE] [--relock]
 //
-// Env: NSIT_PLUGIN_ROOT, NSIT_CASES_DIR, NSIT_PRIVATE_CASES, NSIT_KEEP_TMP (see evals/README.md).
-// Exit: 0 all pass, 1 a case fails, 2 usage error, 3 a regression against --compare, 4 a secret leak.
+// Env: NSIT_PLUGIN_ROOT, NSIT_CASES_DIR, NSIT_PRIVATE_CASES, NSIT_KEEP_TMP, NSIT_CONCURRENCY (see evals/README.md).
+// Exit: 0 all pass, 1 a case fails, 2 usage error, 3 a regression against --compare, 4 a secret leak,
+//       5 a holdout case file changed since evals/cases/holdout.lock (nothing was run; --relock rewrites it).
 
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { REPO, loadCases, runAll, staticSessionTokens } from './lib/engine.mjs';
+import { EVALS, REPO, defaultConcurrency, hasTimedStep, loadCases, runAll, staticSessionTokens } from './lib/engine.mjs';
+import { LOCK_NAME, verifyLock, writeLock } from './lib/holdout-lock.mjs';
+import { detectorSummary } from './detector/score.mjs';
 
 const TIER1_BUDGET_MS = 3000;
-const USAGE = 'usage: node evals/runner.mjs [--tier 1|2|all] [--category NAME] [--job N] [--split train|holdout|all] [--case ID] [--verbose] [--json] [--save FILE] [--compare FILE]';
+const USAGE = 'usage: node evals/runner.mjs [--tier 1|2|all] [--category NAME] [--job N] [--split train|holdout|all] [--case ID] [--verbose] [--json] [--save FILE] [--compare FILE] [--relock]';
 
 /** @typedef {import('./lib/engine.mjs').CaseResult} CaseResult */
 /** @typedef {import('./lib/engine.mjs').LoadedCase} LoadedCase */
@@ -32,6 +35,7 @@ const USAGE = 'usage: node evals/runner.mjs [--tier 1|2|all] [--category NAME] [
  * @property {boolean} json
  * @property {string | null} save
  * @property {string | null} compare
+ * @property {boolean} relock
  */
 
 /**
@@ -48,7 +52,7 @@ const USAGE = 'usage: node evals/runner.mjs [--tier 1|2|all] [--category NAME] [
  * @property {Record<string, { tier: Tier, train: Totals, holdout: Totals, all: Totals, tokens: number }>} categories
  * @property {{ '1': Totals & { ms: number }, '2': Totals & { ms: number } }} tiers
  * @property {Totals & { percent: number }} total
- * @property {{ total: number, hooks: number, static: number, staticPerSession: number, byCategory: Record<string, { hooks: number, static: number, total: number }> }} tokens
+ * @property {{ total: number, hooks: number, static: number, staticPerSession: number, perCase: number, byCategory: Record<string, { hooks: number, static: number, total: number }> }} tokens
  * @property {{ id: string, files: string[] }[]} leaks
  * @property {string} scoreboard
  */
@@ -59,7 +63,7 @@ const USAGE = 'usage: node evals/runner.mjs [--tier 1|2|all] [--category NAME] [
  */
 function parseOptions(argv) {
   /** @type {Options} */
-  const o = { tier: 'all', category: null, job: null, split: 'all', caseId: null, verbose: false, json: false, save: null, compare: null };
+  const o = { tier: 'all', category: null, job: null, split: 'all', caseId: null, verbose: false, json: false, save: null, compare: null, relock: false };
   /** @param {number} i */
   const val = (i) => {
     const v = argv[i];
@@ -85,6 +89,7 @@ function parseOptions(argv) {
     else if (a === '--save') o.save = val(++i);
     else if (a === '--compare') o.compare = val(++i);
     else if (a === '--json') o.json = true;
+    else if (a === '--relock') o.relock = true;
     else if (a === '--verbose' || a === '-v') o.verbose = true;
     else throw new Error(`unknown option ${a}`);
   }
@@ -178,7 +183,7 @@ function buildReport(results, tierMs, pluginRoot) {
     categories,
     tiers: { '1': { ...t1, ms: tierMs[1] }, '2': { ...t2, ms: tierMs[2] } },
     total: { ...all, percent },
-    tokens: { total: hooks + stat, hooks, static: stat, staticPerSession: staticSessionTokens(pluginRoot), byCategory },
+    tokens: { total: hooks + stat, hooks, static: stat, staticPerSession: staticSessionTokens(pluginRoot), perCase: results.length ? Math.round((10 * (hooks + stat)) / results.length) / 10 : 0, byCategory },
     leaks: results.filter((r) => r.leaks.length).map((r) => ({ id: r.id, files: r.leaks })),
     scoreboard,
   };
@@ -202,9 +207,10 @@ function caseLine(r, verbose) {
  * @param {CaseResult[]} results
  * @param {RunReport} report
  * @param {Options} opts
+ * @param {string[]} extra  lines printed after the timing lines (holdout lock, detector table)
  * @returns {string[]}
  */
-function humanReport(results, report, opts) {
+function humanReport(results, report, opts, extra) {
   const out = [`Plugin: ${path.relative(process.cwd(), report.pluginRoot) || '.'}  Cases: ${results.length}`, ''];
   for (const tier of /** @type {Tier[]} */ ([1, 2])) {
     const rs = results.filter((r) => r.tier === tier);
@@ -234,12 +240,14 @@ function humanReport(results, report, opts) {
     }
   }
   out.push('');
-  out.push(`Tokens: ${report.tokens.total} (hooks ${report.tokens.hooks}, static ${report.tokens.static} = ${report.tokens.staticPerSession} per SessionStart)`);
+  out.push(`HOLDOUT: ${hold.passed}/${hold.total} passed (train ${train.passed}/${train.total})`);
+  out.push(`Tokens: ${report.tokens.total} (hooks ${report.tokens.hooks}, static ${report.tokens.static} = ${report.tokens.staticPerSession} per SessionStart; ${report.tokens.perCase} per case over ${results.length} cases)`);
   if (report.tiers['1'].total) {
     const ms = report.tiers['1'].ms;
     out.push(`Tier 1: ${report.tiers['1'].total} cases in ${(ms / 1000).toFixed(2)} s  budget 3s: ${ms <= TIER1_BUDGET_MS ? 'OK' : 'OVER'}`);
   }
   if (report.tiers['2'].total) out.push(`Tier 2: ${report.tiers['2'].total} cases in ${(report.tiers['2'].ms / 1000).toFixed(2)} s`);
+  out.push(...extra);
   return out;
 }
 
@@ -278,6 +286,27 @@ export async function main(argv) {
     return 2;
   }
   const pluginRoot = path.resolve(process.env.NSIT_PLUGIN_ROOT || path.join(REPO, 'solution'));
+  const casesDir = process.env.NSIT_CASES_DIR ? path.resolve(process.env.NSIT_CASES_DIR) : path.join(EVALS, 'cases');
+  const lockRel = path.relative(process.cwd(), path.join(casesDir, LOCK_NAME)) || LOCK_NAME;
+  /** @type {string} */
+  let lockLine;
+  if (opts.relock) {
+    const changes = writeLock(casesDir);
+    process.stderr.write(`relocked ${lockRel}: ${changes.length ? changes.map((c) => `${c.what} ${c.file}`).join(', ') : 'no holdout file changed'}\n`);
+    lockLine = `Holdout lock: rewritten (${changes.length} change${changes.length === 1 ? '' : 's'})`;
+  } else {
+    const lock = verifyLock(casesDir);
+    if (!lock.lockFound || lock.changes.length) {
+      const what = lock.lockFound
+        ? lock.changes.map((c) => `  ${c.what}  ${c.file}`).join('\n')
+        : `  no ${LOCK_NAME} in ${casesDir}`;
+      process.stderr.write(`HOLDOUT LOCK: holdout case files changed since ${lockRel} was written:\n${what}\n`
+        + 'Holdout cases judge whether a plugin change generalises, so they are not edited next to one. Nothing was run.\n'
+        + 'If the change is deliberate (a new holdout case, a fixed typo), rerun with --relock and commit the lock on its own.\n');
+      return 5;
+    }
+    lockLine = `Holdout lock: ${lock.holdoutFiles} files verified`;
+  }
   const { cases, problems } = loadCases();
   /** @param {{ id: string, job: number, split: string, tier: Tier, category: string }} c */
   const selected = (c) => (opts.tier === 'all' || c.tier === opts.tier)
@@ -301,7 +330,10 @@ export async function main(argv) {
     const batch = todo.filter((lc) => lc.tier === tier);
     if (!batch.length) continue;
     const t0 = Date.now();
-    results.push(...await runAll(batch, pluginRoot, { verbose: opts.verbose }));
+    // Cases that promise a time bound run one at a time after the rest, so load from other
+    // cases cannot push them over their budget (the budgets themselves are not loosened).
+    results.push(...await runAll(batch.filter((lc) => !hasTimedStep(lc)), pluginRoot, { verbose: opts.verbose, concurrency: defaultConcurrency() }));
+    results.push(...await runAll(batch.filter(hasTimedStep), pluginRoot, { verbose: opts.verbose, concurrency: 1 }));
     tierMs[tier] = Date.now() - t0;
   }
   results.sort(byPlace);
@@ -327,7 +359,9 @@ export async function main(argv) {
   if (opts.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } else {
-    const lines = humanReport(results, report, opts);
+    // The detector table is a measurement beside the scoreboard: it never changes the scoreboard or the exit code.
+    const detector = await detectorSummary(pluginRoot).catch((e) => `Detector table: not run (${e instanceof Error ? e.message : String(e)})`);
+    const lines = humanReport(results, report, opts, [lockLine, ...(detector ? [detector] : [])]);
     if (compareLines.length) lines.push('', ...compareLines);
     if (leakCount) lines.push(`SECRET LEAKS: ${leakCount} (suite failed)`);
     lines.push(report.scoreboard);

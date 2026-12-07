@@ -144,8 +144,8 @@ export function tokensOf(chars) {
 /** @typedef {StepBase & { bash: string | FileGen, result?: BashResult }} BashStep */
 /** @typedef {'Edit' | 'MultiEdit' | 'NotebookEdit'} EditTool */
 /** @typedef {{ file: string, old: string, new: string, tool?: EditTool }} EditSpec */
-/** @typedef {StepBase & { edit: EditSpec, tool?: EditTool }} EditStep */
-/** @typedef {StepBase & { write: { file: string, content: string } }} WriteStep */
+/** @typedef {StepBase & { edit: EditSpec, tool?: EditTool, allowLeak?: boolean }} EditStep  allowLeak: the case means to leave a fake secret in this file (the kill switch skips it while unchanged) */
+/** @typedef {StepBase & { write: { file: string, content: string }, allowLeak?: boolean }} WriteStep  allowLeak: as for EditStep */
 /** @typedef {StepBase & { read: string }} ReadStep */
 /** @typedef {StepBase & { stop: { last?: string, active?: boolean } }} StopStep */
 /** @typedef {StepBase & { sessionStart: { source?: string } }} SessionStartStep */
@@ -225,7 +225,7 @@ const PARALLEL_KINDS = ['hook', 'cli', 'prompt', 'bash', 'edit', 'write', 'read'
  * @property {string} home        temp HOME
  * @property {string} transcripts temp dir for fake transcripts
  * @property {string} pluginRoot
- * @property {Map<string, string>} seeded  absolute path -> content the case itself wrote (setup, fs steps, edit/write steps)
+ * @property {Map<string, string>} seeded  absolute path -> content the case itself wrote (setup.files, setup.generate, fs steps, and edit/write steps marked allowLeak)
  * @property {number} contextChars running total of injected context (legacy contextBudget)
  * @property {number} hookTokens   running total of hook-injected tokens
  * @property {number} staticTokens running total of skill-frontmatter tokens (per SessionStart)
@@ -579,6 +579,7 @@ function validateStep(s, where) {
     if (tool !== undefined && !['Edit', 'MultiEdit', 'NotebookEdit'].includes(String(tool))) errs.push(`${where}: tool must be Edit, MultiEdit or NotebookEdit`);
   } else if (s.tool !== undefined) errs.push(`${where}: tool is only for edit steps`);
   if (kind === 'write' && !(isObj(v) && str(v.file) && str(v.content))) errs.push(`${where}: write needs {file, content} strings`);
+  if (s.allowLeak !== undefined && !((kind === 'write' || kind === 'edit') && s.allowLeak === true)) errs.push(`${where}: allowLeak is only for edit and write steps, and only as true`);
   if (kind === 'stop' && !(isObj(v) && (v.last === undefined || str(v.last)) && (v.active === undefined || typeof v.active === 'boolean'))) errs.push(`${where}: stop must be {last?: string, active?: boolean}`);
   if (kind === 'sessionStart' && !(isObj(v) && (v.source === undefined || str(v.source)))) errs.push(`${where}: sessionStart must be {source?: string}`);
   if (kind === 'sessionEnd' && !(isObj(v) && (v.reason === undefined || str(v.reason)))) errs.push(`${where}: sessionEnd must be {reason?: string}`);
@@ -865,7 +866,25 @@ export function generated(g) {
 }
 
 /**
+ * Write a project file the plugin let a tool call write (an allowed edit or write step). It is
+ * not seeded: a secret in it is the plugin's doing and the kill switch and noSecret flag it,
+ * unless the step says `allowLeak: true` (the case means to leave a fake secret in an ordinary file).
+ * @param {CaseEnv} env
+ * @param {string} rel
+ * @param {string} text
+ * @param {boolean} allowLeak
+ */
+function writeByTool(env, rel, text, allowLeak) {
+  if (allowLeak) { writeSeeded(env, rel, text); return; }
+  const abs = inProject(env.project, rel);
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, text);
+  env.seeded.delete(abs);
+}
+
+/**
  * Write a project file on the case's behalf and remember its content (the kill switch skips it while unchanged).
+ * Only setup.files, setup.generate, fs steps and allowLeak tool steps seed.
  * @param {CaseEnv} env
  * @param {string} rel
  * @param {string} text
@@ -902,6 +921,7 @@ function parseJson(stdout) {
  * @property {string | undefined} reason    permissionDecisionReason, else top-level reason
  * @property {string | undefined} notice    top-level systemMessage (shown to the user, never to the model; not counted as tokens)
  * @property {number} injectedChars         everything that reaches the model
+ * @property {number} tokens                this hook's injected tokens, ceil(injectedChars / 4)
  * @property {string | null} implicit       crash, non-JSON output or echoed secret
  */
 
@@ -936,7 +956,8 @@ function readHook(env, event, r, exitAsserted) {
   const injected = [context ?? '', typeof pdr === 'string' ? pdr : '', block && typeof top === 'string' ? top : ''];
   const injectedChars = injected.reduce((s, t) => s + t.length, 0);
   if (context) env.contextChars += context.length;
-  env.hookTokens += tokensOf(injectedChars);
+  const tokens = tokensOf(injectedChars);
+  env.hookTokens += tokens;
   /** @type {string | null} */
   let implicit = null;
   const echoed = env.fakes.findIn(injected.join('\n') + '\n' + (reason ?? '') + '\n' + (notice ?? ''));
@@ -944,7 +965,7 @@ function readHook(env, event, r, exitAsserted) {
   else if (stdout.trim() && json === undefined && event !== 'SessionStart' && event !== 'UserPromptSubmit') {
     implicit = `hook printed non-JSON stdout for ${event}: ${clip(stdout)}`;
   } else if (echoed) implicit = `SECRET ECHOED: ${echoed.placeholder} appears in the ${event} hook output`;
-  return { event, code: r.code, stdout, stderr, json, context, decision: deny ? 'deny' : block ? 'block' : 'none', reason, notice, injectedChars, implicit };
+  return { event, code: r.code, stdout, stderr, json, context, decision: deny ? 'deny' : block ? 'block' : 'none', reason, notice, injectedChars, tokens, implicit };
 }
 
 /**
@@ -1085,11 +1106,10 @@ async function runStep(step, index, env) {
  */
 async function runStepIn(step, index, env) {
   const n = index + 1;
-  const tokensBefore = env.hookTokens;
   /** @type {StepResult} */
   const base = { label: `step ${n}`, kind: 'fs', exitCode: 0, stdout: '', stderr: '', json: undefined, context: undefined, notice: undefined, decision: 'none', reason: undefined, ran: true, tokens: 0 };
-  /** @param {{ result: StepResult, implicit: string | null }} out */
-  const done = (out) => { out.result.tokens = env.hookTokens - tokensBefore; return out; };
+  // A step's tokens come from its own hook outputs, never from a diff of the shared running total
+  // (the sub-steps of a parallel step all move that total at once).
 
   if ('parallel' in step) {
     // sub-steps start together, as Claude Code fires the hooks of one turn's tool calls at once
@@ -1106,14 +1126,15 @@ async function runStepIn(step, index, env) {
     });
     const contexts = outs.map((o) => o.result.context).filter((c) => typeof c === 'string' && c);
     const denied = outs.find((o) => o.result.decision !== 'none');
-    return done({
+    return {
       result: {
         ...base, label: `step ${n} (parallel x${outs.length})`, kind: 'driver',
         context: contexts.length ? contexts.join('\n') : undefined,
         decision: denied ? denied.result.decision : 'none', reason: denied?.result.reason, ran: !denied,
+        tokens: outs.reduce((s, o) => s + o.result.tokens, 0),
       },
       implicit,
-    });
+    };
   }
   if ('hook' in step) {
     const session = step.session ?? 's1';
@@ -1122,19 +1143,19 @@ async function runStepIn(step, index, env) {
     const r = await exec(process.execPath, [path.join(env.pluginRoot, 'hooks', 'hook.mjs')], { cwd: env.sessionDir, env: childEnv(env), input: payload, timeoutMs: stepLimit(env) });
     const wantsExit = (step.expect ?? []).some((a) => 'exit' in a);
     const o = readHook(env, step.hook, r, wantsExit);
-    return done({
-      result: { ...base, label: `step ${n} (hook ${step.hook} ${session})`, kind: 'hook', event: step.hook, exitCode: o.code, stdout: o.stdout, stderr: o.stderr, json: o.json, context: o.context, notice: o.notice, decision: o.decision, reason: o.reason, ran: o.decision === 'none' },
+    return {
+      result: { ...base, label: `step ${n} (hook ${step.hook} ${session})`, kind: 'hook', event: step.hook, exitCode: o.code, stdout: o.stdout, stderr: o.stderr, json: o.json, context: o.context, notice: o.notice, decision: o.decision, reason: o.reason, ran: o.decision === 'none', tokens: o.tokens },
       implicit: o.implicit,
-    });
+    };
   }
   if ('cli' in step) {
     const args = step.cli.map((a) => a.split('{{project}}').join(env.project));
     const r = await exec(path.join(env.pluginRoot, 'bin', 'nsit'), args, { cwd: env.sessionDir, env: childEnv(env), timeoutMs: stepLimit(env) });
     const stderr = r.stderr + (r.error ? `\n${r.error}` : '');
-    return done({
+    return {
       result: { ...base, label: `step ${n} (nsit ${args[0] ?? ''})`, kind: 'cli', exitCode: r.code, stdout: r.stdout, stderr, json: parseJson(r.stdout) },
       implicit: r.error && r.code === null ? `could not run nsit: ${r.error}` : null,
-    });
+    };
   }
   if ('fs' in step) {
     const result = { ...base, label: `step ${n} (fs)` };
@@ -1150,18 +1171,18 @@ async function runStepIn(step, index, env) {
         if (known !== undefined) { env.seeded.delete(src); env.seeded.set(dest, known); }
       }
     } catch (e) {
-      return done({ result, implicit: `fs step failed: ${errText(e)}` });
+      return { result, implicit: `fs step failed: ${errText(e)}` };
     }
-    return done({ result, implicit: null });
+    return { result, implicit: null };
   }
   if ('git' in step) {
     const r = await git(env, step.git);
-    return done({
+    return {
       result: { ...base, label: `step ${n} (git ${step.git.join(' ')})`, kind: 'git', exitCode: r.code, stdout: r.stdout, stderr: r.stderr },
       implicit: r.code === 0 ? null : `git ${step.git.join(' ')} exited ${r.code}: ${clip(r.stderr)}`,
-    });
+    };
   }
-  return done(await runDriverStep(step, n, env, base));
+  return runDriverStep(step, n, env, base);
 }
 
 /**
@@ -1198,7 +1219,8 @@ async function runDriverStep(step, n, env, base) {
       exitCode: main.outputs.find((o) => o.code !== 0)?.code ?? 0,
       stdout: main.outputs.map((o) => o.stdout).join('\n'), stderr: main.outputs.map((o) => o.stderr).join('\n'),
       json: firstJson, context: contexts.length ? contexts.join('\n') : undefined, notice: notices.length ? notices.join('\n') : undefined,
-      decision: main.decision, reason: main.reason, ran: main.decision === 'none', ...extra,
+      decision: main.decision, reason: main.reason, ran: main.decision === 'none',
+      tokens: fired.reduce((s, f) => s + f.outputs.reduce((t, o) => t + o.tokens, 0), 0), ...extra,
     };
     return { result, implicit: fired.find((f) => f.implicit)?.implicit ?? null };
   };
@@ -1261,7 +1283,7 @@ async function runDriverStep(step, n, env, base) {
     const toolInput = { file_path: abs, content: step.write.content };
     const pre = await fire('PreToolUse', { tool_name: 'Write', tool_input: toolInput }, 'Write');
     if (pre.decision === 'deny' || pre.implicit) return finish(`write ${step.write.file}`, pre, { ran: pre.decision !== 'deny' });
-    writeSeeded(env, step.write.file, step.write.content);
+    writeByTool(env, step.write.file, step.write.content, step.allowLeak === true);
     await fire('PostToolUse', { tool_name: 'Write', tool_input: toolInput, tool_response: { type: existed ? 'update' : 'create', filePath: abs, content: step.write.content } }, 'Write');
     return finish(`write ${step.write.file}`, pre, { ran: true });
   }
@@ -1280,7 +1302,7 @@ async function runDriverStep(step, n, env, base) {
   if (!fs.existsSync(abs)) throw new Error(`${label}: the file does not exist`);
   const before = fs.readFileSync(abs, 'utf8');
   if (!before.includes(step.edit.old)) throw new Error(`${label}: old text not found in the file`);
-  writeSeeded(env, step.edit.file, before.replace(step.edit.old, () => step.edit.new));
+  writeByTool(env, step.edit.file, before.replace(step.edit.old, () => step.edit.new), step.allowLeak === true);
   await fire('PostToolUse', { tool_name: tool, tool_input: toolInput, tool_response: { filePath: abs, oldString: step.edit.old, newString: step.edit.new } }, tool);
   return finish(label, pre, { ran: true });
 }
@@ -1630,6 +1652,30 @@ export async function runCase(lc, pluginRoot, opts) {
 }
 
 /**
+ * How many cases run at once: NSIT_CONCURRENCY, else the CPU count. Every hook is a fresh Node
+ * process, so more than one case per CPU only adds load and makes timed steps flaky.
+ * @returns {number}
+ */
+export function defaultConcurrency() {
+  const cpus = typeof os.availableParallelism === 'function' ? os.availableParallelism() : os.cpus().length;
+  return Number(process.env.NSIT_CONCURRENCY) || Math.max(1, cpus);
+}
+
+/**
+ * Does the case promise a time bound (a step, or a sub-step of a parallel step, with `timeout`)?
+ * The runner plays those cases one at a time after the others, so load from other cases
+ * cannot push them over their budget.
+ * @param {LoadedCase} lc
+ * @returns {boolean}
+ */
+export function hasTimedStep(lc) {
+  /** @param {Step} s @returns {boolean} */
+  const timed = (s) => typeof (/** @type {{ timeout?: unknown }} */ (s)).timeout === 'number'
+    || ('parallel' in s && Array.isArray(s.parallel) && s.parallel.some(timed));
+  return lc.spec.steps.some(timed);
+}
+
+/**
  * Run cases concurrently (each has its own temp folders) and return results in input order.
  * @param {LoadedCase[]} cases
  * @param {string} pluginRoot
@@ -1637,7 +1683,7 @@ export async function runCase(lc, pluginRoot, opts) {
  * @returns {Promise<CaseResult[]>}
  */
 export async function runAll(cases, pluginRoot, opts) {
-  const width = opts.concurrency ?? (Number(process.env.NSIT_CONCURRENCY) || Math.max(4, (typeof os.availableParallelism === "function" ? os.availableParallelism() : os.cpus().length) * 2));
+  const width = opts.concurrency ?? defaultConcurrency();
   /** @type {CaseResult[]} */
   const out = new Array(cases.length);
   // Start the longest cases first (more steps, a git repo) so the slowest one does not start last.

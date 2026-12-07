@@ -10,7 +10,9 @@
   },
   "steps": [
     { "hook": "SessionStart", "input": { "source": "startup" } },
-    { "hook": "UserPromptSubmit", "input": { "prompt": "Please write commit messages in plain present tense with no emoji. Emoji make git log noisy to scan." } },
+    { "hook": "UserPromptSubmit", "input": { "prompt": "Please write commit messages in plain present tense with no emoji. Emoji make git log noisy to scan." }, "expect": [
+      { "context": "nsit remember" }
+    ] },
     { "cli": ["remember", "--kind", "rule", "--rule", "Write commit messages in plain present tense, with no emoji.", "--why", "Emoji make git log noisy to scan", "--who", "Dana"], "expect": [
       { "exit": 0 }
     ] },
