@@ -181,7 +181,7 @@ Word overlap is the Jaccard index over content words (lowercased, stopwords drop
 | `nsit prune [--days N] [--sessions N] [--apply] [--json]` | **(v1)** lists active memories with zero recalls, warnings or blocks across sessions (defaults: `--days 14 --sessions 5`); with `--apply`, retires them with an `unused:` reason |
 | `nsit verify [ID] [--json]` | **(v1)** runs the shell check stored in each active memory's `--verify` field (exits 0 when all pass, 1 when any fails); secret values in `--verify` are refused on save and output is redacted |
 
-**`nsit lint`** reads `CLAUDE.md`, nested `CLAUDE.md` files, `.claude/rules/**` and the store. **(fixed here)** One finding per line:
+**`nsit lint`** reads `CLAUDE.md`, nested `CLAUDE.md` files, `.claude/rules/**` and the store. **(fixed here)** It does not enter a folder that has its own `.git` file or folder (a linked worktree under `.claude/worktrees`, a submodule, a nested clone): that is another checkout, linted when a session runs inside it. **(fixed here)** One finding per line:
 
 ```
 <file>[:<line>]: <kind>: <message>

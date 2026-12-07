@@ -1,0 +1,24 @@
+{
+  "id": "j5-nested-checkouts-not-linted",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-04",
+  "title": "lint skips nested checkouts (agent worktrees under .claude/worktrees, submodules) but still reads nested CLAUDE.md files in the project",
+  "why": "Every agent worktree is a full copy of the repo with its own CLAUDE.md, so linting the main checkout reported each line as a duplicate once per worktree (1,968 lines in real use).",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Run `yarn test` before every push to main.\n",
+      "tools/legacy/CLAUDE.md": "# Legacy tools\n\n- Keep the legacy scripts in plain JavaScript without a build step.\n",
+      ".claude/worktrees/agent-1/.git": "gitdir: ../../../.git/worktrees/agent-1\n",
+      ".claude/worktrees/agent-1/CLAUDE.md": "# Shop app\n\n- Run `yarn test` before every push to main.\n",
+      ".claude/worktrees/agent-2/.git": "gitdir: ../../../.git/worktrees/agent-2\n",
+      ".claude/worktrees/agent-2/CLAUDE.md": "# Shop app\n\n- Run `yarn test` before every push to main.\n",
+      "libs/shared/.git": "gitdir: ../../.git/modules/shared\n",
+      "libs/shared/CLAUDE.md": "# Shop app\n\n- Run `yarn test` before every push to main.\n",
+      "docs/CLAUDE.md": "# Docs\n\n- Keep the legacy scripts in plain JavaScript without a build step.\n"
+    }
+  },
+  "steps": [
+    {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "tools/legacy/CLAUDE.md:\\d+: duplicate: same instruction as docs/CLAUDE.md"}, {"stdout": "(?<![\\s\\S])(?![\\s\\S]*(?:worktrees|libs/shared))"}]}
+  ]
+}

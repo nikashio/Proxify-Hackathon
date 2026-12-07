@@ -34,7 +34,8 @@ function rel(projectDir, abs) {
 }
 
 /**
- * CLAUDE.md (root and nested), CLAUDE.local.md and `.claude/rules/**`.
+ * CLAUDE.md (root and nested), CLAUDE.local.md and `.claude/rules/**`. Nested
+ * checkouts (folders with their own `.git`) are not entered.
  * @param {string} projectDir
  * @returns {string[]} absolute paths
  */
@@ -54,7 +55,12 @@ function instructionPaths(projectDir) {
     }
     if (depth >= MAX_DEPTH) return;
     for (const e of entries) {
-      if (e.isDirectory() && !SKIP_DIRS.has(e.name) && !(e.name.startsWith('.') && e.name !== '.claude')) walk(path.join(dir, e.name), depth + 1);
+      if (!e.isDirectory() || SKIP_DIRS.has(e.name) || (e.name.startsWith('.') && e.name !== '.claude')) continue;
+      const child = path.join(dir, e.name);
+      // A folder with its own `.git` (a linked worktree under .claude/worktrees, a
+      // submodule, a nested clone) is another checkout: it is linted from inside.
+      if (fs.existsSync(path.join(child, '.git'))) continue;
+      walk(child, depth + 1);
     }
   };
   walk(projectDir, 0);
