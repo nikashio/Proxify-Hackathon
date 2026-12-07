@@ -638,7 +638,8 @@ export async function onPostToolUseFailure(input, ctx, j) {
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
   const tool = input.tool_name ?? '';
-  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir), 60);
+  // a secret the command carries is removed from the error too, where it may be echoed back ("Invalid key <value>")
+  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir, head(command, 500)), 60);
   if (tool === 'Bash' && command) announceCli(ctx, state, command, j);
   if (tool === 'Bash' && command && runsNsitRemember(command)) {
     // a refused nsit remember (duplicate, conflict) still counts as handled at Stop

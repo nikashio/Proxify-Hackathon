@@ -439,15 +439,23 @@ function scan(text, projectDir) {
 }
 
 /**
- * Replace every secret in text with `[redacted]`.
+ * Replace every secret in text with `[redacted]`. With `source` (a command whose error is
+ * `text`), every secret value found in `source` is also replaced wherever it reappears in
+ * `text`, even where `text` alone gives no sign it is a secret ("Invalid key <value>").
  * @param {string} text
  * @param {string} projectDir
+ * @param {string} [source]
  * @returns {string}
  */
-export function redact(text, projectDir) {
+export function redact(text, projectDir, source = '') {
   if (!text) return text;
   const hits = findSecrets(text, projectDir);
+  for (const h of source ? findSecrets(source, projectDir) : []) {
+    const value = source.slice(h.index, h.index + h.length);
+    for (let i = text.indexOf(value); i !== -1; i = text.indexOf(value, i + value.length)) hits.push({ kind: h.kind, index: i, length: value.length });
+  }
   if (!hits.length) return text;
+  hits.sort((a, b) => a.index - b.index);
   /** @type {{ start: number, end: number }[]} */
   const spans = [];
   for (const h of hits) {
