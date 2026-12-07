@@ -1,0 +1,108 @@
+{
+  "id": "j3-subagent-start-gets-global-memories",
+  "job": 3,
+  "split": "train",
+  "title": "A starting subagent gets the active global memories, and no scoped, retired, ended or stale memory, capture reminder or proposals line",
+  "why": "Session start context never reaches a subagent, so an Explore or general-purpose agent broke project-wide rules the main agent knew.",
+  "setup": {
+    "files": {
+      "docs/cart-v2.md": "# Cart v2\n",
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/money-integer-cents.md": "---\nid: money-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: Float rounding caused a one-cent mismatch with the payment provider\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nKeep money as integer cents in every module; never use floats for prices.\nWhy: Float rounding caused a one-cent mismatch with the payment provider.\n",
+      ".claude/memory/deploy-through-script.md": "---\nid: deploy-through-script\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-20\nwhy: Manual deploys skipped the smoke tests\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nDeploy only with scripts/deploy.sh, never by hand.\nWhy: Manual deploys skipped the smoke tests.\n",
+      ".claude/memory/checkout-tax-helper.md": "---\nid: checkout-tax-helper\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-01\nwhy: Inline tax math drifted from the finance spreadsheet\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout compute tax with taxFor() only.\nWhy: Inline tax math drifted from the finance spreadsheet.\n",
+      ".claude/memory/format-dates-moment.md": "---\nid: format-dates-moment\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-11-25\nwhy: The team picked moment in 2024\nsource: user message, session s0\nscope: {\"global\":true}\nretiredReason: replaced by date-fns\nstrikes: 0\n---\nFormat dates with the moment library.\nWhy: The team picked moment in 2024.\n",
+      ".claude/memory/freeze-cart-api.md": "---\nid: freeze-cart-api\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-28\nwhy: Mobile clients pin the v1 cart shape\nsource: user message, session s0\nscope: {\"global\":true}\nuntil: {\"fileExists\":\"docs/cart-v2.md\"}\nstrikes: 0\n---\nDo not change the cart API until the v2 notes land.\nWhy: Mobile clients pin the v1 cart shape.\n",
+      ".claude/memory.local/history.jsonl": "{\"t\":\"2026-12-01T10:00:00.000Z\",\"session\":\"s0\",\"via\":\"hook\",\"event\":\"Stop\",\"type\":\"missed\",\"detail\":\"possible rule not saved: \\\"from now on every cart change gets a changelog line\\\"\"}\n",
+      ".claude/memory/legacy-cart-adapter.md": "---\nid: legacy-cart-adapter\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-29\nwhy: The old checkout still calls it\nsource: user message, session s0\nscope: {\"global\":true}\nanchors: [\"src/legacy/cart-adapter.js\"]\nstrikes: 0\n---\nRoute old cart calls through the legacy cart adapter.\nWhy: The old checkout still calls it.\n"
+    }
+  },
+  "steps": [
+    {
+      "subagentStart": {
+        "agent_id": "a6c7fcd59a2b52c10",
+        "agent_type": "general-purpose"
+      },
+      "expect": [
+        {
+          "context": "^Project memories:"
+        },
+        {
+          "context": "integer cents"
+        },
+        {
+          "context": "one-cent mismatch"
+        },
+        {
+          "context": "scripts/deploy\\.sh[\\s\\S]*\\(Dana, 2026-11-20\\) \\[deploy-through-script\\][\\s\\S]*integer cents"
+        },
+        {
+          "noContext": "taxFor"
+        },
+        {
+          "noContext": "moment"
+        },
+        {
+          "noContext": "cart API"
+        },
+        {
+          "noContext": "legacy cart adapter"
+        },
+        {
+          "noContext": "nsit remember"
+        },
+        {
+          "noContext": "earlier sessions|proposals"
+        },
+        {
+          "noContext": "needs review"
+        },
+        {
+          "contextTokensMax": 1000
+        },
+        {
+          "notice": "marked \\[legacy-cart-adapter\\] stale"
+        },
+        {
+          "history": {
+            "event": "SubagentStart",
+            "type": "recalled",
+            "ids": "deploy-through-script,money-integer-cents",
+            "detail": "^2 for subagent general-purpose$"
+          }
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s2",
+      "expect": [
+        {
+          "context": "earlier sessions"
+        },
+        {
+          "context": "nsit remember"
+        },
+        {
+          "context": "Stale, needs review"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^freeze-cart-api$",
+        "status": "^retired$"
+      }
+    },
+    {
+      "memory": {
+        "id": "^legacy-cart-adapter$",
+        "status": "^stale$"
+      }
+    }
+  ]
+}

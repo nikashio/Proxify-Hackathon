@@ -141,6 +141,9 @@ Session-driver steps play a tool call, prompt or lifecycle event the way Claude 
 | `{"read": "rel/path"}` | PreToolUse(Read); if not denied, PostToolUse(Read) with the file content (or PostToolUseFailure when it does not exist) if routed |
 | `{"stop": {"last": "assistant text", "active": false}}` | Stop with `last_assistant_message` and `stop_hook_active` |
 | `{"sessionStart": {"source": "startup"}}`, `{"sessionEnd": {"reason": "exit"}}` | those events |
+| `{"subagentStart": {"agent_id": "a1", "agent_type": "Explore"}}` | SubagentStart, as Claude Code fires it when a subagent starts (both fields optional, with defaults) |
+
+A `prompt`, `bash`, `edit`, `write`, `read` or `stop` step may carry `"agent": {"id": "a1", "type": "general-purpose"}`: its events are played as fired inside that subagent, with the session's `session_id` plus `agent_id` and `agent_type`, the way Claude Code sends them.
 
 Any step can carry `"expect": [...]`. A hook fails the step on its own if it exits non-zero (unless a raw `hook` step asserts `exit`), or prints non-JSON on stdout for an event other than SessionStart and UserPromptSubmit. A failing `fs` or `git` step fails the case. A case stops at its first failure, and that failure is what gets reported.
 

@@ -74,13 +74,49 @@ function memoryLine(m, withWho) {
 }
 
 /**
+ * Key of a memory in the session's shown list. A subagent's hooks carry the main
+ * session's id plus `agent_id`, so its key is qualified by the agent; a newline cannot
+ * occur in a memory id (one frontmatter line), so the two never collide.
+ * @param {HookInput} input
+ * @param {string} id
+ * @returns {string}
+ */
+function shownKey(input, id) {
+  return typeof input.agent_id === 'string' && input.agent_id ? `${input.agent_id}\n${id}` : id;
+}
+
+/**
+ * Was this memory already shown to the agent that fired this hook, this session?
+ * @param {import('./scratch.mjs').SessionState} state
+ * @param {HookInput} input
+ * @param {string} id
+ * @returns {boolean}
+ */
+function wasShown(state, input, id) {
+  return state.injected.includes(shownKey(input, id));
+}
+
+/**
+ * Record a memory as shown to the agent that fired this hook.
+ * @param {import('./scratch.mjs').SessionState} state
+ * @param {HookInput} input
+ * @param {string} id
+ * @returns {void}
+ */
+function markShown(state, input, id) {
+  const key = shownKey(input, id);
+  if (!state.injected.includes(key)) state.injected.push(key);
+}
+
+/**
  * Lines for scoped memories, most recent first, within the per-call budget; the ones
- * shown are marked as injected, the rest stay unshown for the next matching call.
+ * shown are marked as injected for this agent, the rest stay unshown for the next matching call.
  * @param {Memory[]} list
  * @param {import('./scratch.mjs').SessionState} state
+ * @param {HookInput} input
  * @returns {{ lines: string[], shown: string[], deferred: string[] }}
  */
-function injectWithinBudget(list, state) {
+function injectWithinBudget(list, state, input) {
   if (!list.length) return { lines: [], shown: [], deferred: [] };
   const sorted = [...list].sort((x, y) => (y.when || '').localeCompare(x.when || ''));
   const lines = ['Project memory:'];
@@ -90,7 +126,7 @@ function injectWithinBudget(list, state) {
     if (lines.length > 1 && used + line.length + 1 > INJECT_MAX_CHARS) break;
     lines.push(line);
     used += line.length + 1;
-    state.injected.push(m.id);
+    markShown(state, input, m.id);
   }
   const more = sorted.length - (lines.length - 1);
   if (more > 0) lines.push(`- ${more} more memories match; they come up at the next matching call.`);
@@ -209,6 +245,43 @@ export async function onSessionStart(input, ctx, j) {
   return context('SessionStart', lines.join('\n'));
 }
 
+/** SubagentStart context: the contract allows 1,000 tokens; stay under, as SessionStart does. */
+const SUBAGENT_START_MAX_CHARS = 900 * 4;
+
+/** @type {Handler} Give a starting subagent the active global memories (SessionStart context does not reach it). */
+export async function onSubagentStart(input, ctx, j) {
+  const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
+  const globals = loadMemories(ctx.projectDir).filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
+  if (!globals.length) return undefined;
+  const { stillActive } = await loadCheck();
+  const status = noteStatus(j);
+  // room for the heading and the closing "more" line
+  let used = 200;
+  /** @type {string[]} */
+  const memLines = [];
+  /** @type {string[]} */
+  const shown = [];
+  let more = 0;
+  for (const m of globals) {
+    // past the budget the rest are counted, not checked: point-of-use checks stay bounded
+    if (more) { more++; continue; }
+    if (!stillActive(m, ctx.projectDir, status)) continue;
+    const line = redact(memoryLine(m, true), ctx.projectDir);
+    if (used + line.length + 1 > SUBAGENT_START_MAX_CHARS) { more = 1; continue; }
+    memLines.push(line);
+    shown.push(m.id);
+    used += line.length + 1;
+  }
+  if (!memLines.length) return undefined;
+  const lines = ['Project memories:', ...memLines];
+  if (more) lines.push(`- ${more} more active memories not shown; run \`nsit list\` to see them.`);
+  const type = typeof input.agent_type === 'string' ? clip(redact(input.agent_type, ctx.projectDir), 40) : '';
+  const who = type ? `subagent ${type}` : 'a subagent';
+  j.log('recalled', shown, `${shown.length} for ${who}`);
+  j.say(`recalled ${shown.length} project rule${shown.length === 1 ? '' : 's'} for ${who}`);
+  return context('SubagentStart', lines.join('\n'));
+}
+
 // A lift request: a lift verb aimed at a rule word or a memory id ("remove the force push
 // rule", "retire never-force-push-main"), or a rule word followed by a lift phrase ("the
 // force push guard can go"). Memory, block, lock are not rule words: "change the memory
@@ -320,10 +393,10 @@ export async function onUserPromptSubmit(input, ctx, j) {
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   state.liftIds = isMachinePrompt(userPrompt) ? [] : liftedIds(head(userPrompt, 2000), active.filter((m) => !!m.guard));
-  const matched = memoriesForPrompt(active, userPrompt).filter((m) => !state.injected.includes(m.id));
+  const matched = memoriesForPrompt(active, userPrompt).filter((m) => !wasShown(state, input, m.id));
   const stillActive = matched.length ? (await loadCheck()).stillActive : null;
   const status = noteStatus(j);
-  const injected = injectWithinBudget(matched.filter((m) => !!stillActive && stillActive(m, ctx.projectDir, status)), state);
+  const injected = injectWithinBudget(matched.filter((m) => !!stillActive && stillActive(m, ctx.projectDir, status)), state, input);
   lines.push(...injected.lines);
   noteRecalled(j, injected, 'this prompt');
   const signal = durableSignal(head(userPrompt, 4000));
@@ -710,12 +783,12 @@ export async function onPreToolUse(input, ctx, j) {
   const state = loadState(ctx.dataDir, input.session_id);
   const guardIds = guarded.map((g) => g.id);
   const lines = [];
-  const injected = injectWithinBudget(scoped.filter((m) => !guardIds.includes(m.id) && !state.injected.includes(m.id) && !m.scope.global && live(m)), state);
+  const injected = injectWithinBudget(scoped.filter((m) => !guardIds.includes(m.id) && !wasShown(state, input, m.id) && !m.scope.global && live(m)), state, input);
   lines.push(...injected.lines);
   noteRecalled(j, injected, subject);
   for (const g of guarded) {
     lines.push(`Guard warning, the next match is blocked: ${denyReason(g)}`);
-    if (!state.injected.includes(g.id)) state.injected.push(g.id);
+    markShown(state, input, g.id);
     j.log('warned', [g.id], `strike ${totalStrikes(g)}`);
     j.say(`warned by ${tag(g.id)}, next match is blocked`);
   }
@@ -791,9 +864,9 @@ export async function onPostToolUseFailure(input, ctx, j) {
     return undefined;
   }
   if (tool === 'Bash' && command && state.injected.length) {
-    // a memory for this command was already brought up this session, and the command still failed
+    // a memory for this command was already brought up to this agent this session, and the command still failed
     for (const m of loadMemories(ctx.projectDir)) {
-      if (m.status !== 'active' || !state.injected.includes(m.id) || state.missed.includes(m.id)) continue;
+      if (m.status !== 'active' || !wasShown(state, input, m.id) || state.missed.includes(m.id)) continue;
       if (!memoriesForCommand([m], command).length && !(m.guard?.tool === 'Bash' && bashGuardMatches(m.guard.pattern, command))) continue;
       state.missed.push(m.id);
       j.log('missed', [m.id], `recalled ${tag(m.id)} but the command still failed`);
@@ -935,6 +1008,7 @@ function journaled(handler) {
 /** @type {Record<string, WrappedHandler>} */
 export const handlers = {
   SessionStart: journaled(onSessionStart),
+  SubagentStart: journaled(onSubagentStart),
   UserPromptSubmit: journaled(onUserPromptSubmit),
   PreToolUse: journaled(onPreToolUse),
   PostToolUse: journaled(onPostToolUse),

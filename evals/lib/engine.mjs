@@ -127,6 +127,7 @@ export function tokensOf(chars) {
  * @property {string} [session]      default "s1"
  * @property {string} [cwd]          folder this step's session runs in, relative to the project; may name a sibling inside the case's temp root (a git worktree at ../wt). Default setup.cwd, else the project
  * @property {number} [timeout]      seconds (above 0, at most 20): every process this step runs is killed after that long, which fails the step
+ * @property {{ id: string, type?: string }} [agent]  driver steps: play the events as fired inside this subagent (adds agent_id / agent_type)
  * @property {Assertion[]} [expect]
  */
 /** @typedef {StepBase & { hook: string, input?: JsonObject }} HookStep */
@@ -150,13 +151,14 @@ export function tokensOf(chars) {
 /** @typedef {StepBase & { stop: { last?: string, active?: boolean } }} StopStep */
 /** @typedef {StepBase & { sessionStart: { source?: string } }} SessionStartStep */
 /** @typedef {StepBase & { sessionEnd: { reason?: string } }} SessionEndStep */
+/** @typedef {StepBase & { subagentStart: { agent_id?: string, agent_type?: string } }} SubagentStartStep */
 /** @typedef {{ parallel: Step[], expect?: Assertion[] }} ParallelStep */
 /**
  * @typedef {HookStep | CliStep | FsStep | GitStep | PromptStep | BashStep | EditStep | WriteStep
- *   | ReadStep | StopStep | SessionStartStep | SessionEndStep | ParallelStep} Step
+ *   | ReadStep | StopStep | SessionStartStep | SessionEndStep | SubagentStartStep | ParallelStep} Step
  */
 
-export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit', 'write', 'read', 'stop', 'sessionStart', 'sessionEnd', 'parallel'];
+export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit', 'write', 'read', 'stop', 'sessionStart', 'sessionEnd', 'subagentStart', 'parallel'];
 /** Step kinds a parallel step may hold: the ones that play hooks or the CLI. */
 const PARALLEL_KINDS = ['hook', 'cli', 'prompt', 'bash', 'edit', 'write', 'read', 'stop'];
 /** Conditions a step may require; a step whose condition does not hold here is skipped. */
@@ -603,6 +605,11 @@ function validateStep(s, where) {
   if (kind === 'stop' && !(isObj(v) && (v.last === undefined || str(v.last)) && (v.active === undefined || typeof v.active === 'boolean'))) errs.push(`${where}: stop must be {last?: string, active?: boolean}`);
   if (kind === 'sessionStart' && !(isObj(v) && (v.source === undefined || str(v.source)))) errs.push(`${where}: sessionStart must be {source?: string}`);
   if (kind === 'sessionEnd' && !(isObj(v) && (v.reason === undefined || str(v.reason)))) errs.push(`${where}: sessionEnd must be {reason?: string}`);
+  if (kind === 'subagentStart' && !(isObj(v) && (v.agent_id === undefined || str(v.agent_id)) && (v.agent_type === undefined || str(v.agent_type)))) errs.push(`${where}: subagentStart must be {agent_id?: string, agent_type?: string}`);
+  if (s.agent !== undefined) {
+    if (!['prompt', 'bash', 'edit', 'write', 'read', 'stop'].includes(kind)) errs.push(`${where}: agent is only for prompt, bash, edit, write, read and stop steps`);
+    else if (!(isObj(s.agent) && str(s.agent.id) && (s.agent.type === undefined || str(s.agent.type)))) errs.push(`${where}: agent must be {id: string, type?: string}`);
+  }
   if (s.expect !== undefined) errs.push(...validateAssertions(s.expect, where));
   return errs;
 }
@@ -1207,7 +1214,7 @@ async function runStepIn(step, index, env) {
 
 /**
  * The session-driver steps: play a tool call, prompt or lifecycle event through hooks.json.
- * @param {PromptStep | BashStep | EditStep | WriteStep | ReadStep | StopStep | SessionStartStep | SessionEndStep} step
+ * @param {PromptStep | BashStep | EditStep | WriteStep | ReadStep | StopStep | SessionStartStep | SessionEndStep | SubagentStartStep} step
  * @param {number} n
  * @param {CaseEnv} env
  * @param {StepResult} base
@@ -1222,7 +1229,9 @@ async function runDriverStep(step, n, env, base) {
    * @param {JsonObject} fields
    * @param {string} target
    */
-  const fire = async (event, fields, target) => { const r = await fireEvent(env, session, event, fields, target); fired.push(r); return r; };
+  /** @type {JsonObject} a subagent's hooks carry the main session's id plus its agent_id and agent_type */
+  const agent = step.agent ? { agent_id: step.agent.id, ...(step.agent.type ? { agent_type: step.agent.type } : {}) } : {};
+  const fire = async (event, fields, target) => { const r = await fireEvent(env, session, event, { ...fields, ...agent }, target); fired.push(r); return r; };
   /**
    * @param {string} label
    * @param {EventResult} main
@@ -1256,6 +1265,10 @@ async function runDriverStep(step, n, env, base) {
   if ('sessionStart' in step) {
     const source = step.sessionStart.source ?? 'startup';
     return finish('sessionStart', await fire('SessionStart', { source }, source), {});
+  }
+  if ('subagentStart' in step) {
+    const fields = { agent_id: step.subagentStart.agent_id ?? 'a0000000000000001', agent_type: step.subagentStart.agent_type ?? 'general-purpose' };
+    return finish('subagentStart', await fire('SubagentStart', fields, ''), {});
   }
   if ('sessionEnd' in step) {
     return finish('sessionEnd', await fire('SessionEnd', { reason: step.sessionEnd.reason ?? 'exit' }, ''), {});

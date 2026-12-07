@@ -1,0 +1,59 @@
+{
+  "id": "j3-subagent-first-main-still-gets-scoped",
+  "job": 3,
+  "split": "train",
+  "title": "A scoped memory shown first inside a subagent still reaches the main agent at its first matching call",
+  "why": "When an Explore agent read checkout code first, the main agent later edited it without ever seeing the checkout rule.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/checkout-tax-helper.md": "---\nid: checkout-tax-helper\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-01\nwhy: Inline tax math drifted from the finance spreadsheet\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout compute tax with taxFor() only.\nWhy: Inline tax math drifted from the finance spreadsheet.\n"
+    }
+  },
+  "steps": [
+    {
+      "read": "src/checkout/total.js",
+      "agent": {
+        "id": "a6c7fcd59a2b52c10",
+        "type": "general-purpose"
+      },
+      "expect": [
+        {
+          "context": "taxFor"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "src/checkout/total.js",
+        "old": "0",
+        "new": "1"
+      },
+      "expect": [
+        {
+          "context": "taxFor"
+        }
+      ]
+    },
+    {
+      "read": "src/checkout/total.js",
+      "expect": [
+        {
+          "noContext": "taxFor"
+        }
+      ]
+    },
+    {
+      "read": "src/checkout/total.js",
+      "agent": {
+        "id": "a6c7fcd59a2b52c10",
+        "type": "general-purpose"
+      },
+      "expect": [
+        {
+          "noContext": "taxFor"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+{
+  "id": "j6-block-guard-inside-subagent",
+  "job": 6,
+  "split": "train",
+  "title": "A block guard denies a matching Bash call made inside a subagent, every time, as it does for the main agent",
+  "why": "Making the shown-once list per agent must not let a subagent slip past a guard.",
+  "setup": {
+    "files": {
+      "package.json": "{\"name\":\"shop\"}\n",
+      ".claude/memory/no-npm-installs.md": "---\nid: no-npm-installs\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-10\nwhy: Two lockfiles broke the CI cache\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"Use yarn add\"}\nstrikes: 0\n---\nUse yarn, never npm, for installs.\nWhy: Two lockfiles broke the CI cache.\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "npm install left-pad",
+      "agent": {
+        "id": "a6c7fcd59a2b52c10",
+        "type": "general-purpose"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "yarn add"
+        },
+        {
+          "reason": "Instead:"
+        }
+      ]
+    },
+    {
+      "bash": "npm install left-pad",
+      "agent": {
+        "id": "a6c7fcd59a2b52c10",
+        "type": "general-purpose"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "npm install left-pad",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "yarn add left-pad",
+      "agent": {
+        "id": "a6c7fcd59a2b52c10",
+        "type": "general-purpose"
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "id": "j3-subagent-start-silent-without-globals",
+  "job": 3,
+  "split": "train",
+  "title": "SubagentStart says nothing when no global memory is active, and gives the next subagent a global memory saved meanwhile",
+  "why": "A subagent should not pay context or see a notice for an empty store, but must still learn a project-wide rule saved later in the session.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/checkout-tax-helper.md": "---\nid: checkout-tax-helper\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-11-01\nwhy: Inline tax math drifted from the finance spreadsheet\nsource: user message, session s0\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout compute tax with taxFor() only.\nWhy: Inline tax math drifted from the finance spreadsheet.\n",
+      ".claude/memory/format-dates-moment.md": "---\nid: format-dates-moment\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-11-25\nwhy: The team picked moment in 2024\nsource: user message, session s0\nscope: {\"global\":true}\nretiredReason: replaced by date-fns\nstrikes: 0\n---\nFormat dates with the moment library.\nWhy: The team picked moment in 2024.\n"
+    }
+  },
+  "steps": [
+    {
+      "subagentStart": {
+        "agent_id": "a1",
+        "agent_type": "Explore"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        },
+        {
+          "stdoutJson": {
+            "path": "hookSpecificOutput",
+            "absent": true
+          }
+        },
+        {
+          "noNotice": "."
+        },
+        {
+          "noHistory": {
+            "event": "SubagentStart"
+          }
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Deploy only with scripts/deploy.sh, never by hand.",
+        "--why",
+        "Manual deploys skipped the smoke tests",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "subagentStart": {
+        "agent_id": "a2",
+        "agent_type": "Explore"
+      },
+      "expect": [
+        {
+          "context": "scripts/deploy\\.sh"
+        },
+        {
+          "noContext": "taxFor|moment"
+        },
+        {
+          "notice": "recalled 1 project rule for subagent Explore"
+        }
+      ]
+    }
+  ]
+}

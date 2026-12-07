@@ -104,6 +104,8 @@
  * @property {boolean} [stop_hook_active]      Stop
  * @property {string} [last_assistant_message] Stop
  * @property {string} [reason]                 SessionEnd
+ * @property {string} [agent_id]               SubagentStart, and every hook fired inside a subagent (absent for the main agent)
+ * @property {string} [agent_type]             as agent_id, e.g. "general-purpose"
  */
 
 /** @typedef {HookInputBase & HookEventFields} HookInput */
