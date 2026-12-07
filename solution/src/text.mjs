@@ -309,6 +309,39 @@ const REPORT_PRONOUN_BEFORE = /\b(?:it|this|that|there|he|she)(?:'s)?\s+(?:(?:wi
 /** Words that open a clause: the subject is the first word after the last of them. */
 const CLAUSE_BREAK = /[,;:()]|\b(?:and|but|so|because|when|whenever|if|which|while|since|though|although|why|where|how|until|unless)\b/gi;
 
+/** A clause that opens with a thing as its subject reports how that thing behaves ("the db locks up", "it crashes"). */
+const THING_SUBJECT = /^(?:the|a|an|it|it's|its|this|that|that's|these|those|there|there's|my|our|their|everything|nothing|something)\b/i;
+/** A clause that asks for a diagnosis: a task about a fault, not a rule ("..., investigate", "..., look into it"). */
+const DIAGNOSE = /^(?:please\s+)?(?:investigate|debug|diagnose|look (?:into|at)|figure out|find out|(?:check|see) why|fix (?:it|this|that))\b/i;
+/** Words that only join a clause to the one before it. */
+const LEAD_IN = /^(?:(?:and|but|so|also|then|ok|okay|well|please)[,\s]+)+/i;
+
+/**
+ * Is "whenever you X" (or "every time we X") an order? It is when the clause it hangs on tells
+ * someone what to do ("run the linter whenever you touch src/", "every time we add an endpoint,
+ * document it"). It is not when that clause reports how a thing behaves ("the page crashes
+ * whenever you resize it", "every time we deploy, the cache goes stale") or asks for a diagnosis
+ * ("whenever we run migrations the db locks up, investigate").
+ * @param {string} s
+ * @returns {boolean}
+ */
+function wheneverOrder(s) {
+  s = s.replace(/\([^()]*\)/g, ' '); // a list in brackets holds commas of its own
+  const m = WHENEVER.exec(s);
+  if (!m) return false;
+  const before = s.slice(0, m.index).replace(/^[\s*•\-–\d.)]*/, '');
+  if (before.trim() && !/[,;:]\s*$/.test(before)) {
+    // the clause stands before it: "<clause> whenever you X"
+    const clause = (before.split(/[,;:]/).pop() ?? '').trim().replace(LEAD_IN, '');
+    return !THING_SUBJECT.test(clause);
+  }
+  // the clause follows it: "whenever you X, <clause>"
+  const comma = s.indexOf(',', m.index + m[0].length);
+  if (comma === -1) return true;
+  const clause = s.slice(comma + 1).trim().replace(LEAD_IN, '');
+  return !THING_SUBJECT.test(clause) && !DIAGNOSE.test(clause);
+}
+
 /**
  * Is there a standing "always"/"never"/"whenever you" in this sentence, and is it an order
  * ("Always tabs, never spaces", "you should never ...") or a statement of how the project is
@@ -320,7 +353,7 @@ const CLAUSE_BREAK = /[,;:()]|\b(?:and|but|so|because|when|whenever|if|which|whi
  * @returns {'order' | 'statement' | null}
  */
 function standing(s, orderOnly = false) {
-  if (!orderOnly && WHENEVER.test(s)) return 'order';
+  if (!orderOnly && wheneverOrder(s)) return 'order';
   /** @type {'statement' | null} */
   let found = null;
   for (const m of s.matchAll(STANDING_WORD)) {
@@ -473,7 +506,22 @@ const RETRACTION = /\b(?:never ?mind|wrong chat|another chat|start (?:again|over
 const LOOP_BOUND = /\b(?:iterate|run|keep going|loop|continue|repeat)\s+until\b/i;
 
 /** Sentences about the current task or the shape of the answer. */
-const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|just(?! so you know\b)|keep it short|be brief)\b/i;
+const TASK_SCOPED = /\b(?:for this (?:change|task|pr|file|fix|ticket|commit)|in this (?:file|change|pr|commit|function)|this time|anything else|answer in|reply in|respond in|in (?:one|two|three|four|five|a few|\d+) (?:sentence|line|word|paragraph|bullet)s?|(?:write|show|add) (?:any |the )?code|never mind|nevermind|for now|right now|keep it short|be brief)\b/i;
+/** "just" as in "just get the build green" is about this task; "just like", "just as" and "just so you know" are not. */
+const JUST = /\bjust\b(?! so you know\b| like\b| as\b)/i;
+
+/**
+ * Is this sentence about the task at hand only? A "just" scopes its own clause: "just never touch
+ * that file" is about this task, but "Never use any, just write a real interface" still states
+ * its rule in the first clause.
+ * @param {string} x
+ * @returns {boolean}
+ */
+function taskScoped(x) {
+  if (TASK_SCOPED.test(x)) return true;
+  if (!JUST.test(x)) return false;
+  return !x.split(/[,;:]/).some((c) => !JUST.test(c) && standing(c.trim(), true) === 'order');
+}
 
 const QUESTION_START = /^\s*(?:what|why|how|where|when|who|whom|which|whose|does|do|did|is|are|was|were|can|could|should|would|will|shall|may|might|have|has)\b(?!\s*not\b|n't)/i;
 
@@ -492,7 +540,7 @@ function isQuestion(sentence) {
  * @returns {{ typed: string, p: string, fenced: boolean }}
  */
 function typedText(raw) {
-  const typed = raw.replace(/[’‘]/g, "'").replace(PASTED, ' ').trim();
+  const typed = raw.replace(/[’‘]/g, "'").replace(/\b(?:don't|do not)\s+ever\b/gi, 'never').replace(PASTED, ' ').trim(); // "don't ever" reads like "never"
   const fenced = /```/.test(typed);
   const p = typed
     .replace(FENCED, ' ')
@@ -605,7 +653,7 @@ function signalOf(p, spec, brief) {
   if (sentences.some((x) => !/\?\s*$/.test(x) && !ASK_START.test(x) && decisive(x))) return brief ? 'weak' : 'strong';
   // a request that carries a standing order: "can you make sure to always use the skill", "can you always use pnpm here?"
   const request = (/** @type {string} */ x) => POLITE.test(x) || (!/\?\s*$/.test(x) && (QUESTION_START.test(x) || ONE_OFF.test(x)));
-  if (!brief && sentences.some((x) => request(x) && !TASK_SCOPED.test(x) && standing(x, true) === 'order')) return spec ? 'weak' : 'strong';
+  if (!brief && sentences.some((x) => request(x) && !taskScoped(x) && standing(x, true) === 'order')) return spec ? 'weak' : 'strong';
   if (sentences.every((x) => ONE_OFF.test(x) || /^\s*should (?:we|i)\b/i.test(x))) return tagged.length ? 'weak' : null;
   const statements = sentences.filter((x) => !isQuestion(x) && !ONE_OFF.test(x));
   const hedgeless = (/** @type {string} */ x) =>
@@ -618,7 +666,7 @@ function signalOf(p, spec, brief) {
   let order = false;
   let statement = false;
   for (const x of statements) {
-    if (TASK_SCOPED.test(x)) continue;
+    if (taskScoped(x)) continue;
     const kind = standing(hedgeless(x));
     if (kind === 'order') order = true;
     else if (kind === 'statement') statement = true;
@@ -627,7 +675,7 @@ function signalOf(p, spec, brief) {
   if (statements.length < sentences.length) return tagged.length ? 'weak' : null; // a question; the rest shapes the answer
   if (tagged.length || statement) return 'weak';
   for (const x of statements) {
-    if (TASK_SCOPED.test(x) || keepDeclined(x)) continue;
+    if (taskScoped(x) || keepDeclined(x)) continue;
     if (weakSignal(hedgeless(x))) return 'weak';
   }
   return null;
