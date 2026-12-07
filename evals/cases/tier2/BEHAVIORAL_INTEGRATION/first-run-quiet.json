@@ -1,0 +1,47 @@
+{
+  "id": "b-first-run-quiet",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "With NSIT_QUIET=1 the first run shows no notice but still queues the starter rule",
+  "why": "Quiet turns off what the user sees, not what the plugin keeps.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"
+    },
+    "git": [],
+    "env": {
+      "NSIT_QUIET": "1"
+    }
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "^p-45fb1f1  1x"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^first-run$"
+      }
+    }
+  ]
+}

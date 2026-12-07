@@ -130,7 +130,7 @@
 /**
  * @typedef {'saved' | 'superseded' | 'refused' | 'recalled' | 'retired' | 'stale' | 'revived' | 'warned'
  *   | 'blocked' | 'secret-blocked' | 'held' | 'nudged' | 'lesson-asked' | 'steered' | 'deferred'
- *   | 'missed' | 'repeated' | 'accepted' | 'dismissed' | 'error'} HistoryType
+ *   | 'missed' | 'repeated' | 'accepted' | 'dismissed' | 'first-run' | 'suggested' | 'error'} HistoryType
  */
 
 /**

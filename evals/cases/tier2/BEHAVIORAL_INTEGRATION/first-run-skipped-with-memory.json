@@ -1,0 +1,48 @@
+{
+  "id": "b-first-run-skipped-with-memory",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "A repo that already has one memory and no marker gets no first-run notice and no starter rule",
+  "why": "A project that already uses the plugin is not new.",
+  "setup": {
+    "files": {
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n",
+      ".claude/memory/deploy-from-release.md": "---\nid: deploy-from-release\nkind: decision\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: main is not always releasable\nscope: {\"paths\":[\"scripts/**\"]}\nstrikes: 0\n---\nDeploy from the release branch only.\nWhy: main is not always releasable.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "^no unsaved rules waiting$"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "noHistory": {}
+    },
+    {
+      "file": {
+        "path": ".claude/memory.local",
+        "absent": true
+      }
+    }
+  ]
+}

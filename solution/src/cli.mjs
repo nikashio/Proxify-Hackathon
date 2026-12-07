@@ -777,7 +777,7 @@ function cmdProposals(args, ctx) {
     out('no unsaved rules waiting');
     return EXIT_OK;
   }
-  for (const p of list) out(redact(`${p.id}  ${p.count}x  ${localDate(p.last)}  "${p.text}"`, ctx.projectDir));
+  for (const p of list) out(redact(`${p.id}  ${p.count}x  ${localDate(p.last)}  "${p.text}"${p.source ? `  (${p.source})` : ''}`, ctx.projectDir));
   out('Ask the user about each. Save one with `nsit remember --proposal ID ...` (write the rule out in full, with scope and why), or drop it with `nsit dismiss ID`.');
   return EXIT_OK;
 }

@@ -5,7 +5,8 @@
 // text is kept anywhere new. A proposal is settled when it is accepted
 // (`nsit remember --proposal ID`), dismissed (`nsit dismiss ID`), when an active memory
 // now says the same thing (and does not contradict it), or when it was last said more
-// than PROPOSAL_MAX_DAYS ago.
+// than PROPOSAL_MAX_DAYS ago. A starter rule the first-run hint inferred from the repository
+// (first-run.mjs) is a `suggested` entry and waits, lists and settles the same way.
 
 import { readHistory } from './history.mjs';
 import { restates, nearDuplicate, machineSent } from './text.mjs';
@@ -19,11 +20,13 @@ import { restates, nearDuplicate, machineSent } from './text.mjs';
  * @property {number} count   sessions it was said in without being saved
  * @property {string} first   ISO time it was first missed
  * @property {string} last    ISO time it was last missed
+ * @property {string} [source] `inferred from <file>` for a starter rule; absent for a rule the user stated
  */
 
 export const PROPOSAL_MAX_DAYS = 30;
 export const PROPOSAL_ID = /^p-[0-9a-f]{7}$/;
 const MISSED_PREFIX = 'possible rule not saved: "';
+const SUGGESTED = /^(inferred from [^:"]+): "(.+)"$/;
 
 /**
  * Stable id of a proposal: FNV-1a of its text, lowercased and with spaces collapsed.
@@ -55,6 +58,16 @@ function clipOf(detail) {
 }
 
 /**
+ * Text and source of a `suggested` entry's detail, or null for any other shape.
+ * @param {string} detail
+ * @returns {{ text: string, source: string } | null}
+ */
+function suggestionOf(detail) {
+  const m = SUGGESTED.exec(detail);
+  return m ? { text: m[2].trim(), source: m[1] } : null;
+}
+
+/**
  * Proposals still waiting, the most often said first, then the most recent. Never
  * throws: a history that cannot be read or holds odd lines gives fewer proposals, not
  * an error (it runs inside SessionStart).
@@ -73,18 +86,20 @@ export function pendingProposals(projectDir, memories, contradicts, now = Date.n
     for (const e of history) {
       if ((e.type === 'accepted' || e.type === 'dismissed') && Array.isArray(e.ids)) for (const id of e.ids) if (typeof id === 'string') settled.add(id);
     }
-    /** @type {Map<string, { id: string, text: string, sessions: Set<string>, first: string, last: string }>} */
+    /** @type {Map<string, { id: string, text: string, sessions: Set<string>, first: string, last: string, source?: string }>} */
     const byId = new Map();
     for (const e of history) {
-      if (e.type !== 'missed' || typeof e.detail !== 'string' || Number.isNaN(Date.parse(e.t))) continue;
-      const text = clipOf(e.detail);
+      if ((e.type !== 'missed' && e.type !== 'suggested') || typeof e.detail !== 'string' || Number.isNaN(Date.parse(e.t))) continue;
+      const suggestion = e.type === 'suggested' ? suggestionOf(e.detail) : null;
+      const text = suggestion ? suggestion.text : e.type === 'missed' ? clipOf(e.detail) : null;
       if (!text) continue;
       const id = proposalId(text);
       if (settled.has(id)) continue;
       const session = typeof e.session === 'string' ? e.session : '';
       const p = byId.get(id);
-      if (!p) byId.set(id, { id, text, sessions: new Set([session]), first: e.t, last: e.t });
+      if (!p) byId.set(id, { id, text, sessions: new Set([session]), first: e.t, last: e.t, ...(suggestion ? { source: suggestion.source } : {}) });
       else {
+        if (suggestion) p.source = suggestion.source;
         p.sessions.add(session);
         if (Date.parse(e.t) < Date.parse(p.first)) p.first = e.t;
         if (Date.parse(e.t) > Date.parse(p.last)) p.last = e.t;
@@ -97,7 +112,7 @@ export function pendingProposals(projectDir, memories, contradicts, now = Date.n
       && (nearDuplicate(m.rule, text) || restates(m.rule, text) || restates(text, m.rule)));
     return [...byId.values()]
       .filter((p) => Date.parse(p.last) >= cutoff && !saved(p.text))
-      .map((p) => ({ id: p.id, text: p.text, count: p.sessions.size, first: p.first, last: p.last }))
+      .map((p) => ({ id: p.id, text: p.text, count: p.sessions.size, first: p.first, last: p.last, ...(p.source ? { source: p.source } : {}) }))
       .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last));
   } catch {
     return [];

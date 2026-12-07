@@ -1,0 +1,88 @@
+{
+  "id": "b-first-run-only-once",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "The second startup in the same repo shows no first-run notice and queues no second proposal; a dismissed starter rule stays gone",
+  "why": "The hint is a greeting, not a nag.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Never edit files inside migrations/ directly. Write a new migration instead.\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "notice": "new project"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "dismiss",
+        "p-45fb1f1"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s2",
+      "expect": [
+        {
+          "noNotice": "."
+        },
+        {
+          "noContext": "suggested"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "^no unsaved rules waiting$"
+        }
+      ]
+    },
+    {
+      "fs": {
+        "delete": [
+          ".claude/memory.local/history.jsonl"
+        ]
+      }
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s3",
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory.local/first-run",
+        "exists": true
+      }
+    }
+  ]
+}

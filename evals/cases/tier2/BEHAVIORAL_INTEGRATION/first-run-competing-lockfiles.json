@@ -1,0 +1,48 @@
+{
+  "id": "b-first-run-competing-lockfiles",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "With yarn.lock and package-lock.json both in the root, no package manager is inferred and nothing is queued",
+  "why": "Two lockfiles of one ecosystem mean the repo is not committed to either; guessing would teach the wrong tool.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "yarn.lock": "# yarn lockfile v1\n",
+      "package-lock.json": "{ \"lockfileVersion\": 3 }\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "notice": "^memory: say a rule once"
+        },
+        {
+          "noNotice": "lock"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "^no unsaved rules waiting$"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "noHistory": {
+        "type": "^suggested$"
+      }
+    }
+  ]
+}

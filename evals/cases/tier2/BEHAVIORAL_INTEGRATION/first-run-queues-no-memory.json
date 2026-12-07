@@ -1,0 +1,62 @@
+{
+  "id": "b-first-run-queues-no-memory",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "The starter rule from the first run is only a proposal: no memory file, nothing enforced, and npm install still runs",
+  "why": "An inferred rule the user never accepted must not act as if they had said it.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "notice": "^memory: new project: found pnpm-lock\\.yaml, 1 starter rule suggested"
+        }
+      ]
+    },
+    {
+      "bash": "npm install left-pad",
+      "expect": [
+        {
+          "decision": "none"
+        },
+        {
+          "ran": true
+        },
+        {
+          "noContext": "pnpm"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory",
+        "absent": true
+      }
+    },
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 0
+      }
+    },
+    {
+      "history": {
+        "type": "^suggested$",
+        "ids": "^p-45fb1f1$",
+        "detail": "^inferred from pnpm-lock\\.yaml: "
+      }
+    }
+  ]
+}

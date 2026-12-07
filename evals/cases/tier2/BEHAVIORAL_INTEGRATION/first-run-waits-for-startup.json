@@ -1,0 +1,65 @@
+{
+  "id": "b-first-run-waits-for-startup",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "A resume on a fresh repo shows nothing and writes nothing; the later startup still gets the hint",
+  "why": "Resume, compact and clear continue a session; only a real start is a first run.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Never edit files inside migrations/ directly. Write a new migration instead.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "resume"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "compact"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "clear"
+      },
+      "expect": [
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s2",
+      "expect": [
+        {
+          "notice": "^memory: new project: watching 1 rule from CLAUDE\\.md$"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^first-run$",
+        "session": "^s2"
+      }
+    }
+  ]
+}

@@ -23,7 +23,7 @@ const NOTICE_MAX = 140;
 export const NOTICE_PREFIX = 'memory: ';
 
 /** @type {HistoryType[]} */
-export const HISTORY_TYPES = ['saved', 'superseded', 'refused', 'recalled', 'retired', 'stale', 'revived', 'warned', 'blocked', 'secret-blocked', 'held', 'nudged', 'lesson-asked', 'steered', 'deferred', 'missed', 'repeated', 'accepted', 'dismissed', 'error'];
+export const HISTORY_TYPES = ['saved', 'superseded', 'refused', 'recalled', 'retired', 'stale', 'revived', 'warned', 'blocked', 'secret-blocked', 'held', 'nudged', 'lesson-asked', 'steered', 'deferred', 'missed', 'repeated', 'accepted', 'dismissed', 'first-run', 'suggested', 'error'];
 
 /**
  * @param {string} projectDir

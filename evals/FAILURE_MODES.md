@@ -156,6 +156,7 @@ The owner used the plugin every day and could not tell whether it did anything, 
 | FM-V03 | No record of where the plugin probably should have acted: a rule said and not saved, a lesson asked and not saved, a command that failed although its memory had been shown | owner request | j1-stop-hold-notice-and-missed, j4-history-misses |
 | FM-V04 | A visibility channel becomes a place where secrets pile up: a notice or history line repeating a pasted key, a prompt or a failed command | owner request | s-secret-block-notice, s-history-keeps-no-secrets |
 | FM-V05 | Visibility turns into noise: a line on every tool call, a history file in a project where nothing happened, no way to turn the lines off | owner request | b-quiet-when-nothing-happens, b-nsit-quiet |
+| FM-V06 | On the first session in an unseen repo the plugin showed nothing, although `CLAUDE.md` held a prohibition it already watched and the root lockfile named the package manager, so in the first minute it looked like it did nothing | hand-in review | b-first-run-claude-md-and-pnpm, b-first-run-queues-no-memory, b-first-run-only-once, b-first-run-nothing-inferred, b-first-run-skipped-with-memory, b-first-run-competing-lockfiles, b-first-run-poetry, b-first-run-waits-for-startup, b-first-run-quiet, b-first-run-secret-stays-out |
 
 ## The eval harness itself (FM-M)
 

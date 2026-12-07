@@ -25,6 +25,8 @@ import { pendingProposals } from './proposals.mjs';
 const loadCheck = () => import('./check.mjs');
 /** @returns {Promise<typeof import('./lint.mjs')>} */
 const loadLint = () => import('./lint.mjs');
+/** @returns {Promise<typeof import('./first-run.mjs')>} */
+const loadFirstRun = () => import('./first-run.mjs');
 
 const RECENT_TOOL_CALLS = 20;
 /** Margin kept past a clip point, so a secret straddling the cut is still found and redacted. */
@@ -198,6 +200,10 @@ export async function onSessionStart(input, ctx, j) {
     }
   }
   const { memories, changes } = runCheck(ctx.projectDir, false);
+  // first-run hint, only where the plugin has never kept anything (no memory, no history);
+  // written now, so the proposal read below already sees its starter rule
+  const firstRun = input.source === 'startup' && !memories.length && !historySize(ctx.projectDir) && (await loadFirstRun()).firstRunHint(ctx.projectDir, j);
+  if (firstRun) j.flush();
   const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
   const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
   const review = memories.filter((m) => m.status === 'stale' || waitingBranch(m, ctx.projectDir)).sort(byWhen);
@@ -236,8 +242,14 @@ export async function onSessionStart(input, ctx, j) {
   const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts);
   if (proposals.length) {
     const n = proposals.length;
-    lines.push('', `- ${n} rule${n === 1 ? '' : 's'} the user stated in earlier sessions ${n === 1 ? 'was' : 'were'} not saved (\`nsit proposals\`). Act on them only when the user asks.`);
-    j.say(`${n} unsaved rule${n === 1 ? '' : 's'} from earlier sessions: ask Claude to review ${n === 1 ? 'it' : 'them'}`);
+    const inferred = proposals.filter((p) => p.source).length;
+    if (!inferred) lines.push('', `- ${n} rule${n === 1 ? '' : 's'} the user stated in earlier sessions ${n === 1 ? 'was' : 'were'} not saved (\`nsit proposals\`). Act on them only when the user asks.`);
+    else {
+      const from = [n - inferred ? `${n - inferred} stated by the user in earlier sessions` : '', `${inferred} inferred from the repository`].filter(Boolean).join(', ');
+      lines.push('', `- ${n} suggested rule${n === 1 ? ' is' : 's are'} not saved (${from}; \`nsit proposals\`). Act on them only when the user asks.`);
+    }
+    // on the first run the hint already named its starter rules
+    if (!firstRun || n > inferred) j.say(`${n} unsaved rule${n === 1 ? '' : 's'} from earlier sessions: ask Claude to review ${n === 1 ? 'it' : 'them'}`);
   }
   const status = noteStatus(j);
   const byIdAll = new Map(memories.map((m) => [m.id, m]));
