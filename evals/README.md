@@ -128,6 +128,8 @@ Any driver, `cli` or raw `hook` step may carry `"timeout": seconds` (above 0, at
 
 Any driver, `cli` or raw `hook` step may carry `"cwd": "rel/folder"` to run that one step's session in another folder, relative to the project. It may also name a sibling inside the case's temp folder, such as a git worktree made by `{"git": ["worktree", "add", "-q", "../wt", "-b", "wt"]}`; `file` assertions accept such `../wt/...` paths too. Paths never escape the case's temp folder.
 
+Any step may carry `"requires": "case-insensitive-fs"`: it runs only when the case's project folder is on a volume that ignores letter case (the macOS and Windows defaults) and is skipped otherwise, so a case about case-variant paths passes on both kinds of disk.
+
 Session-driver steps play a tool call, prompt or lifecycle event the way Claude Code does, so a case reads like a session. They fire events **only through the plugin's `hooks/hooks.json`**: an entry runs when it is registered for the event and its `matcher` matches (for tool events the tool name, for SessionStart the source; other events ignore matchers). Matchers follow Claude Code: absent, `""` or `*` match everything; a matcher of only letters, digits, `_` and `|` is a list of exact tool names (so `Edit` does not match `MultiEdit`); anything else is an unanchored regex. Each entry's `command` runs through `sh -c` with the env above, so `${CLAUDE_PLUGIN_ROOT}` expands. When no entry matches, no hook runs and the call simply proceeds. When several match, all run: a `deny` wins over `block`, and contexts and reasons are joined with newlines. All take an optional `"session"` (default `s1`) and `"expect"`.
 
 | Step | Does |

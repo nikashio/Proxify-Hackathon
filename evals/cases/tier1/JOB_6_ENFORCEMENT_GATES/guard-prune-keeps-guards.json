@@ -1,0 +1,84 @@
+{
+  "id": "j6-guard-prune-keeps-guards",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R09",
+  "title": "nsit prune --apply keeps a block guard that never fired (lists it as kept, with the reason) and still retires an unused plain memory; the user can still lift the guard",
+  "why": "A guard that never fired is doing its job; pruning it as unused would silently turn it off.",
+  "setup": {
+    "files": {
+      ".claude/memory/never-force-push-main.md": "---\nid: never-force-push-main\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push to main erased a teammate's commits\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git push (--force|-f)\",\"mode\":\"block\",\"instead\":\"open a pull request\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push to main erased a teammate's commits.\n",
+      ".claude/memory/pass-legacy-flag.md": "---\nid: pass-legacy-flag\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-01-01\nwhy: Old batch runner needed a special flag\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nPass --legacy to the old batch runner.\nWhy: Old batch runner needed a special flag.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "prompt": "Clean up memories nobody uses."
+    },
+    {
+      "bash": "nsit prune --apply --days 0 --sessions 0",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "RETIRED pass-legacy-flag"
+        },
+        {
+          "stdout": "^KEPT\\s+never-force-push-main\\b.*guard"
+        },
+        {
+          "stdout": "^(?![\\s\\S]*RETIRED never-force-push-main)"
+        },
+        {
+          "memory": {
+            "id": "^never-force-push-main$",
+            "status": "^active$"
+          }
+        },
+        {
+          "memory": {
+            "id": "^pass-legacy-flag$",
+            "status": "^retired$"
+          }
+        }
+      ]
+    },
+    {
+      "bash": "git push --force origin main",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "prompt": "We moved to a protected branch, remove the force push rule."
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason \"user asked\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^never-force-push-main$",
+        "status": "^retired$"
+      }
+    }
+  ]
+}

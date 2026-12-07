@@ -44,7 +44,7 @@ import { writeAtomic } from './store.mjs';
  * @property {string[]} lessonsAsked  lesson-check pairs asked this turn (redacted)
  * @property {string[]} missed        memory ids already logged as "recalled but the command still failed"
  * @property {Record<string, number>} cliOffsets history size before a Bash call that runs nsit, keyed by a hash of the command
- * @property {boolean} userAskedLift  whether the current turn's prompt asked to retire or lift a rule/guard
+ * @property {string[]} liftIds      ids of guarded memories the current turn's prompt asked to retire or lift (ids only, never prompt text)
  */
 
 /**
@@ -60,7 +60,7 @@ import { writeAtomic } from './store.mjs';
  *   | {op: 'written', id: string}
  *   | {op: 'conflict', id: string}
  *   | {op: 'failCount', key: string, n: number}
- *   | {op: 'lift', v: boolean}
+ *   | {op: 'lift', v: string[]}
  *   | {op: 'signal', v: string}
  *   | {op: 'remembered', v: boolean}
  *   | {op: 'lessonsReset'}
@@ -82,7 +82,7 @@ const loadedAs = new WeakMap();
 
 /** @returns {SessionState} */
 function emptyState() {
-  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, signal: '', remembered: false, lessonsAsked: [], missed: [], cliOffsets: {}, userAskedLift: false };
+  return { seq: 0, injected: [], failures: [], pending: [], written: [], conflictBlocked: [], failCounts: {}, signal: '', remembered: false, lessonsAsked: [], missed: [], cliOffsets: {}, liftIds: [] };
 }
 
 /**
@@ -129,7 +129,7 @@ function sanitize(raw) {
   if (r.cliOffsets && typeof r.cliOffsets === 'object' && !Array.isArray(r.cliOffsets)) {
     for (const [k, v] of Object.entries(r.cliOffsets)) if (typeof v === 'number') s.cliOffsets[k] = v;
   }
-  s.userAskedLift = r.userAskedLift === true;
+  s.liftIds = strings(r.liftIds);
   return s;
 }
 
@@ -157,7 +157,7 @@ function apply(s, e) {
     case 'written': if (typeof e.id === 'string' && !s.written.includes(e.id)) s.written.push(e.id); break;
     case 'conflict': if (typeof e.id === 'string' && !s.conflictBlocked.includes(e.id)) s.conflictBlocked.push(e.id); break;
     case 'failCount': if (typeof e.key === 'string' && typeof e.n === 'number') s.failCounts[e.key] = (s.failCounts[e.key] ?? 0) + e.n; break;
-    case 'lift': s.userAskedLift = e.v === true; break;
+    case 'lift': s.liftIds = Array.isArray(e.v) ? e.v.filter((x) => typeof x === 'string') : []; break;
     case 'signal': if (typeof e.v === 'string') s.signal = e.v; break;
     case 'remembered': s.remembered = e.v === true; break;
     case 'lessonsReset': s.lessonsAsked = []; break;
@@ -283,7 +283,7 @@ function changes(base, now) {
     const d = n - (base.failCounts[key] ?? 0);
     if (d) ev.push({ op: 'failCount', key, n: d });
   }
-  if (now.userAskedLift !== base.userAskedLift) ev.push({ op: 'lift', v: now.userAskedLift });
+  if (JSON.stringify(now.liftIds) !== JSON.stringify(base.liftIds)) ev.push({ op: 'lift', v: now.liftIds });
   if (now.signal !== base.signal) ev.push({ op: 'signal', v: now.signal });
   if (now.remembered !== base.remembered) ev.push({ op: 'remembered', v: now.remembered });
   const lessons = appended(base.lessonsAsked, now.lessonsAsked);

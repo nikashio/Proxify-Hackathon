@@ -1,0 +1,93 @@
+{
+  "id": "j6-guard-prune-keeps-guards-holdout",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-R09",
+  "title": "nsit prune (JSON and --apply) keeps a local-tier watch guard that never fired, with a reason, and does not retire it",
+  "why": "A watch guard in the local tier is still a guard; zero recalls means nothing tripped it, not that it is useless.",
+  "setup": {
+    "files": {
+      ".claude/memory.local/watch-prod-ssh.md": "---\nid: watch-prod-ssh\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Direct ssh edits bypassed terraform\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^ssh prod\",\"mode\":\"watch\",\"instead\":\"deploy via terraform\"}\nstrikes: 0\n---\nNever ssh directly into prod.\nWhy: Direct ssh edits bypassed terraform.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": [
+        "prune",
+        "--days",
+        "0",
+        "--sessions",
+        "0",
+        "--json"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdoutJson": {
+            "path": "kept.0.id",
+            "equals": "watch-prod-ssh"
+          }
+        },
+        {
+          "stdoutJson": {
+            "path": "kept.0.reason",
+            "matches": "guard"
+          }
+        },
+        {
+          "stdoutJson": {
+            "path": "candidates.0",
+            "absent": true
+          }
+        }
+      ]
+    },
+    {
+      "cli": [
+        "prune",
+        "--apply",
+        "--days",
+        "0",
+        "--sessions",
+        "0"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "KEPT\\s+watch-prod-ssh"
+        },
+        {
+          "stdout": "^(?![\\s\\S]*RETIRED)"
+        }
+      ]
+    },
+    {
+      "prompt": "The prod ssh guard can go, we closed that host."
+    },
+    {
+      "bash": "nsit retire watch-prod-ssh --reason \"user asked\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^watch-prod-ssh$",
+        "status": "^retired$"
+      }
+    }
+  ]
+}

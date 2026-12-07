@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from './store.mjs';
+import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
@@ -209,7 +209,69 @@ export async function onSessionStart(input, ctx, j) {
   return context('SessionStart', lines.join('\n'));
 }
 
-const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|switch off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|allow)\b[^.\n]{0,80}\b(?:rule|guard|block|memory|freeze|policy|restriction|lock|ban)\b|\b(?:rule|guard|block|memory|freeze|policy|restriction)\b[^.\n]{0,80}\b(?:retire[ds]?|remove[ds]?|lift(?:ed)?|disable[ds]?|turn(?:ed)? off|unblock(?:ed)?|no longer applies|can go|is over)\b/i;
+// A lift request: a lift verb aimed at a rule word or a memory id ("remove the force push
+// rule", "retire never-force-push-main"), or a rule word followed by a lift phrase ("the
+// force push guard can go"). Memory, block, lock are not rule words: "change the memory
+// limit" is not a lift. A negation just before the verb ("do not remove") cancels it.
+const LIFT_VERB = /\b(?:retire|remove|delete|drop|lift|disable|turn off|switch off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|relax|allow)\b/gi;
+const RULE_WORD = /\b(?:rule|guard|freeze|policy|restriction|ban)s?\b/i;
+const LIFT_AFTER = /\b(?:rule|guard|freeze|policy|restriction|ban)s?\b[^\n]{0,80}?\b(retire[ds]?|remove[ds]?|lift(?:ed)?|disable[ds]?|turn(?:ed)? off|unblock(?:ed)?|no longer applies|can go|is over)\b/gi;
+const NEGATED = /\b(?:not|never|don'?t|no)\b(?:\s+\S+){0,2}\s*$/i;
+/** Words too common to point at one memory. */
+const LIFT_STOPWORDS = new Set('the and for with about this that these those from into onto our your you please now today again just any all never always use using run running directly not can should must get let make its are was were has have had will would there here them they then than when what which who why how also only some other new old out off one may might want need ask asked keep stop rule rules guard guards freeze policy restriction ban retire remove delete drop lift disable turn switch unblock blocking enforcing clear override replace update change relax allow'.split(' '));
+
+/**
+ * Significant words of a text, lower-cased and crudely stemmed ("pushing" -> "push").
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+function liftWords(text) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const raw of text.toLowerCase().match(/[a-z0-9]+/g) ?? []) {
+    const w = raw.length > 5 && raw.endsWith('ing') ? raw.slice(0, -3) : raw.length > 4 && raw.endsWith('es') ? raw.slice(0, -2) : raw.length > 3 && raw.endsWith('s') ? raw.slice(0, -1) : raw;
+    if (w.length >= 3 && !LIFT_STOPWORDS.has(w) && !LIFT_STOPWORDS.has(raw)) out.add(w);
+  }
+  return out;
+}
+
+/**
+ * Ids of the guarded memories a user prompt asks to retire or lift. Each clause is read
+ * on its own; a clause counts when it holds an un-negated lift request, and it points at a
+ * memory by its id or by a word it shares with the memory's id, rule text or guard pattern.
+ * @param {string} prompt
+ * @param {Memory[]} guarded
+ * @returns {string[]}
+ */
+function liftedIds(prompt, guarded) {
+  if (!guarded.length) return [];
+  /** @type {Set<string>} */
+  const ids = new Set();
+  for (const clause of prompt.split(/[.!?;,\n]+|\bbut\b/i)) {
+    const lower = clause.toLowerCase();
+    const named = guarded.filter((m) => lower.includes(m.id.toLowerCase()));
+    let asks = false;
+    for (const v of clause.matchAll(LIFT_VERB)) {
+      if (NEGATED.test(clause.slice(0, v.index))) continue;
+      const rest = clause.slice(v.index + v[0].length, v.index + v[0].length + 80);
+      if (RULE_WORD.test(rest) || named.some((m) => rest.toLowerCase().includes(m.id.toLowerCase()))) { asks = true; break; }
+    }
+    if (!asks) {
+      for (const a of clause.matchAll(LIFT_AFTER)) {
+        const verbAt = a.index + a[0].length - a[1].length;
+        if (!NEGATED.test(clause.slice(0, verbAt))) { asks = true; break; }
+      }
+    }
+    if (!asks) continue;
+    const words = liftWords(clause);
+    for (const m of guarded) {
+      if (named.includes(m)) { ids.add(m.id); continue; }
+      const own = liftWords(`${m.id.replace(/-/g, ' ')} ${m.rule} ${m.guard?.pattern ?? ''}`);
+      if ([...words].some((w) => own.has(w))) ids.add(m.id);
+    }
+  }
+  return [...ids];
+}
 
 /**
  * The active memory a prompt says again, if any. A prompt that contradicts it ("use
@@ -255,9 +317,9 @@ export async function onUserPromptSubmit(input, ctx, j) {
   state.signal = '';
   state.remembered = false;
   state.lessonsAsked = [];
-  state.userAskedLift = !isMachinePrompt(userPrompt) && USER_LIFT_INTENT.test(head(userPrompt, 2000));
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
+  state.liftIds = isMachinePrompt(userPrompt) ? [] : liftedIds(head(userPrompt, 2000), active.filter((m) => !!m.guard));
   const matched = memoriesForPrompt(active, userPrompt).filter((m) => !state.injected.includes(m.id));
   const stillActive = matched.length ? (await loadCheck()).stillActive : null;
   const status = noteStatus(j);
@@ -393,23 +455,82 @@ function announceCli(ctx, state, command, j) {
   for (const part of cliNoticeParts(readHistory(ctx.projectDir, offset).filter((e) => e.via === 'cli'))) j.say(part);
 }
 
+/** Folder -> whether its volume ignores letter case, cached for the life of the hook. */
+/** @type {Map<string, boolean>} */
+const caseFolds = new Map();
+
 /**
- * Canonical absolute path for comparing memory file targets (resolves symlinks such as /var vs /private/var).
+ * Does the volume holding this existing folder ignore letter case (macOS and Windows
+ * defaults)? The folder reached with every letter's case flipped is then the same inode.
+ * @param {string} dir
+ * @returns {boolean}
+ */
+function foldsCase(dir) {
+  let v = caseFolds.get(dir);
+  if (v === undefined) {
+    const flipped = dir.replace(/[a-z]/gi, (ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase()));
+    try {
+      const a = fs.statSync(dir);
+      const b = flipped === dir ? a : fs.statSync(flipped);
+      v = flipped !== dir && a.ino === b.ino && a.dev === b.dev;
+    } catch { v = false; }
+    caseFolds.set(dir, v);
+  }
+  return v;
+}
+
+/**
+ * Canonical absolute path for comparing memory file targets the way the file system does:
+ * symlinks resolved (/var vs /private/var), and lower-cased on a volume that ignores
+ * letter case, so `.Claude/Memory/X.md` is the same file as `.claude/memory/x.md` there.
  * @param {string} p
  * @returns {string}
  */
 function canonical(p) {
   const abs = path.resolve(p);
-  try { return fs.realpathSync(abs); } catch {
-    try { return path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { return abs; }
+  let real = abs;
+  try { real = fs.realpathSync(abs); } catch {
+    try { real = path.join(fs.realpathSync(path.dirname(abs)), path.basename(abs)); } catch { /* keep abs */ }
   }
+  let dir = path.dirname(real);
+  for (let i = 0; i < 40 && !fs.existsSync(dir); i++) dir = path.dirname(dir);
+  return foldsCase(dir) ? real.toLowerCase() : real;
+}
+
+/**
+ * Does this text declare memory id `id` in frontmatter (`id: <id>`)?
+ * @param {string} text
+ * @param {string} id
+ * @returns {boolean}
+ */
+function declaresId(text, id) {
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`id:[ \\t]*["']?${escaped}(?![\\w-])`).test(text);
+}
+
+/**
+ * Does a replacement guard (the raw `--guard` JSON of `nsit remember --supersedes`) keep
+ * the old one in force: same tool, same pattern, and still blocking if the old one blocks?
+ * @param {Memory} old
+ * @param {string | null} raw
+ * @returns {boolean}
+ */
+function keepsGuard(old, raw) {
+  if (!old.guard || raw === null) return false;
+  /** @type {import('./types.mjs').Guard | undefined} */
+  let next;
+  try { next = asGuard(JSON.parse(raw)); } catch { return false; }
+  if (!next || next.tool !== old.guard.tool || next.pattern !== old.guard.pattern) return false;
+  return guardMode(old) !== 'block' || next.mode === 'block';
 }
 
 /**
  * Prevent Claude from deleting, editing or silently retiring an active guarded memory
- * without an explicit user request. Direct edits/deletes of guarded memory files are
- * always denied; `nsit retire` or dropping a guard via `--supersedes` requires the user
- * to have asked to lift/retire a rule in the current turn.
+ * without an explicit user request. Direct edits/deletes of guarded memory files, and
+ * writes of another memory file claiming a guarded memory's id, are always denied;
+ * `nsit retire`, or `--supersedes` with a guard that is dropped or weaker (another tool
+ * or pattern, or watch instead of block), requires the user to have asked to lift that
+ * memory in the current turn.
  * @param {string} tool
  * @param {import('./types.mjs').ToolInput} ti
  * @param {Memory[]} active
@@ -426,10 +547,28 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
   const byFile = new Map();
   /** @type {Map<string, Memory>} */
   const byId = new Map();
+  /** @type {Set<string>} */
+  const memoryDirs = new Set([canonical(path.join(ctx.projectDir, SHARED_DIR)), canonical(path.join(ctx.projectDir, LOCAL_DIR))]);
   for (const m of guarded) {
     byFile.set(canonical(m.file), m);
     byId.set(m.id, m);
+    memoryDirs.add(path.dirname(canonical(m.file)));
   }
+  /**
+   * A live guarded memory whose id the text declares, written to a memory folder file that is not its own.
+   * @param {string} target canonical path
+   * @param {string} text
+   * @returns {Promise<Memory | undefined>}
+   */
+  const shadowed = async (target, text) => {
+    if (!text || !memoryDirs.has(path.dirname(target))) return undefined;
+    for (const m of guarded) {
+      if (byFile.get(target) !== m && declaresId(text, m.id) && await live(m)) return m;
+    }
+    return undefined;
+  };
+  /** @param {Memory} m */
+  const shadowReason = (m) => `Cannot write another memory file that claims the id of active guarded memory [${m.id}]: it would replace the guard. Guards can only be retired with the user's explicit request via \`nsit retire\`.`;
   /**
    * @param {string} reason
    * @returns {HookOutput}
@@ -446,6 +585,10 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
     if (hit && await live(hit)) {
       return deny(`Cannot edit active guarded memory [${hit.id}] directly. Guards can only be retired with the user's explicit request via \`nsit retire\`, or automatically when their end condition is met.`);
     }
+    const text = [ti.content, ti.new_string, ti.new_source, ...(Array.isArray(ti.edits) ? ti.edits.map((e) => e?.new_string) : [])]
+      .filter((x) => typeof x === 'string').join('\n');
+    const shadow = target ? await shadowed(target, text) : undefined;
+    if (shadow) return deny(shadowReason(shadow));
   } else if (tool === 'Bash' && typeof ti.command === 'string') {
     const targets = [
       ...bashWritesAnywhere(ti.command, ctx.projectDir, cwd),
@@ -461,17 +604,16 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
       if (hit && await live(hit)) {
         return deny(`Cannot modify or delete active guarded memory [${hit.id}] directly. Guards can only be retired with the user's explicit request via \`nsit retire\`, or automatically when their end condition is met.`);
       }
+      const shadow = await shadowed(c, ti.command);
+      if (shadow) return deny(shadowReason(shadow));
     }
     const tamperIds = nsitGuardTamperIds(ti.command);
     if (tamperIds.length) {
       const state = loadState(ctx.dataDir, sessionId);
-      if (!state.userAskedLift) {
-        for (const id of tamperIds) {
-          const hit = byId.get(id);
-          if (hit && await live(hit)) {
-            return deny(`Cannot retire or unguard active guarded memory [${hit.id}] without the user asking. Ask the user to lift this rule, or have them run \`nsit retire ${hit.id} --reason ...\` directly.`);
-          }
-        }
+      for (const t of tamperIds) {
+        const hit = byId.get(t.id);
+        if (!hit || state.liftIds.includes(hit.id) || keepsGuard(hit, t.guard) || !await live(hit)) continue;
+        return deny(`Cannot retire, unguard or weaken active guarded memory [${hit.id}] without the user asking (a --supersedes must keep the same guard tool and pattern, and block if it blocks). Ask the user to lift this rule, or have them run \`nsit retire ${hit.id} --reason ...\` directly.`);
       }
     }
   }
