@@ -117,9 +117,21 @@ node evals/flywheel/truth.mjs score --truth ~/.nsit-flywheel/truth/truth.jsonl -
 
 `extract` builds the labelling batch from every unique typed prompt (not tool-sent, not only pasted text, deduped by transcript `uuid`): (a) every prompt with standing-rule wording, matched generously ("always", "never", "from now on", "we decided", "make sure", "should", "going forward", "whenever" and more), the recall pool; (b) a seeded random sample of 200 other prompts; (c) the prompts behind the human labels in `labels.jsonl`, resolved through `candidates.jsonl`. A label it cannot resolve (the candidate is gone, or it points at a tool call) is listed, not guessed. Each line is `{id, project, text, pool, humanLabel?, humanKind?}`, with `id` the transcript uuid and `text` redacted by the plugin's `redact` and clipped to 600 characters. On 2026-12-07: 7,320 unique typed prompts, 870 with rule wording; batch of 1,073 lines (867 rule-worded, 200 random, 6 human-label); 9 of 22 human labels resolved (to 6 prompts), 13 not.
 
-`score` reads lines `{id, text, expected}`, runs each through the plugin's UserPromptSubmit handler in a fresh session of a throwaway project, reads the returned signal (strong, weak or none) and prints precision, recall and F1 for "any nudge" and for "strong only", the confusion counts and up to 10 redacted examples of each error kind. `--plugin DIR` picks the plugin, `--compare A B` puts two side by side and lists the prompts whose signal changed, `--raw` scores the original prompt text (looked up by id in the transcripts) instead of the redacted, clipped copy. It always exits 0: it is a measurement, not a gate. No labelled set exists yet, so there is no precision or recall to quote.
+`score` reads lines `{id, text, expected}`, runs each through the plugin's UserPromptSubmit handler in a fresh session of a throwaway project, reads the returned signal (strong, weak or none) and prints precision, recall and F1 for "any nudge" and for "strong only", the confusion counts and up to 10 redacted examples of each error kind. `--plugin DIR` picks the plugin, `--compare A B` puts two side by side and lists the prompts whose signal changed, `--raw` scores the original prompt text (looked up by id in the transcripts) instead of the redacted, clipped copy. It always exits 0: it is a measurement, not a gate.
 
 Batches, label files and reports stay in `~/.nsit-flywheel/truth/`, outside every repository.
+
+### First labelled set (2026-12-07)
+
+The question per prompt: does it hold a lasting project rule, decision or preference the user would want applied in future sessions? Two models labelled the 1,073-line batch on their own (Sonnet 5.5 and Opus 5.5, same instructions, `pool` and human fields hidden). They agreed on 1,042 lines; both matched all 6 prompts behind earlier human labels. The 31 disagreements were settled by the developer. Result: `truth.jsonl`, 91 rules and 982 not. Scored against the plugin at this commit:
+
+| set | lines (rules) | any nudge: precision / recall | strong only: precision / recall |
+|---|---|---|---|
+| all | 1,073 (91) | 0.18 / 0.59 | 0.26 / 0.25 |
+| random sample | 200 (4) | 0.27 / 0.75 | none fired / 0.00 |
+| rule-worded pool | 867 (87) | 0.18 / 0.59 | 0.27 / 0.26 |
+
+What this says: about 2% of typed prompts hold a lasting rule (4 of 200 at random). Fewer than one nudge in three is on one of them, so most nudges are noise; the detector catches about three rules in five with any nudge, and only one in four with a strong nudge, the only kind that can hold Stop. On the random sample no strong nudge fired at all. Precision on the whole batch is lower than in real use because the batch is weighted toward rule-worded prompts; the random row is the real-use estimate, and its counts are small. The next detector change is judged by this table (`score --compare` old and new plugin on the same `truth.jsonl`).
 
 ## Judge
 
