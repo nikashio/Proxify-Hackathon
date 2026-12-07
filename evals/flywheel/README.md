@@ -56,21 +56,70 @@ Not seen by the collector: a memory being retired or marked stale inside a hook,
 
 ## Noise replay: how often the plugin speaks up
 
-`collect.mjs` scores the sessions the installed plugin actually ran in. `replay.mjs` asks a different question: across all your history, before and after the plugin existed, how often would this version of the plugin speak up? It feeds every top-level transcript in `~/.claude/projects/` through the plugin's real hook handlers (typed and tool-sent prompts, every tool result, a Stop at the end of each turn), each session in its own empty throwaway project. No memory exists there, so every nudge, hold and lesson check it counts is the plugin reacting to prompts and commands alone: the noise floor.
+`collect.mjs` scores the sessions the installed plugin actually ran in. `replay.mjs` asks a different question: across all your history, before and after the plugin existed, how often would this version of the plugin speak up? It feeds every top-level transcript in `~/.claude/projects/` (and its subagent transcripts) through the plugin's real hook handlers, each session in its own throwaway git project with no memory, and counts what the handlers **return**. No memory exists there, so every signal is the plugin reacting to prompts and commands alone: the noise floor.
 
 ```bash
-node evals/flywheel/replay.mjs                                   # current plugin, all history
-git archive <rev> solution | tar -x -C /tmp/old                   # an older plugin
-node evals/flywheel/replay.mjs --plugin /tmp/old/solution --label before
-node evals/flywheel/replay.mjs --compare ~/.nsit-flywheel/replay/before.json
-node evals/flywheel/replay.mjs --limit 40 --spawn                 # one process per hook, as Claude Code runs them
+node evals/flywheel/replay.mjs --label now                                   # current plugin, all history
+git archive <rev> solution | tar -x -C /tmp/old                               # an older plugin
+node evals/flywheel/replay.mjs --plugin /tmp/old/solution --label before --manifest ~/.nsit-flywheel/replay/now.json
+node evals/flywheel/replay.mjs --compare ~/.nsit-flywheel/replay/before.json ~/.nsit-flywheel/replay/now.json
+node evals/flywheel/replay.mjs --limit 30 --label s30                         # seeded sample
+node evals/flywheel/replay.mjs --manifest ~/.nsit-flywheel/replay/s30.json --spawn --label s30-spawn --compare ~/.nsit-flywheel/replay/s30.json
 ```
 
-Options: `--since 3d` or an ISO time, `--limit N` sessions, `--samples N` examples per kind, `--root DIR` for another transcript folder. Headless `claude -p` runs and sessions in temp folders are skipped, as in `collect.mjs`.
+How it replays a session:
 
-It prints strong and weak nudges, Stop holds, lesson checks, steers and hook context tokens, each as a count and per 100 typed turns, and writes `<label>.json` and `<label>.md` (with evenly spread examples, taken from the plugin's own redacted history lines) to `~/.nsit-flywheel/replay/`, outside the repo. The fast path calls the handlers in process; `--spawn` runs `hooks/hook.mjs` once per event instead. On 40 sessions both gave identical counts (3 s against 453 s).
+- **Frozen input.** The report JSON holds the manifest: every transcript read (path and byte length), its subagent files, and a content hash of the project's rule files. `--manifest FILE` (a report or a bare manifest) replays exactly that set, each file read only up to its recorded length, so a transcript still being written does not change the input. `--compare A.json B.json` (or `--compare A.json` after a run) refuses with exit 2 when the two manifests differ, unless `--allow-different-sessions`; it prints every rate with its counts and lists every raw count that moved.
+- **Samples.** `--limit N` is a seeded uniform sample (`--seed`, default `nsit`), at most N/10 sessions per project folder, so it is not the alphabetically first folders.
+- **Unique turns.** A resumed or forked transcript repeats earlier lines with the same `uuid`; each line is replayed once across all transcripts, and a session whose prompts were all seen before is skipped (reported as such).
+- **Events.** UserPromptSubmit for every prompt; PreToolUse for every tool call, then PostToolUse or PostToolUseFailure (none for a call that never ran, such as a denied permission prompt, or one the replayed plugin denied); Stop at every end of a response (`stop_reason` `end_turn`), with `stop_hook_active` once a Stop already fired in that turn; SessionStart `compact` after a compaction; SessionEnd. Subagent tool calls are merged in by time under the parent session; their prompts are not replayed (Claude Code fires no UserPromptSubmit for them) and their counts have their own rows.
+- **Rule files.** The project's `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/*.md` (as they are now, not as they were then) are snapshotted to `~/.nsit-flywheel/replay/rules/` and copied into the throwaway project, so the CLAUDE.md guards are measured. The memory store is never copied. Paths in tool inputs are mapped from the real project folder to the throwaway one.
+- **Tool-sent prompts** are recognised with the plugin's own `MACHINE_SENT` from this repository, so every plugin version is measured against the same split.
+- **Same environment in both modes.** The in-process fast path and `--spawn` (one `hooks/hook.mjs` process per event, as Claude Code runs them) both get the eval harness's environment: no `CLAUDE*`, `NSIT_*` or `GIT_*` variables, `HOME` in a temp folder, `NSIT_QUIET=1`.
 
-A change that should cut noise is checked by comparing the two numbers; a change that adds a nudge shows up as a higher rate. Tool calls that never ran (a denied permission prompt, a declined call, a blocked call) are not replayed as failures, because Claude Code fires no PostToolUseFailure for them. The first version of the replay did, which put 635 denied calls among 1,077 lesson checks; its numbers on 2026-12-06 (Stop holds 21.6 to 3.2 per 100 turns with that day's first fixes, lesson checks 21 to 11.7) overstate lesson checks for every version. With denied calls left out, over 1,024 sessions and 9,143 typed turns, the plugin after that day's first fixes (0e5a41e) gave 3.2 Stop holds, 3.3 strong nudges and 4.6 lesson checks per 100 turns; after the fixes for agent briefs, pasted text and a shared `cd`, 1.3, 1.4 and 3.7, with 21% less hook context.
+Rates and their denominators: nudges per 100 typed prompts, and separately nudges on tool-sent prompts per 100 tool-sent prompts; Stop holds per 100 typed prompts as a worst case (nothing in a replay runs `nsit remember`, so a hold is never answered), and separately the holds a real `nsit remember` later in the same transcript turn cleared; lesson checks and steers per 100 failed Bash calls that ran; PreToolUse denials and warnings per 1,000 tool calls; SessionStart and all hook context tokens per session.
+
+Reports go to `~/.nsit-flywheel/replay/<label>.json`, `.md` and `.samples.json` (redacted, clipped examples), outside the repo.
+
+### Results, 2026-12-07
+
+`--limit 30` in process and with `--spawn` on the same manifest: all 44 raw counts identical (175 typed prompts, 51 tool-sent, 1,769 tool calls, 20 nudged prompts, 5 holds, 5 lesson checks, 3 subagent lesson checks), 4 s against 336 s.
+
+Full history, one manifest (1,035 transcripts: 1,000 sessions replayed, 18 skipped as already replayed, 17 with no prompt; 412 project folders; 7,320 typed and 2,321 tool-sent prompts after 2,177 duplicate prompt lines were dropped; 92,670 tool calls; 1,465 failed Bash calls; 851 subagent transcripts), plugin after the morning fixes (0e5a41e) against the current one:
+
+| what | 0e5a41e | now |
+|---|---|---|
+| typed prompts with any nudge | 9.7 per 100 (708) | 9.8 per 100 (715) |
+| of which strong | 2.6 (191) | 1.4 (104) |
+| of which weak | 7.1 (517) | 8.3 (611) |
+| tool-sent prompts with any nudge | 4.6 per 100 tool-sent (106) | 0 (0) |
+| Stop holds after typed prompts, worst case | 2.5 per 100 (180) | 1.3 per 100 (98) |
+| Stop holds after tool-sent prompts | 3.6 per 100 tool-sent (84) | 0 (0) |
+| lesson checks | 25.4 per 100 failed Bash (372) | 20.8 (304) |
+| subagent lesson checks | 33.0 per 100 subagent failed Bash (342) | 24.2 (251) |
+| PreToolUse denials (all secret writes) | 3 main, 4 subagent | 3, 4 |
+| hook context tokens | 169 per session | 129 per session |
+
+What this says: the fixes since the morning did not make the plugin speak up less on typed prompts. They moved about 90 nudges from strong to weak, which halved the Stop holds, and stopped nudging on agent briefs and other tool-sent prompts entirely. About one typed prompt in ten still gets a nudge. Only 12 typed turns in all this history ran a real `nsit remember`, 5 of them after a nudge, and no replayed hold was later answered by one; so whether a nudge is right cannot be read from this replay at all. That is what `truth.mjs` is for. No project's rule files produced a CLAUDE.md guard, so guard warnings are 0 here.
+
+The numbers in earlier versions of this file (Stop holds 21.6 to 3.2, then 1.3 strong and 1.3 holds per 100 turns over "1,024 sessions") are withdrawn: they were counted from the plugin's own `history.jsonl` (so an older plugin without it scored zero), on a session set that changed between runs, with duplicated turns from resumed transcripts, tool-sent nudges divided by typed turns, and only the strong nudges quoted.
+
+## Ground truth: is a nudge right?
+
+`truth.mjs` measures the rule detector against hand labels instead of against itself.
+
+```bash
+node evals/flywheel/truth.mjs extract          # -> ~/.nsit-flywheel/truth/batch.jsonl
+cp ~/.nsit-flywheel/truth/batch.jsonl ~/.nsit-flywheel/truth/truth.jsonl   # then add "expected": "rule" | "not" per line
+node evals/flywheel/truth.mjs score --truth ~/.nsit-flywheel/truth/truth.jsonl
+node evals/flywheel/truth.mjs score --truth ~/.nsit-flywheel/truth/truth.jsonl --compare /tmp/old/solution solution
+```
+
+`extract` builds the labelling batch from every unique typed prompt (not tool-sent, not only pasted text, deduped by transcript `uuid`): (a) every prompt with standing-rule wording, matched generously ("always", "never", "from now on", "we decided", "make sure", "should", "going forward", "whenever" and more), the recall pool; (b) a seeded random sample of 200 other prompts; (c) the prompts behind the human labels in `labels.jsonl`, resolved through `candidates.jsonl`. A label it cannot resolve (the candidate is gone, or it points at a tool call) is listed, not guessed. Each line is `{id, project, text, pool, humanLabel?, humanKind?}`, with `id` the transcript uuid and `text` redacted by the plugin's `redact` and clipped to 600 characters. On 2026-12-07: 7,320 unique typed prompts, 870 with rule wording; batch of 1,073 lines (867 rule-worded, 200 random, 6 human-label); 9 of 22 human labels resolved (to 6 prompts), 13 not.
+
+`score` reads lines `{id, text, expected}`, runs each through the plugin's UserPromptSubmit handler in a fresh session of a throwaway project, reads the returned signal (strong, weak or none) and prints precision, recall and F1 for "any nudge" and for "strong only", the confusion counts and up to 10 redacted examples of each error kind. `--plugin DIR` picks the plugin, `--compare A B` puts two side by side and lists the prompts whose signal changed, `--raw` scores the original prompt text (looked up by id in the transcripts) instead of the redacted, clipped copy. It always exits 0: it is a measurement, not a gate. No labelled set exists yet, so there is no precision or recall to quote.
+
+Batches, label files and reports stay in `~/.nsit-flywheel/truth/`, outside every repository.
 
 ## Judge
 
