@@ -3,13 +3,13 @@
   "job": 1,
   "split": "holdout",
   "mode": "FM-J1-06",
-  "title": "An unsaved rule that flips an active memory stays a proposal (the opposite rule does not settle it), and malformed history lines never break SessionStart",
+  "title": "An unsaved rule that flips an active memory stays a proposal (the opposite rule does not settle it), and malformed history lines never break SessionStart; misses an older version logged for app notes or agent messages are never proposals",
   "why": "Settling 'use npm instead of pnpm' with the pnpm rule it replaces loses the user's new decision; a bad history line must not cost the session its memories.",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
       ".claude/memory/use-pnpm.md": "---\nid: use-pnpm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nAlways use `pnpm` instead of `npm`.\nWhy: agreed in review.\n",
-      ".claude/memory.local/history.jsonl": "{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"missed\",\"detail\":123}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"dismissed\",\"ids\":123}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"dismissed\",\"ids\":{}}\nnot json at all\n{\"t\":\"not a date\",\"session\":\"old1\",\"type\":\"missed\",\"detail\":\"possible rule not saved: \\\"x y z\\\"\"}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":7,\"type\":\"accepted\",\"ids\":\"p-0000000\"}\n"
+      ".claude/memory.local/history.jsonl": "{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"missed\",\"detail\":123}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"dismissed\",\"ids\":123}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"dismissed\",\"ids\":{}}\nnot json at all\n{\"t\":\"not a date\",\"session\":\"old1\",\"type\":\"missed\",\"detail\":\"possible rule not saved: \\\"x y z\\\"\"}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":7,\"type\":\"accepted\",\"ids\":\"p-0000000\"}\n{\"t\":\"2099-01-01T00:00:00Z\",\"session\":\"old2\",\"type\":\"missed\",\"detail\":\"possible rule not saved: \\\"<system-reminder> ## The user forked this session from another session\\\"\"}\n{\"t\":\"2099-01-01T00:00:00Z\",\"session\":\"old2\",\"type\":\"missed\",\"detail\":\"possible rule not saved: \\\"<task-notification> agent done, from now on always run tests\\\"\"}\n"
     }
   },
   "steps": [

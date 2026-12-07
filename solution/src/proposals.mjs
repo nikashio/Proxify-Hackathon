@@ -8,7 +8,7 @@
 // than PROPOSAL_MAX_DAYS ago.
 
 import { readHistory } from './history.mjs';
-import { restates, nearDuplicate } from './text.mjs';
+import { restates, nearDuplicate, machineSent } from './text.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 
@@ -41,14 +41,17 @@ export function proposalId(text) {
 }
 
 /**
- * The clip inside a strong `missed` detail, or null for any other detail.
+ * The clip inside a strong `missed` detail, or null for any other detail and for a clip
+ * that starts with a tag or reads as sent by a tool or agent.
  * @param {string} detail
  * @returns {string | null}
  */
 function clipOf(detail) {
   if (!detail.startsWith(MISSED_PREFIX)) return null;
   const text = detail.slice(MISSED_PREFIX.length).replace(/"$/, '').trim();
-  return text || null;
+  // misses logged by an older version for an app note, a reminder or an agent's brief: not the user's rule
+  if (!text || text.startsWith('<') || machineSent(text)) return null;
+  return text;
 }
 
 /**
