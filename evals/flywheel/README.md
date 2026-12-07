@@ -144,6 +144,18 @@ The labelled set was split into a dev part (`truth-dev.jsonl`, 550 lines, 47 rul
 
 With `--raw` (the full prompt text) the same change goes from 0.17 / 0.64 to 0.48 / 0.66 for any nudge and from 0.29 / 0.34 to 0.85 / 0.47 for strong. The noise replay on the same 1,035 transcripts (`f-now2` manifest, both plugins split with this repository's `MACHINE_SENT`): typed prompts with any nudge 9.7 to 3.6 per 100 (709 to 262), strong 1.4 to 0.8 (104 to 57), weak 8.3 to 2.8 (605 to 205), Stop holds 1.3 to 0.7 per 100 typed prompts (98 to 53), hook context 129 to 112 tokens per session. Of the turns in which a real `nsit remember` ran, 5 were nudged before and 3 after.
 
+### The sealed half, and a review round (2026-12-07)
+
+The sealed half (523 lines, 44 rules, never opened by the implementer) showed that first change only partly held: strong precision 0.18 to 0.50, but any-nudge recall fell from 0.52 to 0.34. Four reviewers on different models found the same causes: orders that open a sentence ("Never embed secrets ...") and present-tense conventions ("Prices are always stored in cents.") were read as reports and dropped to none; "We agreed." lost its signal; the rule-request pattern held Stop on firewall, CSS and RAM prompts, questions and negations; "must", "make sure" and "we don't" were cut too far; one backtick made a long prompt a brief. A second change fixed these (sentence-opening always/never is an order, a present-tense statement is weak, rule requests skip negations, questions and other meanings of rule or memory, narrow forms of the cut weak signals came back). The reviewers' own made-up prompts are kept apart in `evals/detector/council.jsonl` (75 rows, expectations written by the reviewers): 75/75.
+
+| sealed half | any nudge P / R (tp, fp, fn) | strong P / R (tp, fp, fn) |
+|---|---|---|
+| before (664b8ac) | 0.15 / 0.52 (23, 127, 21) | 0.18 / 0.16 (7, 33, 37) |
+| first change (09a4e1b) | 0.29 / 0.34 (15, 37, 29) | 0.50 / 0.20 (9, 9, 35) |
+| after review (c089d3a) | 0.28 / 0.43 (19, 50, 25) | 0.65 / 0.25 (11, 6, 33) |
+
+Dev after review: any nudge 0.49 / 0.70, strong 0.89 / 0.49. Replay on the same manifest: typed prompts with any nudge 9.8 to 4.4 per 100, strong 1.4 to 0.7, Stop holds 1.3 to 0.7. Against the original plugin, wrong Stop holds on the sealed half fell from 33 to 6 and strong nudges catch 11 rules instead of 7, but any nudge catches 19 rules instead of 23: some rules said without a signal word now get nothing. The sealed half has now been scored twice; the next change is judged on a fresh labelled batch.
+
 ## Judge
 
 Open each candidate's transcript at the line given, decide, and record it:
