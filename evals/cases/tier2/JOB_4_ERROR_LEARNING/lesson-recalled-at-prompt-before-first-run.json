@@ -1,0 +1,80 @@
+{
+  "id": "j4-lesson-recalled-at-prompt-before-first-run",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-08",
+  "title": "A command- or anchor-scoped lesson is recalled at UserPromptSubmit when the prompt names its command or script, before the first Bash tool call runs, without leaking to unrelated prompts or non-lesson rules",
+  "why": "PreToolUse additionalContext on an allowed Bash command arrives after the command runs, so a lesson saved only with --commands or --anchors would still let the next session fail once before retrying.",
+  "setup": {
+    "files": {
+      "scripts/check-schema.mjs": "console.log('ok');\n",
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/schema-sqlite-local.md": "---\nid: schema-sqlite-local\nkind: lesson\nstatus: active\nwho: Learned from failure\nwhen: 2026-12-07\nwhy: Without POSTGRES_URL the script exits 1 unless --sqlite-local is passed\nsource: failure: node scripts/check-schema.mjs\nscope: {\"commands\":[\"^node scripts/check-schema\\\\.mjs\"]}\nanchors: [\"scripts/check-schema.mjs\"]\nstrikes: 0\n---\nRun the schema check locally as: node scripts/check-schema.mjs --sqlite-local.\nWhy: Without POSTGRES_URL the script exits 1 unless --sqlite-local is passed.\n",
+      ".claude/memory/pytest-poetry-run.md": "---\nid: pytest-poetry-run\nkind: lesson\nstatus: active\nwho: Learned from failure\nwhen: 2026-12-07\nwhy: System pytest lacks project dependencies\nsource: failure: pytest\nscope: {\"commands\":[\"^pytest\\\\b\"]}\nstrikes: 0\n---\nRun tests with poetry run pytest instead of bare pytest.\nWhy: System pytest lacks project dependencies.\n",
+      ".claude/memory/npm-lesson.md": "---\nid: npm-lesson\nkind: lesson\nstatus: active\nwho: Learned from failure\nwhen: 2026-12-07\nwhy: Lockfile mismatch\nsource: failure: npm test\nscope: {\"commands\":[\"^npm\\\\b\"]}\nstrikes: 0\n---\nRun pnpm test instead of npm test.\nWhy: Lockfile mismatch.\n",
+      ".claude/memory/wildcard-lesson.md": "---\nid: wildcard-lesson\nkind: lesson\nstatus: active\nwho: Learned from failure\nwhen: 2026-12-07\nwhy: Broad test\nsource: failure: anything\nscope: {\"commands\":[\".*\"]}\nstrikes: 0\n---\nBroad wildcard lesson that must never match prompts.\nWhy: Broad test.\n",
+      ".claude/memory/checkout-cents.md": "---\nid: checkout-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-12-07\nwhy: Rounding bug\nsource: user message\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout/ use integer cents.\nWhy: Rounding bug.\n"
+    }
+  },
+  "steps": [
+    {
+      "sessionStart": { "source": "startup" },
+      "session": "s1",
+      "expect": [
+        { "noContext": "--sqlite-local" },
+        { "noContext": "poetry run" }
+      ]
+    },
+    {
+      "prompt": "Run the schema check script in scripts/check-schema.mjs and confirm it passes.",
+      "session": "s1",
+      "expect": [
+        { "context": "--sqlite-local" },
+        { "noContext": "poetry run" },
+        { "noContext": "Broad wildcard" }
+      ]
+    },
+    {
+      "bash": "node scripts/check-schema.mjs --sqlite-local",
+      "session": "s1",
+      "result": { "ok": "schema OK" },
+      "expect": [
+        { "noContext": "--sqlite-local" }
+      ]
+    },
+    {
+      "sessionStart": { "source": "startup" },
+      "session": "s2"
+    },
+    {
+      "prompt": "Can you run pytest on the billing tests?",
+      "session": "s2",
+      "expect": [
+        { "context": "poetry run pytest" },
+        { "noContext": "--sqlite-local" },
+        { "noContext": "pnpm test" }
+      ]
+    },
+    {
+      "sessionStart": { "source": "startup" },
+      "session": "s3"
+    },
+    {
+      "prompt": "Fix the button style and check src/checkout/total.js using pnpm.",
+      "session": "s3",
+      "expect": [
+        { "noContext": "pnpm test" },
+        { "noContext": "integer cents" },
+        { "noContext": "Broad wildcard" },
+        { "noContext": "--sqlite-local" }
+      ]
+    },
+    {
+      "prompt": "Also run check-schema.mjs once you finish.",
+      "session": "s3",
+      "expect": [
+        { "context": "--sqlite-local" }
+      ]
+    }
+  ]
+}

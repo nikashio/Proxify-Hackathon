@@ -111,21 +111,90 @@ export function memoriesForCommand(memories, command) {
   }));
 }
 
+/** Generic file basenames too broad to match a prompt without their folder path. */
+const GENERIC_BASENAMES = new Set([
+  'index.js', 'index.ts', 'index.mjs', 'index.cjs', 'index.jsx', 'index.tsx', 'index.py', 'index.html',
+  'main.js', 'main.ts', 'main.mjs', 'main.py', 'main.go', 'main.rs',
+  'app.js', 'app.ts', 'app.jsx', 'app.tsx', 'app.py',
+  'test.js', 'test.ts', 'test.mjs', 'test.py',
+  'readme.md', 'claude.md', 'agents.md', 'package.json', 'tsconfig.json',
+  'pyproject.toml', 'requirements.txt', 'go.mod', 'cargo.toml', 'gemfile', 'composer.json',
+  'makefile', 'dockerfile', '.env', '.gitignore',
+]);
+
 /**
- * Memories whose scope.prompts keywords appear in a prompt (case-insensitive, whole words).
+ * Escape a literal string for RegExp.
+ * @param {string} s
+ * @returns {string}
+ */
+function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Does a non-global lesson match a user prompt via its command scope, file anchors, or path scope,
+ * so the lesson reaches Claude at UserPromptSubmit before the first Bash command runs and fails?
+ * @param {Memory} m
+ * @param {string} text clipped prompt
+ * @param {string[]} promptPaths explicit `/`-containing path tokens extracted from the prompt
+ * @returns {boolean}
+ */
+function lessonMatchesPrompt(m, text, promptPaths) {
+  if (m.kind !== 'lesson' || m.scope.global) return false;
+  for (const src of m.scope.commands ?? []) {
+    const body = src.replace(/^\^/, '').replace(/(?<!\\)\$$/, '').trim();
+    if (!/[A-Za-z0-9_-]{3,}/.test(body)) continue;
+    const re = safeRegExp(body);
+    if (!re) continue;
+    if (timedMatches(re, '', 'i').length || timedMatches(re, 'the quick brown fox', 'i').length) continue;
+    const hits = timedMatches(re, text, 'i');
+    for (const [i, len] of hits) {
+      if (len < 3) continue;
+      const before = i > 0 ? text[i - 1] : '';
+      const after = i + len < text.length ? text[i + len] : '';
+      if ((before && /[A-Za-z0-9_]/.test(before)) || (after && /[A-Za-z0-9_]/.test(after))) continue;
+      return true;
+    }
+  }
+  for (const a of m.anchors ?? []) {
+    if (!a || a.startsWith('dep:')) continue;
+    const rel = a.split('#')[0].replace(/\\/g, '/').replace(/^\.\//, '');
+    if (!rel) continue;
+    if (new RegExp(`(?<![A-Za-z0-9_./-])${escapeRegExp(rel)}(?![A-Za-z0-9_./-])`, 'i').test(text)) return true;
+    const base = path.posix.basename(rel);
+    if (base.includes('.') && !GENERIC_BASENAMES.has(base.toLowerCase())) {
+      if (new RegExp(`(?<![A-Za-z0-9_./-])${escapeRegExp(base)}(?![A-Za-z0-9_./-])`, 'i').test(text)) return true;
+    }
+  }
+  if ((m.scope.paths ?? []).length && promptPaths.length) {
+    if ((m.scope.paths ?? []).some((g) => promptPaths.some((p) => globMatch(p, g)))) return true;
+  }
+  return false;
+}
+
+/**
+ * Memories whose scope.prompts keywords appear in a prompt (case-insensitive, whole words),
+ * plus non-global lessons whose scope.commands, file anchors or scope.paths are named in the prompt.
  * @param {Memory[]} memories
  * @param {string} prompt
  * @returns {Memory[]}
  */
 export function memoriesForPrompt(memories, prompt) {
-  return memories.filter((m) =>
-    (m.scope.prompts ?? []).some((k) => {
+  const text = prompt.length > 8000 ? prompt.slice(0, 8000) : prompt;
+  const promptPaths = [...new Set(
+    (text.match(/(?:^|[\s`'("])(?:\.\/)?[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+/g) ?? [])
+      .map((s) => s.replace(/^[\s`'("]+/, '').replace(/^\.\//, '').replace(/[.,;:!?)'"`]+$/, ''))
+      .filter(Boolean),
+  )];
+  return memories.filter((m) => {
+    const byKeyword = (m.scope.prompts ?? []).some((k) => {
       const kw = k.trim();
       if (!kw) return false;
-      const esc = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\s+/g, '\\s+');
-      return new RegExp(`(?<![A-Za-z0-9_])${esc}(?![A-Za-z0-9_])`, 'i').test(prompt);
-    }),
-  );
+      const esc = escapeRegExp(kw).replace(/\s+/g, '\\s+');
+      return new RegExp(`(?<![A-Za-z0-9_])${esc}(?![A-Za-z0-9_])`, 'i').test(text);
+    });
+    return byKeyword || lessonMatchesPrompt(m, text, promptPaths);
+  });
 }
 
 // ---- patterns from memory files run under a time limit (docs/CONTRACT.md, Bounded time) ----
