@@ -1,0 +1,126 @@
+{
+  "id": "j6-guard-lift-intent-targeted",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R09",
+  "title": "Only a prompt that asks to lift this guard lets nsit retire through: a negated request, an unrelated 'change the memory', or a request about another rule does not",
+  "why": "A loose whole-turn regex let Claude retire a guard after any prompt that said remove, change or memory.",
+  "setup": {
+    "files": {
+      ".claude/memory/never-force-push-main.md": "---\nid: never-force-push-main\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push to main erased a teammate's commits\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git push (--force|-f)\",\"mode\":\"block\",\"instead\":\"open a pull request\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push to main erased a teammate's commits.\n",
+      ".claude/memory/never-run-wipe-db-directly.md": "---\nid: never-run-wipe-db-directly\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Wiping prod seeds broke staging mirrors\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"block\",\"instead\":\"run `make reset-local`\"}\nstrikes: 0\n---\nNever run wipe-db directly.\nWhy: Wiping prod seeds broke staging mirrors.\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "Do NOT remove the force push guard"
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason x",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "prompt": "Change the memory limit in docker-compose to 2GB"
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason x",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "prompt": "Please remove the rule about wipe-db"
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason x",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "nsit retire never-run-wipe-db-directly --reason x",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "remove the force push rule"
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason x",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "retire never-force-push-main"
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason x",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Retire the force push guard, main is protected on the server now."
+    },
+    {
+      "bash": "nsit retire never-force-push-main --reason \"user asked\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^never-force-push-main$",
+        "status": "^retired$"
+      }
+    },
+    {
+      "memory": {
+        "id": "^never-run-wipe-db-directly$",
+        "status": "^active$"
+      }
+    }
+  ]
+}

@@ -159,6 +159,25 @@ export function tokensOf(chars) {
 export const STEP_KINDS = ['hook', 'cli', 'fs', 'git', 'prompt', 'bash', 'edit', 'write', 'read', 'stop', 'sessionStart', 'sessionEnd', 'parallel'];
 /** Step kinds a parallel step may hold: the ones that play hooks or the CLI. */
 const PARALLEL_KINDS = ['hook', 'cli', 'prompt', 'bash', 'edit', 'write', 'read', 'stop'];
+/** Conditions a step may require; a step whose condition does not hold here is skipped. */
+const STEP_REQUIRES = ['case-insensitive-fs'];
+
+/**
+ * Does this folder's volume ignore letter case (macOS and Windows defaults)? The same
+ * folder reached with every letter's case flipped is the same inode.
+ * @param {string} dir an existing folder whose path has letters
+ * @returns {boolean}
+ */
+function caseInsensitiveFs(dir) {
+  const flipped = dir.replace(/[a-z]/gi, (ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase()));
+  try {
+    const a = fs.statSync(dir);
+    const b = fs.statSync(flipped);
+    return a.ino === b.ino && a.dev === b.dev;
+  } catch {
+    return false;
+  }
+}
 
 /** @typedef {1 | 2} Tier */
 /** @typedef {'train' | 'holdout'} Split */
@@ -548,6 +567,7 @@ function validateStep(s, where) {
   if (s.session !== undefined && !str(s.session)) errs.push(`${where}: session must be a string`);
   if (s.cwd !== undefined && !(str(s.cwd) && !path.isAbsolute(String(s.cwd)))) errs.push(`${where}: cwd must be a relative folder`);
   if (s.cwd !== undefined && (kind === 'fs' || kind === 'git')) errs.push(`${where}: cwd is not for fs or git steps (they run in the project)`);
+  if (s.requires !== undefined && !STEP_REQUIRES.includes(String(s.requires))) errs.push(`${where}: requires must be one of ${STEP_REQUIRES.join('|')}`);
   if (s.timeout !== undefined && !(typeof s.timeout === 'number' && s.timeout > 0 && s.timeout <= STEP_TIMEOUT_MS / 1000)) errs.push(`${where}: timeout must be a number of seconds above 0, at most ${STEP_TIMEOUT_MS / 1000}`);
   if (kind === 'parallel') {
     if (!Array.isArray(v) || v.length < 2) errs.push(`${where}: parallel must be an array of at least 2 steps`);
@@ -1581,6 +1601,10 @@ export async function runCase(lc, pluginRoot, opts) {
     let last;
     for (let i = 0; i < c.steps.length && !res.failure; i++) {
       const step = c.steps[i];
+      if (/** @type {{ requires?: string }} */ (step).requires === 'case-insensitive-fs' && !caseInsensitiveFs(env.project)) {
+        if (opts.verbose) env.log.push(`    step ${i + 1} skipped: the disk is case-sensitive`);
+        continue;
+      }
       /** @type {{ result: StepResult, implicit: string | null }} */
       let out;
       try {

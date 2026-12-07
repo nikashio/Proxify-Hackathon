@@ -635,10 +635,17 @@ function cmdPrune(args, ctx) {
 
   /** @type {{ id: string, when: string, ageDays: number, sessionsSince: number, recalls: number, rule: string, retired: boolean }[]} */
   const candidates = [];
+  /** @type {{ id: string, reason: string }[]} */
+  const kept = [];
   const j = new Journal(ctx.projectDir, 'cli', 'cli', 'prune');
   for (const m of active) {
     const recalls = recallCounts.get(m.id) ?? 0;
     if (recalls > 0) continue;
+    if (m.guard) {
+      // a guard that never fired is doing its job; only the user lifts one (nsit retire)
+      kept.push({ id: m.id, reason: `has a ${guardMode(m)} guard: a guard that never fired is doing its job; retire it with nsit retire if the user asks` });
+      continue;
+    }
     const ageDays = daysBetween(m.when, nowDate);
     const sessions = new Set(
       history
@@ -657,9 +664,10 @@ function cmdPrune(args, ctx) {
   }
 
   if (wantsJson(args)) {
-    out(JSON.stringify({ applied: apply, minDays, minSessions, candidates }));
+    out(JSON.stringify({ applied: apply, minDays, minSessions, candidates, kept }));
     return EXIT_OK;
   }
+  for (const k of kept) out(`KEPT    ${k.id}: ${k.reason}`);
   if (!candidates.length) {
     out('no unused memories to prune');
     return EXIT_OK;

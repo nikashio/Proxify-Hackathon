@@ -44,7 +44,7 @@ It fires only on a strong signal (a standing rule or agreement the user typed) t
 
 ## Maintenance
 
-- `nsit list [--all]`, `nsit show ID`, `nsit retire ID --reason "..."`, `nsit check` (retire met `until`s, flag broken anchors), `nsit lint` (duplicates, contradictions, files over 200 lines), `nsit prune [--apply]` (retire rules never recalled across sessions), `nsit verify [ID]` (run `--verify` checks).
+- `nsit list [--all]`, `nsit show ID`, `nsit retire ID --reason "..."`, `nsit check` (retire met `until`s, flag broken anchors), `nsit lint` (duplicates, contradictions, files over 200 lines), `nsit prune [--apply]` (retire rules never recalled across sessions; a guarded memory is kept), `nsit verify [ID]` (run `--verify` checks).
 - A memory listed as stale at session start is not true until verified: fix it with `--supersedes` or retire it.
 - `nsit history [--missed]` shows what the plugin did and probably missed, if the user asks.
 

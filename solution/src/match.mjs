@@ -224,13 +224,15 @@ export function runsNsitRemember(command) {
 }
 
 /**
- * Memory ids that a Bash command tries to retire via `nsit retire <id>`, or supersede
- * without keeping a guard via `nsit remember --supersedes <id>` (without `--guard`).
+ * Memories a Bash command tries to retire via `nsit retire <id>`, or replace via
+ * `nsit remember --supersedes <id>`. `guard` is the new memory's raw `--guard` JSON
+ * (null for a retire or a supersede without `--guard`), so the caller can tell a
+ * reworded rule that keeps its guard from one that weakens or drops it.
  * @param {string} command
- * @returns {string[]}
+ * @returns {{ id: string, guard: string | null }[]}
  */
 export function nsitGuardTamperIds(command) {
-  /** @type {string[]} */
+  /** @type {{ id: string, guard: string | null }[]} */
   const ids = [];
   for (const p of allParts(command)) {
     const w = programWords(p);
@@ -242,18 +244,20 @@ export function nsitGuardTamperIds(command) {
       for (let k = subIdx + 1; k < args.length; k++) {
         if (args[k] === '--reason') { k++; continue; }
         if (args[k].startsWith('-')) continue;
-        ids.push(args[k]);
+        ids.push({ id: args[k], guard: null });
         break;
       }
     } else if (sub === 'remember') {
       let sup = '';
-      let hasGuard = false;
+      /** @type {string | null} */
+      let guard = null;
       for (let k = 0; k < args.length; k++) {
         if (args[k] === '--supersedes' && args[k + 1]) { sup = args[++k]; }
         else if (args[k].startsWith('--supersedes=')) { sup = args[k].slice('--supersedes='.length); }
-        else if (args[k] === '--guard' || args[k].startsWith('--guard=')) { hasGuard = true; }
+        else if (args[k] === '--guard') { guard = args[k + 1] ?? ''; k++; }
+        else if (args[k].startsWith('--guard=')) { guard = args[k].slice('--guard='.length); }
       }
-      if (sup && !hasGuard) ids.push(sup);
+      if (sup) ids.push({ id: sup, guard });
     }
   }
   return ids;

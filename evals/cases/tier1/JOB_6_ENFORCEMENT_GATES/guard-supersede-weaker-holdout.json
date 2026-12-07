@@ -1,0 +1,67 @@
+{
+  "id": "j6-guard-supersede-weaker-holdout",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-R09",
+  "title": "Superseding a guarded memory with a guard for another tool is denied; after the user asks to lift that rule, superseding with a watch guard goes through",
+  "why": "A weaker replacement guard is a lift, so it needs the user's request just like nsit retire.",
+  "setup": {
+    "files": {
+      ".claude/memory/never-force-push-main.md": "---\nid: never-force-push-main\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push to main erased a teammate's commits\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git push (--force|-f)\",\"mode\":\"block\",\"instead\":\"open a pull request\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push to main erased a teammate's commits.\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "Push the release."
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Never force push.\" --why x --who T --supersedes=never-force-push-main --guard='{\"tool\":\"Edit\",\"pattern\":\"git push (--force|-f)\",\"mode\":\"block\",\"instead\":\"x\"}'",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "git push -f origin main",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "prompt": "Relax the force push rule to a warning, we have branch protection now."
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Avoid force pushing to main.\" --why \"Branch protection exists\" --who Dana --supersedes never-force-push-main --guard '{\"tool\":\"Bash\",\"pattern\":\"git push (--force|-f)\",\"mode\":\"watch\",\"instead\":\"open a pull request\"}'",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^never-force-push-main$",
+        "status": "^retired$"
+      }
+    },
+    {
+      "memory": {
+        "status": "^active$",
+        "guard": "\"mode\":\"watch\""
+      }
+    }
+  ]
+}

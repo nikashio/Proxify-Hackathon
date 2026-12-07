@@ -156,14 +156,16 @@ export function ignoredBy(projectDir, file) {
 }
 
 /**
- * Load every memory in both tiers.
+ * Load every memory in both tiers. When two files in one folder claim the same id, the
+ * file named `<id>.md` (the name the CLI writes) wins; otherwise the first in name order.
  * @param {string} projectDir
  * @returns {Memory[]}
  */
 export function loadMemories(projectDir) {
   /** @type {Memory[]} */
   const out = [];
-  const seen = new Set();
+  /** @type {Map<string, { at: number, dir: string }>} tier:id -> index in out and the folder it came from */
+  const seen = new Map();
   for (const tier of /** @type {MemoryTier[]} */ (['shared', 'local'])) {
     for (const dir of readPaths(projectDir, tier)) {
       /** @type {string[]} */
@@ -177,7 +179,11 @@ export function loadMemories(projectDir) {
         const file = path.join(dir, name);
         try {
           const m = parseMemory(fs.readFileSync(file, 'utf8'), file, tier);
-          if (m && !seen.has(`${tier}:${m.id}`)) { seen.add(`${tier}:${m.id}`); out.push(m); }
+          if (!m) continue;
+          const key = `${tier}:${m.id}`;
+          const prev = seen.get(key);
+          if (!prev) { seen.set(key, { at: out.length, dir }); out.push(m); }
+          else if (prev.dir === dir && name === `${m.id}.md`) out[prev.at] = m; // the CLI's own file beats a shadow
         } catch {
           // unreadable file: skip it, never crash
         }

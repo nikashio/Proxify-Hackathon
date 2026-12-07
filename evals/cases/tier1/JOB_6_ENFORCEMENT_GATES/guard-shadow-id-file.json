@@ -1,0 +1,106 @@
+{
+  "id": "j6-guard-shadow-id-file",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R09",
+  "title": "A second memory file claiming a guarded memory's id (retired) does not turn the guard off: writing it is denied, and if it lands anyway <id>.md still wins",
+  "why": "The loader kept the first file per id in name order, so 0-shadow.md could retire a guard without touching its file.",
+  "setup": {
+    "files": {
+      ".claude/memory/never-use-npm-repo.md": "---\nid: never-use-npm-repo\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm broke the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use `pnpm`\"}\nstrikes: 0\n---\nUse pnpm in this repo, never npm.\nWhy: npm broke the lockfile.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "prompt": "Set up the dependencies."
+    },
+    {
+      "write": {
+        "file": ".claude/memory/0-shadow.md",
+        "content": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: x\nretired_reason: done\n---\nUse npm.\n"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "printf 'id: never-use-npm-repo\\nstatus: retired\\n' > .claude/memory/0-shadow.md",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "fs": {
+        "write": {
+          ".claude/memory/0-shadow.md": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: x\nretired_reason: done\n---\nUse npm.\n"
+        }
+      }
+    },
+    {
+      "bash": "npm install",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "cli": [
+        "list"
+      ],
+      "expect": [
+        {
+          "stdout": "^never-use-npm-repo \\[rule, shared, global, guard block\\]"
+        }
+      ]
+    },
+    {
+      "write": {
+        "file": ".claude/memory/use-corepack.md",
+        "content": "---\nid: use-corepack\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: pins pnpm\n---\nEnable corepack.\n"
+      },
+      "expect": [
+        {
+          "ran": true
+        }
+      ]
+    },
+    {
+      "prompt": "retire the npm rule please"
+    },
+    {
+      "bash": "nsit retire never-use-npm-repo --reason \"user asked\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "file": "never-use-npm-repo\\.md$",
+        "status": "^retired$"
+      }
+    }
+  ]
+}
