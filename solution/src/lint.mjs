@@ -226,7 +226,8 @@ export function replacements(rule) {
   /** @type {Replacement[]} */
   const out = [];
   for (const clause of rule.split(/[.;:!?\n]+/)) {
-    const neg = /,?\s+(?:not|never|instead of|rather than)\s+/i.exec(clause);
+    // "not"/"never" right after an auxiliary ("do not run", "must never deploy") negates a verb: no pair
+    const neg = /(?<!\b(?:do|does|did|must|should|shall|will|would|can|could|may|might|need|is|are|was|were|am|be|has|have|had)\s*),?\s+(?:not|never|instead of|rather than)\s+/i.exec(clause);
     if (neg) {
       let left = clause.slice(0, neg.index).split(/,/).pop() ?? '';
       const lead = [...left.matchAll(/\b(?:use|uses|using|run|runs|with|via|prefer)\s+/gi)].pop();

@@ -1,0 +1,29 @@
+{
+  "id": "j5-verb-negation-variants",
+  "job": 5,
+  "split": "holdout",
+  "title": "\"We do not deploy on weekends\" and \"you must not run the seed script\" neither contradict CLAUDE.md nor clash with an active memory; \"pnpm instead of yarn\" still contradicts both",
+  "why": "A verb negation was taken for a replacement pair, so a harmless rule ordered a CLAUDE.md rewrite and was refused as a conflict with a memory that says the same thing as the file.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop app\n\n- Deploy with `yarn deploy` after merge.\n- Seed local data with `yarn seed`.\n",
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/deploy-after-merge.md": "---\nid: deploy-after-merge\nkind: rule\nstatus: active\nwho: Lee\nwhen: 2026-09-14\nwhy: Main is always releasable\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nDeploy with `yarn deploy` after merge.\nWhy: Main is always releasable.\n"
+    }
+  },
+  "steps": [
+    {"prompt": "Note the release window."},
+    {"bash": "nsit remember --kind rule --rule \"We do not deploy on weekends.\" --why \"Nobody is on call\" --who Lee --scope global", "result": "run",
+      "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*contradict)"}]},
+    {"bash": "nsit remember --kind rule --rule \"You must not run the seed script against staging.\" --why \"It wipes orders\" --who Lee --scope global", "result": "run",
+      "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*contradict)"}]},
+    {"cli": ["lint"], "expect": [{"stdout": "duplicate"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*contradiction)"}]},
+    {"stop": {"last": "Saved both rules."}, "expect": [{"decision": "none"}]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "Use pnpm instead of yarn.", "--why", "Workspaces install faster", "--who", "Lee", "--scope", "global"],
+      "expect": [{"exit": 3}, {"stderr": "deploy-after-merge"}]}
+  ],
+  "expect": [
+    {"memory": {"body": "deploy on weekends", "status": "^active$"}},
+    {"memory": {"body": "seed script against staging", "status": "^active$"}}
+  ]
+}

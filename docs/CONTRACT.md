@@ -196,7 +196,7 @@ Word overlap is the Jaccard index over content words (lowercased, stopwords drop
 
 **(v1) Scoped overrides and exceptions are not contradictions.** `nsit lint` reports no `contradiction` between (a) a line in the root `CLAUDE.md` and a line in a nested `CLAUDE.md` (the nested file is a scoped override for its folder), (b) a global memory and a memory with a narrower scope, or (c) the two halves of one line or bullet that says "except", "unless" or "exempt" (for example "Ask staging or prod first for deploys (docs-only changes are exempt: assume production).").
 
-**Replacement conflicts (fixed here).** A memory that says "use X, not Y", "X instead of Y", "X rather than Y", "switched/moved/migrated from Y to X" or "replaced Y with X", or names exactly one package manager positively, conflicts with an instruction-file line that tells the reader to use Y (Y inside backticks, or "use/run/with Y") without negating it, unless that line also names X.
+**Replacement conflicts (fixed here).** A memory that says "use X, not Y", "X instead of Y", "X rather than Y", "switched/moved/migrated from Y to X" or "replaced Y with X", or names exactly one package manager positively, conflicts with an instruction-file line that tells the reader to use Y (Y inside backticks, or "use/run/with Y") without negating it, unless that line also names X. **(fixed here)** A "not" or "never" right after an auxiliary verb ("do not run migrations in tests", "we do not deploy on weekends", "must never", "should not", "will not") negates that verb and states no replacement.
 
 **(v1) Tool families.** "Names exactly one package manager positively" and "two different package managers" (the lint `contradiction` kind) apply per family:
 
