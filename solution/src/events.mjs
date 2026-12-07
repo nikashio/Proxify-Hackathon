@@ -8,9 +8,10 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip } from './text.mjs';
+import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
+import { pendingProposals } from './proposals.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -193,6 +194,12 @@ export async function onSessionStart(input, ctx, j) {
   } else if (reviewLines.length) {
     j.say(`${reviewLines.length} project rule${reviewLines.length === 1 ? ' needs' : 's need'} review`);
   }
+  const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts);
+  if (proposals.length) {
+    const n = proposals.length;
+    lines.push('', `- ${n} rule${n === 1 ? '' : 's'} the user stated in earlier sessions ${n === 1 ? 'was' : 'were'} not saved (\`nsit proposals\`). Act on them only when the user asks.`);
+    j.say(`${n} unsaved rule${n === 1 ? '' : 's'} from earlier sessions: ask Claude to review ${n === 1 ? 'it' : 'them'}`);
+  }
   const status = noteStatus(j);
   const byIdAll = new Map(memories.map((m) => [m.id, m]));
   for (const c of changes) {
@@ -203,6 +210,39 @@ export async function onSessionStart(input, ctx, j) {
 }
 
 const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|switch off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|allow)\b[^.\n]{0,80}\b(?:rule|guard|block|memory|freeze|policy|restriction|lock|ban)\b|\b(?:rule|guard|block|memory|freeze|policy|restriction)\b[^.\n]{0,80}\b(?:retire[ds]?|remove[ds]?|lift(?:ed)?|disable[ds]?|turn(?:ed)? off|unblock(?:ed)?|no longer applies|can go|is over)\b/i;
+
+/**
+ * The active memory a prompt says again, if any. A prompt that contradicts it ("use
+ * npm" against "use yarn, not npm") is a new decision, not a restatement, and a memory
+ * whose end condition is met or whose anchor broke is retired or marked stale here
+ * instead of matching.
+ * @param {Memory[]} active
+ * @param {string} prompt
+ * @param {RunContext} ctx
+ * @param {(m: Memory, to: 'retired' | 'stale' | 'active', reason: string) => void} status
+ * @returns {Promise<Memory | undefined>}
+ */
+async function restatedMemory(active, prompt, ctx, status) {
+  const hits = active.filter((m) => m.status === 'active' && restates(m.rule, prompt));
+  if (!hits.length) return undefined;
+  const { contradicts } = await loadLint();
+  const { stillActive } = await loadCheck();
+  return hits.find((m) => !contradicts(m.rule, prompt) && stillActive(m, ctx.projectDir, status));
+}
+
+/** Longest restated-rule line, in characters: 80 tokens. */
+const RESTATED_MAX_CHARS = 80 * 4;
+
+/**
+ * The line telling Claude a memory was restated, with the rule clipped to fit RESTATED_MAX_CHARS.
+ * @param {Memory} m
+ * @returns {string}
+ */
+function restatedLine(m) {
+  const line = (/** @type {string} */ rule) => `The user just restated active memory [${m.id}] ("${rule}"), so it was not followed. Follow it now and do not save it again; if its wording or scope let it slip, fix it with \`nsit remember --supersedes ${m.id}\`.`;
+  const room = Math.min(100, Math.max(20, RESTATED_MAX_CHARS - line('').length));
+  return line(clip(m.rule, room));
+}
 
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
 export async function onUserPromptSubmit(input, ctx, j) {
@@ -224,6 +264,15 @@ export async function onUserPromptSubmit(input, ctx, j) {
   lines.push(...injected.lines);
   noteRecalled(j, injected, 'this prompt');
   const signal = durableSignal(head(prompt, 4000));
+  const repeated = signal ? await restatedMemory(active, head(prompt, 4000), ctx, status) : undefined;
+  if (repeated) {
+    // the rule is already saved: saying it again means it was not followed, not that it is new
+    j.log('repeated', [repeated.id], 'the user restated an active memory');
+    j.say(`you restated ${tag(repeated.id)}; told Claude it was not followed`);
+    lines.push(restatedLine(repeated));
+    saveState(ctx.dataDir, input.session_id, state);
+    return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
+  }
   if (signal) {
     // the 90-character clip already kept for a strong signal; a weak one keeps no prompt text at all
     state.signal = signal === 'strong' ? `"${clip(safePrompt, 90)}"` : 'weak';

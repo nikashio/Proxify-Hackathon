@@ -122,6 +122,77 @@ export function nearDuplicate(a, b) {
   return j >= 0.35 && ca.some((t) => cb.includes(t));
 }
 
+/** A negation word: a rule and a restatement of it agree on whether something is ruled out. */
+const NEGATION = /\b(?:never|not|no|don'?t|doesn'?t|shouldn'?t|mustn'?t|won'?t|can'?t|cannot|isn'?t|avoid|stop|without|instead of)\b/i;
+/** Negation words as tokens: compared through NEGATION, not counted as content. */
+const NEGATION_TOKENS = new Set(['never', 'avoid', 'stop', 'without', 'instead', 'don', 'doesn', 'dont', 'doesnt', 'shouldn', 'mustn', 'won', 'cannot', 'isn']);
+/** Negations that are conversation, not part of the rule: "No, ...", "don't forget", "don't worry". */
+const CHATTER = /^\s*(?:no|nope|nah)\s*[,.!:]\s*|\b(?:don'?t|do not)\s+(?:worry|forget)\b|\bno (?:problem|worries)\b|\bnot sure\b/gi;
+/** Where a rule's first clause ends: its reason or detail usually follows. */
+const CLAUSE_END = /[:;.!?](?:\s|$)|\s(?:because|since|so that|otherwise)\s|\s[-–—]\s/i;
+
+/**
+ * Content tokens without negation words.
+ * @param {string} text
+ * @returns {Set<string>}
+ */
+function contentSet(text) {
+  return new Set(tokens(text).filter((t) => !NEGATION_TOKENS.has(t)));
+}
+
+/**
+ * The code tokens of a rule as they would be typed: glob characters and a trailing slash dropped.
+ * @param {string} rule
+ * @returns {string[]}
+ */
+function typedCodeTokens(rule) {
+  return codeTokens(rule).map((c) => c.replace(/[*?]+/g, '').replace(/\/+$/, '')).filter(Boolean);
+}
+
+/**
+ * One rule text is contained in a typed text (see restates).
+ * @param {string} rule
+ * @param {{ set: Set<string>, lower: string, numbers: Set<string>, negated: boolean }} typed
+ * @returns {boolean}
+ */
+function contained(rule, typed) {
+  if (NEGATION.test(rule) !== typed.negated) return false;
+  const r = contentSet(rule);
+  if (r.size < 2) return false;
+  const n = shared(r, typed.set);
+  if (n < Math.min(3, r.size) || n / r.size < 0.6) return false;
+  if ((rule.match(/\d+(?:\.\d+)?/g) ?? []).some((x) => !typed.numbers.has(x))) return false;
+  // every code token, as a whole token: `.env` is not inside `.env.example`, `src/api` not inside `src/apis`
+  return typedCodeTokens(rule).every((c) => new RegExp(`(?<![\\w@./-])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w@-]|\\.\\w)`).test(typed.lower));
+}
+
+/**
+ * A text the user wrote says a rule again (docs/CONTRACT.md, restated rules):
+ * containment, not Jaccard, since a prompt is longer than a rule. The whole rule or
+ * its first clause (before a colon, semicolon, sentence end or "because"; only when that
+ * clause has at least 3 content words or a code token, so a label like "Database rule:"
+ * never matches alone) passes when it agrees with the text on negation, at least 60% of
+ * its content words appear in the text (at least 3, or all of them for a clause of 2 or
+ * 3), each of its numbers appears as a whole number, and each of its code tokens appears
+ * as a whole token. Negation words are not content words, and conversational negations
+ * ("No, ...", "don't forget", "don't worry") do not count. Pasted text is removed first;
+ * a text longer than a typed prompt (a brief) never restates.
+ * @param {string} rule
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function restates(rule, text) {
+  const raw = (text || '').replace(PASTED, ' ').trim();
+  if (!raw || raw.length > LONG_PROMPT) return false;
+  const lower = raw.toLowerCase();
+  const typed = { set: contentSet(raw), lower, numbers: new Set(lower.match(/\d+(?:\.\d+)?/g) ?? []), negated: NEGATION.test(raw.replace(CHATTER, ' ')) };
+  if (contained(rule, typed)) return true;
+  const first = rule.split(CLAUSE_END)[0];
+  if (first.length >= rule.trim().length) return false;
+  if (contentSet(first).size < 3 && !typedCodeTokens(first).length) return false;
+  return contained(first, typed);
+}
+
 // ---- durable decision detector -------------------------------------------------
 
 /** Explicit agreement, decision or standing-rule language: strong evidence. */
