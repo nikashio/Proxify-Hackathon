@@ -21,6 +21,8 @@ export const HISTORY_MAX_BYTES = 512 * 1024;
 const DETAIL_MAX = 160;
 const NOTICE_MAX = 140;
 export const NOTICE_PREFIX = 'memory: ';
+/** The plugin's slash command that walks the user through waiting proposals; notices point at it. */
+export const REVIEW_COMMAND = '/never-say-it-twice:review';
 
 /** @type {HistoryType[]} */
 export const HISTORY_TYPES = ['saved', 'superseded', 'refused', 'recalled', 'retired', 'stale', 'revived', 'warned', 'blocked', 'secret-blocked', 'held', 'nudged', 'lesson-asked', 'steered', 'deferred', 'missed', 'repeated', 'accepted', 'dismissed', 'first-run', 'suggested', 'error'];

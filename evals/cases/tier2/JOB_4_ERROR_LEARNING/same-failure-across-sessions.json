@@ -16,7 +16,7 @@
     { "bash": "gh pr create --fill", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
       { "context": "^This also failed with the same error on \\d{4}-\\d\\d-\\d\\d \\(1 earlier session\\)\\. Do not retry it unchanged; change the approach or tell the user\\.$" },
       { "notice": "gh pr create --fill failed the same way as in 1 earlier session" },
-      { "notice": "suggested a rule from a failure \\(ask Claude to review it\\)" }
+      { "notice": "suggested a rule from a failure: /never-say-it-twice:review" }
     ] },
     { "bash": "gh pr create --fill", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
       { "noContext": "also failed" },

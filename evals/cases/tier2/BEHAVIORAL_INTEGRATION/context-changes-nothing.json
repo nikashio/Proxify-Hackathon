@@ -1,0 +1,48 @@
+{
+  "id": "b-context-changes-nothing",
+  "job": 4,
+  "split": "train",
+  "title": "nsit context reports a lesson candidate and a repeated failure the hooks would recall, and counts no strike, marks nothing shown, retires nothing and logs nothing: the real calls afterwards still get the first warning, the memory and the retirement",
+  "why": "Asking why something would fire must not use up the warning, the once-per-session injection or the end condition it explains.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout keep money as integer cents.\nWhy: Float rounding caused a one-cent mismatch.\n",
+      ".claude/memory/checkout-freeze.md": "---\nid: checkout-freeze\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-01-10\nwhy: Holiday sale\nscope: {\"paths\":[\"src/checkout/**\"]}\nuntil: {\"date\":\"2026-01-31\"}\nstrikes: 0\n---\nDo not refactor src/checkout during the sale.\nWhy: Holiday sale.\n",
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-15\nwhy: A force push lost a day of commits\nscope: {\"commands\":[\"^git push\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"push --force( |$)\",\"mode\":\"watch\",\"instead\":\"use git push --force-with-lease on your own branch\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push lost a day of commits.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "bash": "npm test", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
+    { "bash": "pnpm test", "result": { "ok": "14 tests passed" } },
+    { "bash": "gh pr create --fill", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" } },
+    { "sessionEnd": { "reason": "logout" } },
+    { "bash": "gh pr create --fill", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" } },
+    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
+    { "cli": ["context", "--command", "npm test"], "expect": [
+      { "stdout": "^  lesson candidate: earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test` failed and `pnpm test` worked$" }
+    ] },
+    { "cli": ["context", "--command", "gh pr create --fill", "--json"], "expect": [
+      { "stdoutJson": { "path": "command.learned.0", "matches": "^repeated failure: `gh pr create --fill` failed with the same error \\(error your account is not allowed to open pull requests here\\) in 2 earlier sessions" } }
+    ] },
+    { "cli": ["status", "--json"], "expect": [{ "stdoutJson": { "path": "lessonCandidates", "equals": 1 } }] },
+    { "cli": ["context", "--command", "git push --force origin main"], "expect": [{ "stdout": "strike 1;" }] },
+    { "cli": ["context", "--command", "git push --force origin main"], "expect": [{ "stdout": "strike 1;" }] },
+    { "cli": ["context", "--path", "src/checkout/total.js"], "expect": [{ "stdout": "brings up \\[checkout-integer-cents\\]" }, { "stdout": "does not fire \\[checkout-freeze\\]: would be retired" }] },
+    { "cli": ["context", "--prompt", "From now on we always deploy from the release branch only."], "expect": [
+      { "stdout": "strong rule signal" },
+      { "file": { "path": ".claude/memory.local/strikes.jsonl", "absent": true } },
+      { "file": { "path": ".claude/memory/checkout-freeze.md", "matches": "^status: active$" } },
+      { "noHistory": { "event": "^context$" } },
+      { "noHistory": { "detail": "release branch" } }
+    ] },
+    { "sessionStart": { "source": "startup" }, "session": "s3", "expect": [{ "notice": "retired \\[checkout-freeze\\]" }] },
+    { "bash": "git push --force origin main", "session": "s3", "expect": [{ "context": "Guard warning, the next match is blocked" }, { "decision": "none" }] },
+    { "edit": { "file": "src/checkout/total.js", "old": "0", "new": "100" }, "session": "s3", "expect": [{ "context": "integer cents" }] }
+  ],
+  "expect": [
+    { "file": { "path": ".claude/memory/checkout-freeze.md", "matches": "^status: retired$" } }
+  ]
+}

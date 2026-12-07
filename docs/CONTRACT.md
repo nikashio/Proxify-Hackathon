@@ -186,6 +186,8 @@ Word overlap is the Jaccard index over content words (lowercased, stopwords drop
 | `nsit proposals [--json]` | **(v1)** the proposals still waiting (section 6), one per line, `<id>  <N>x  <YYYY-MM-DD of the last miss>  "<clip>"`, most often said first, then a line saying to ask the user and to save with `nsit remember --proposal ID` or drop with `nsit dismiss ID`; `no unsaved rules waiting` when there are none; **(v1)** a starter rule from the first-run hint ends its line with `  (inferred from <lockfile>)`, **(v1)** and a proposal learned from failures with `  (seen in N sessions)`; `--json` prints `[{id, text, count, first, last}]`, plus `source` for a starter rule. Exit 0 |
 | `nsit dismiss ID [--reason TEXT] [--json]` | **(v1)** settles a waiting proposal without saving it: history `dismissed [ID]` with the reason (default `not a lasting rule`). An id that is not waiting is refused (exit 3); a reason holding a secret is refused |
 | `nsit verify [ID] [--json]` | **(v1)** runs the shell check stored in each active memory's `--verify` field (exits 0 when all pass, 1 when any fails); secret values in `--verify` are refused on save and output is redacted |
+| `nsit status [--json]` | **(v1)** one screen on this project, read only: active memories (how many global, scoped and guarded), stale ones, active ones that need review (a `gitBranchMerged` branch that exists nowhere), retired ones; waiting proposals by source (stated by the user, inferred from the repository, learned from failures); lesson candidates in `lessons.jsonl` from the last 30 days; and, from the history, how many rules were saved, recalled, warned, blocked and restated ("rules you had to say twice"), with the date of the first entry kept. An entry that names several rules counts each. Four lines: `memories: ...`, `proposals: N waiting (...)`, `lesson candidates: N`, `since YYYY-MM-DD: N saved, N recalled, N warned, N blocked, N rule(s) you had to say twice`. With nothing saved, waiting or recorded, one line: `nothing saved yet: no memories, proposals or history in this project`. `--json` prints `{memories: {active, global, scoped, guarded, stale, needsReview, retired}, proposals: {waiting, stated, inferred, learned}, lessonCandidates, history: {saved, recalled, warned, blocked, repeated}, since, empty}`. Exit 0 |
+| `nsit context [--path P] [--command C] [--prompt TEXT] [--json]` | **(v1)** what the hooks would do for a file path, a Bash command or a prompt, without doing it (below). At least one of the three is required (exit 2 otherwise). Exit 0 |
 
 **`nsit lint`** reads `CLAUDE.md`, nested `CLAUDE.md` files, `.claude/rules/**` and the store. **(fixed here)** It does not enter a folder that has its own `.git` file or folder (a linked worktree under `.claude/worktrees`, a submodule, a nested clone): that is another checkout, linted when a session runs inside it. **(fixed here)** One finding per line:
 
@@ -210,6 +212,30 @@ Word overlap is the Jaccard index over content words (lowercased, stopwords drop
 Tools of different families never conflict (`yarn` and `pip` live together). A lockfile or config file name is not a mention of the tool (`yarn.lock`, `package-lock.json`, `pnpm-lock.yaml`, `poetry.lock`, `uv.lock`, `Pipfile.lock`, `pip.conf`). `uv pip install` names `uv`, not `pip`. So a memory "Use `uv` for Python dependencies." conflicts with a `CLAUDE.md` line "Install with `pip install -r requirements.txt`.", and "Build with `gradle`." conflicts with "Run `mvn package` before a release.".
 
 **`nsit find TEXT`** **(fixed here)** prints one hit per line, `<file>:<line>: <text>`, for lines in instruction files and memory files that are about the same topic as TEXT (shared words after simple stemming, so "run tests" finds "Run the test suite"). Memory hits use the memory file's path, which contains its id. Exit 0 even when nothing is found.
+
+**(v1) `nsit context`** answers with the same matchers the hooks use, so it cannot disagree with them, and it writes nothing: no strike, no entry in a session's shown list, no history entry, no status change, no proposal. A relative `--path` is read from the current folder; a path outside the project brings up nothing. For each subject given it prints a heading line (`path <project-relative path>`, `command <command>` or `prompt <prompt>`, redacted and clipped to 200 characters), then indented lines:
+
+- `brings up [id] (once per session): <reason>` and the rule in quotes, for each scoped memory PreToolUse or UserPromptSubmit would inject. The reason is what matched: `paths glob <glob>` (for a command, `(the command names <path>)` is added), `command pattern <regex>`, `keyword "<word>"`, or, for a scoped lesson, that the prompt names its command, anchor or path.
+- `guard [id] would warn on it (strike N; the next match is blocked)` or `would block it (strike N)` (for a path, `an edit of it`), with the guard's tool and pattern (or the instruction-file line it came from), the rule and its `instead`. N is the strike this call would count; the strike is not counted. When a guard would block, the call would be denied and nothing else is listed for it.
+- for a command, a lesson candidate (`lesson candidate: earlier here (<date>) ` + "`<failed>` failed and `<worked>` worked") or a repeated failure (`repeated failure: ` + "`<shape>`" + ` failed with the same error (<key>) in N earlier sessions, last on <date>; ...`) that PreToolUse would recall, read from `lessons.jsonl`, `failures.jsonl` and the history without changing them; a proposal the user settled is not listed. With no session running, every earlier session counts.
+- for a command the secret write guard would deny: `denied by the secret write guard: it would keep a secret (<kind>) in <memory or file>`.
+- for a prompt, the restated-memory line or the strong or weak rule signal UserPromptSubmit would act on.
+- `does not fire [id]: <reason>` for a memory whose scope matches but that is retired (with its reason), stale, or would be retired or marked stale by the point-of-use check at that moment (with the end condition or the broken anchor).
+- `nothing comes up here` when nothing above applies, and `N global memories come at session start, not here` when there are any.
+
+Every line is redacted (section 5): a secret in an argument is printed as `[redacted]` and kept nowhere. `--json` prints one object with a key per subject given (`path`, `command`, `prompt`), each `{kind, subject, note?, inject: [{id, rule, reason}], guards: [{id, from, where, tool, pattern, action, strike, rule, instead}], learned: [line], skipped: [{id, reason}], globals, signal?, restated?}`.
+
+Both `status` and `context` are on the read-only list PreToolUse approves without a permission prompt (section 3, PreToolUse).
+
+### Slash commands **(v1)**
+
+`solution/commands/` holds three Claude Code plugin commands, thin prompts that call the CLI. Each sets `disable-model-invocation: true` (only the user starts them) and pre-approves only the `nsit` calls it needs in `allowed-tools`.
+
+| Command | Does |
+|---|---|
+| `/never-say-it-twice:review` | runs `nsit proposals` and `nsit list --all`, shows each waiting proposal and each stale or needs-review memory in one short list, and asks the user keep, edit or drop for each; then saves with `nsit remember ... --proposal ID` (full rule, why, who, scope), drops with `nsit dismiss ID`, or rewrites with `--supersedes` or retires with `nsit retire ID --reason ...`. Nothing is saved, dismissed or retired without the user's answer. Allowed: `nsit proposals`, `list`, `show`, `remember`, `dismiss`, `retire` |
+| `/never-say-it-twice:status` | runs `nsit status` and shows it as is, plus one line pointing at the review command when proposals wait. Allowed: `nsit status` |
+| `/never-say-it-twice:why <path, command or phrase>` | picks `--path`, `--command` or `--prompt` for its argument, runs `nsit context` and explains the result in plain words. Allowed: `nsit context` |
 
 ## 3. Hooks
 
@@ -354,7 +380,7 @@ What the plugin did is visible to the user in two places, and neither costs any 
 | **(v1)** PreToolUse recalled a lesson candidate | `memory: recalled an earlier fix for <shape>` |
 | **(v1)** PreToolUse warned about a failure seen in earlier sessions | `memory: warned: <shape> failed the same way in N earlier sessions` |
 | **(v1)** PostToolUseFailure saw a failure from an earlier session | `memory: <shape> failed the same way as in N earlier session(s)` |
-| **(v1)** a learned proposal was queued | `memory: suggested a rule from a fix (ask Claude to review it)`, or `from a failure` |
+| **(v1)** a learned proposal was queued | `memory: suggested a rule from a fix: /never-say-it-twice:review`, or `from a failure` |
 | a met `until` retired a memory (SessionStart, point of use, `nsit check`, `nsit retire`) | `memory: retired [id] (<reason>)`, e.g. `(until met: tag v2.0 exists)` |
 | a broken anchor marked a memory stale | `memory: marked [id] stale (<reason>)` |
 | a guard denied a call | `memory: blocked by [id], strike N` |
@@ -362,8 +388,8 @@ What the plugin did is visible to the user in two places, and neither costs any 
 | the secret write guard denied a call | `memory: blocked a secret (<kind>) from being written to <relative path, or "memory" for an nsit command>` |
 | a change to an active guarded memory was denied (section 3, self-tamper protection) | `memory: blocked a change to guarded memory [id]`, history type `blocked` |
 | a prompt restated an active memory | `memory: you restated [id]; told Claude it was not followed` |
-| SessionStart found waiting proposals | `memory: N unsaved rule(s) from earlier sessions: ask Claude to review it/them` (not on the first run when the only waiting proposals are its starter rules) |
-| **(v1)** the first-run hint (section 3, SessionStart) | `memory: new project: watching N rule(s) from <file, or "M rule files">; found <lockfile>, K starter rule(s) suggested (ask Claude to review it/them)`, either part alone when only it exists; with nothing inferred, `memory: say a rule once ("from now on we ...") and it is kept for this project` |
+| SessionStart found waiting proposals | `memory: N unsaved rule(s) from earlier sessions: /never-say-it-twice:review` when at least one of them is a rule the user stated; **(v1)** when every waiting proposal was inferred from the repository or learned from failures, `memory: N suggested rule(s) is/are waiting: /never-say-it-twice:review` (not on the first run when the only waiting proposals are its starter rules) |
+| **(v1)** the first-run hint (section 3, SessionStart) | `memory: new project: watching N rule(s) from <file, or "M rule files">; found <lockfile>, K starter rule(s) suggested (/never-say-it-twice:review)`, either part alone when only it exists; with nothing inferred, `memory: say a rule once ("from now on we ...") and it is kept for this project` |
 | Stop held the turn | `memory: held the turn to check whether a rule should be saved` (or, for a contradicted instruction line, `held the turn to fix instruction lines that contradict [id]`) |
 
 Nothing else produces a notice: prompt nudges, lesson checks, the repeated-failure line and probable misses go to the history only.

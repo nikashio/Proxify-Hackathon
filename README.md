@@ -34,7 +34,7 @@ claude --plugin-dir /full/path/to/this-repo/solution
 
 `./try-plugin <project folder>` does the same with your personal setup left out, which is the closest to how a new user gets it.
 
-There is nothing to configure. The plugin adds a `memory` skill, a `nsit` command for Claude to call, and hooks on SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd. Claude's read-only `nsit` calls (`find`, `list`, `show`, `proposals`, `history`, `lint`) run without a permission prompt; a save still asks once.
+There is nothing to configure. The plugin adds a `memory` skill, a `nsit` command for Claude to call, three slash commands for you (`/never-say-it-twice:review`, `/never-say-it-twice:status`, `/never-say-it-twice:why`), and hooks on SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd. Claude's read-only `nsit` calls (`find`, `list`, `show`, `proposals`, `history`, `lint`, `status`, `context`) run without a permission prompt; a save still asks once.
 
 Three optional switches, all off the default path. Set them as environment variables, or in Claude Code's `/config` (the plugin's options); an environment variable wins.
 
@@ -92,10 +92,19 @@ Whenever the plugin saves, recalls, retires, blocks or holds something, Claude C
 ⎿  PreToolUse:Write says: memory: blocked a secret (token pattern) from being written to CLAUDE.md
 ⎿  Stop says: memory: held the turn to check whether a rule should be saved
 ⎿  UserPromptSubmit says: memory: you restated [use-yarn-not-npm]; told Claude it was not followed
-⎿  SessionStart:startup says: memory: 2 unsaved rules from earlier sessions: ask Claude to review them
+⎿  SessionStart:startup says: memory: 2 unsaved rules from earlier sessions: /never-say-it-twice:review
+⎿  SessionStart:startup says: memory: 1 suggested rule is waiting: /never-say-it-twice:review
 ```
 
-These lines go to you only. Claude never sees them, so they cost no context. Set `NSIT_QUIET=1` to turn them off.
+These lines go to you only. Claude never sees them, so they cost no context. Set `NSIT_QUIET=1` to turn them off. "Unsaved rules" are rules you stated; a "suggested rule" was inferred from the repository or learned from failures.
+
+Three slash commands sum it up without reading files:
+
+| Command | What it does |
+|---|---|
+| `/never-say-it-twice:status` | runs `nsit status`: active memories (global, scoped, guarded), stale ones, proposals waiting, lesson candidates, and how many rules were saved, recalled, warned, blocked and had to be said twice |
+| `/never-say-it-twice:why <path, command or phrase>` | runs `nsit context` and explains which memory would come up there and what matched it, which guard would warn or block and at which strike, and which memories would not fire and why. It changes nothing: no strike, no history line |
+| `/never-say-it-twice:review` | lists the waiting proposals and the memories that need review, asks you keep, edit or drop for each, and saves, dismisses or retires only what you answered |
 
 Everything is also written to `.claude/memory.local/history.jsonl`, which you can browse later:
 
@@ -146,6 +155,8 @@ nsit lint              duplicates, contradictions, files over 200 lines
 nsit prune [--days N] [--sessions N] [--apply]   retire rules never recalled across sessions (guards are kept)
 nsit verify [ID]       run executable --verify checks backing active rules
 nsit history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [--json]
+nsit status            one screen: memories, proposals, lesson candidates, history counts
+nsit context [--path P] [--command C] [--prompt TEXT]   what would fire there, and why (changes nothing)
 ```
 
 `docs/CONTRACT.md` is the full specification: file format, matching rules, what every hook reads and returns.
@@ -156,7 +167,7 @@ Beyond the six core jobs, the plugin ships:
 
 - **Automatic error-to-lesson learning and loop breaker:** Detects when a failed command is followed by a changed working command and prompts Claude to record the project-specific difference, while ignoring normal red-green reruns. On the third identical failure in a session, injects a one-line steer to change approach (citing any matching memory).
 - **Lessons the hook writes itself, and failures counted across sessions:** Asking Claude for a lesson mostly ended with nothing saved, so the hook now keeps each fail-then-fix pair on its own, as command shapes only, in `lessons.jsonl`, and the next session's first `npm test` gets one line such as ``Earlier here (2026-12-07) `npm test` failed and `pnpm test` worked.`` A pair seen in two sessions, or the same failure with the same error in two sessions (`failures.jsonl`), is queued in `nsit proposals` for you to accept or dismiss; after that the memory takes over. A failure seen in two earlier sessions is warned about before the call runs, including an Agent tool delegation, whose prompt also brings up the memories scoped to its keywords. All of it is context only: nothing here ever blocks a call.
-- **A queue of rules that slipped through (`nsit proposals`):** When a turn in which you clearly stated a rule ends without `nsit remember`, the rule is not lost. The next session tells you, in one dim line, that it is waiting. Ask Claude to review it: `nsit proposals` lists each one (the same words from several sessions count as one, with a count), and Claude saves it in full with `nsit remember --proposal ID` or drops it with `nsit dismiss ID`. A proposal also disappears once an active memory says the same thing, or after 30 days. It is built from the short redacted clip the history already keeps, so no extra prompt text is stored. Claude is told only that proposals exist and acts on them only when you ask.
+- **A queue of rules that slipped through (`nsit proposals`):** When a turn in which you clearly stated a rule ends without `nsit remember`, the rule is not lost. The next session tells you, in one dim line, that it is waiting. Run `/never-say-it-twice:review` (or ask Claude to review it): `nsit proposals` lists each one (the same words from several sessions count as one, with a count), and Claude saves it in full with `nsit remember --proposal ID` or drops it with `nsit dismiss ID`. A proposal also disappears once an active memory says the same thing, or after 30 days. It is built from the short redacted clip the history already keeps, so no extra prompt text is stored. Claude is told only that proposals exist and acts on them only when you ask.
 - **A first-run hint inferred from the repo:** The first session in a project where the plugin has kept nothing yet shows one dim line of what it already does there, with no question and no model call: how many prohibitions in `CLAUDE.md`, `CLAUDE.local.md` and `.claude/rules/` it watches, and which package manager the lockfile in the repository root commits to (pnpm, yarn, bun, npm, poetry, uv, pipenv, bundler, cargo, go, composer; two competing lockfiles of one ecosystem infer nothing). For a manager with sibling tools it queues one starter rule, such as `Use pnpm, not npm, yarn or bun: the lockfile is pnpm-lock.yaml.`, in `nsit proposals`; it is not saved or enforced until you accept it. With nothing to infer, the line is one example of how to use the plugin. It is shown once, never on a resume, and writes nothing to `.claude/memory/` or your instruction files.
 - **A rule you had to say twice is treated as broken, not new:** When a prompt restates an active memory, Claude is told that the memory was not followed: follow it now, and fix its wording or scope with `--supersedes` instead of saving a copy. No Stop hold fires for it, and the history logs `repeated` so you can see which rules keep slipping. A prompt that flips a rule ("use npm instead of yarn") is still treated as a new decision.
 - **Retiring instructions that never matter (`nsit prune`):** Uses the local recall history (`history.jsonl`) to surface active rules that were never recalled, warned, or blocked across sessions, and retires dead clutter with `--apply`. A memory with a guard is never pruned: a guard that never fired is doing its job, so it is listed as kept.
@@ -166,7 +177,8 @@ Beyond the six core jobs, the plugin ships:
 - **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store; linked git worktrees share the main checkout's `.claude/memory.local/` tier, read branch-tracked rules first with fallback to uncommitted rules in the main checkout, keep tracked shared writes in the worktree for PRs (never mutating `main`'s files from a branch), and route shared writes to the main checkout when git ignores `.claude/memory/` while naming the ignore rule.
 - **Self-tamper protection for guards:** PreToolUse blocks Claude from editing or deleting an active guarded memory (in any letter case on a case-insensitive disk), from writing a second memory file that claims its id, and from retiring it (`nsit retire`) or replacing it via `--supersedes` with a dropped or weaker guard, unless the user's own prompt asks to lift that rule.
 - **No permission prompts for its own reads:** PreToolUse approves a Bash call made only of this plugin's read-only `nsit` subcommands (bare `nsit` or its own `bin/nsit`, chained with `&&`, `||` or `;`), after every guard has had its say. Anything with a redirect, pipe, substitution, `$` expansion, env prefix, wrapper or a writing subcommand keeps the normal permission flow.
-- **Offline replay benchmark with secret kill switch:** `evals/` replays 230 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
+- **Slash commands that call the CLI:** `/never-say-it-twice:review` walks you through waiting proposals and stale memories (keep, edit or drop, nothing changes without your answer), `/never-say-it-twice:status` shows `nsit status`, and `/never-say-it-twice:why` explains with `nsit context` what would fire for a file, a command or a phrase, using the same matchers as the hooks and writing nothing. Each pre-approves only the `nsit` calls it needs, and every notice about waiting proposals points at the review command.
+- **Offline replay benchmark with secret kill switch:** `evals/` replays 235 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
 
 ## How it was tested
 
@@ -176,14 +188,14 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 230 cases in two tiers: 137 fast deterministic checks and 93 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 235 cases in two tiers: 140 fast deterministic checks and 95 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 - Holdout case files are locked by hash (`evals/cases/holdout.lock`): the runner refuses to run when one changed, unless told to rewrite the lock on purpose.
 - `node evals/detector/score.mjs` scores the prompt detector on 161 made-up prompts against what the contract says it should do, with precision and recall.
 
-The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 230 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 235 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 
@@ -208,7 +220,7 @@ A review of the real-use logs on day four found three more. The same rule was sa
 ## Repository layout
 
 ```
-solution/          the plugin: hooks/, src/, bin/nsit, skills/memory/
+solution/          the plugin: hooks/, src/, bin/nsit, skills/memory/, commands/
 docs/CONTRACT.md   what the plugin promises
 evals/             runner, cases, failure modes, saved results
 .worklog/          the build log

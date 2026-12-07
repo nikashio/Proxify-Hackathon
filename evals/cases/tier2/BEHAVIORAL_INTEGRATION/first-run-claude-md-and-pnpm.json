@@ -21,7 +21,7 @@
       },
       "expect": [
         {
-          "notice": "^memory: new project: watching 1 rule from CLAUDE\\.md; found pnpm-lock\\.yaml, 1 starter rule suggested \\(ask Claude to review it\\)$"
+          "notice": "^memory: new project: watching 1 rule from CLAUDE\\.md; found pnpm-lock\\.yaml, 1 starter rule suggested \\(/never-say-it-twice:review\\)$"
         },
         {
           "context": "^- 1 suggested rule is not saved \\(1 inferred from the repository; `nsit proposals`\\)\\. Act on them only when the user asks\\.$"

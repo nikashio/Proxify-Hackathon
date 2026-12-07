@@ -45,7 +45,7 @@
           "context": "^- 1 rule the user stated in earlier sessions was not saved \\(`nsit proposals`\\)\\. Act on them only when the user asks\\.$"
         },
         {
-          "notice": "^memory: 1 unsaved rule from earlier sessions: ask Claude to review it$"
+          "notice": "^memory: 1 unsaved rule from earlier sessions: /never-say-it-twice:review$"
         },
         {
           "noContext": "release branch"

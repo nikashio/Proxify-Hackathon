@@ -11,6 +11,7 @@ import path from 'node:path';
 import { tierPath, ensureLocalExcluded } from './store.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { proposalId } from './proposals.mjs';
+import { REVIEW_COMMAND } from './history.mjs';
 
 /** @typedef {import('./history.mjs').Journal} Journal */
 
@@ -130,7 +131,7 @@ export function firstRunHint(projectDir, j) {
     if (watched.length) parts.push(`watching ${watched.length} rule${watched.length === 1 ? '' : 's'} from ${ruleSource(watched.map((m) => m.who))}`);
     if (starters.length) {
       const n = starters.length;
-      parts.push(`found ${starters.map((s) => s.file).join(', ')}, ${n} starter rule${n === 1 ? '' : 's'} suggested (ask Claude to review ${n === 1 ? 'it' : 'them'})`);
+      parts.push(`found ${starters.map((s) => s.file).join(', ')}, ${n} starter rule${n === 1 ? '' : 's'} suggested (${REVIEW_COMMAND})`);
     }
     if (parts.length) {
       j.say(`new project: ${parts[0]}`);
@@ -138,7 +139,7 @@ export function firstRunHint(projectDir, j) {
     } else {
       j.say('say a rule once ("from now on we ...") and it is kept for this project');
     }
-    j.log('first-run', undefined, parts.length ? parts.join('; ').replace(/ \(ask Claude.*\)$/, '') : 'nothing inferred; showed how to save a rule');
+    j.log('first-run', undefined, parts.length ? parts.join('; ').replace(/ \(\/never-say-it-twice:review\)$/, '') : 'nothing inferred; showed how to save a rule');
     for (const s of starters) j.log('suggested', [s.id], `inferred from ${s.file}: "${s.text}"`);
     return true;
   } catch {

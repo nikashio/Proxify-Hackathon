@@ -8,7 +8,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
 import(pathToFileURL(path.join(__dirname, '..', 'src', 'cli.mjs')).href)
-  .then((cli) => { process.exitCode = cli.main(process.argv.slice(2)); })
+  .then(async (cli) => { process.exitCode = await cli.main(process.argv.slice(2)); })
   .catch((err) => {
     process.stderr.write(`nsit: ${err instanceof Error ? err.message : String(err)}\n`);
     process.exitCode = 70;

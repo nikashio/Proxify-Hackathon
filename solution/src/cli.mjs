@@ -39,7 +39,7 @@ import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
  * @property {string[]} booleans   flags that take no value
  * @property {string[]} values     flags that take a value
  * @property {Record<string, string>} [aliases]  accepted spellings mapped to the canonical flag
- * @property {(args: ParsedArgs, ctx: RunContext) => number} run  returns the exit code
+ * @property {(args: ParsedArgs, ctx: RunContext) => number | Promise<number>} run  returns the exit code
  */
 
 /** Printed above instruction lines a new memory contradicts. */
@@ -798,6 +798,35 @@ function cmdDismiss(args, ctx) {
   return EXIT_OK;
 }
 
+/** @returns {Promise<typeof import('./inspect.mjs')>} loaded only by status and context: it pulls in the hook code */
+const loadInspect = () => import('./inspect.mjs');
+
+/** @type {Subcommand['run']} One screen on this project: memories, proposals, lesson candidates, history counts. Writes nothing. */
+async function cmdStatus(args, ctx) {
+  const { projectStatus, statusLines } = await loadInspect();
+  const s = projectStatus(ctx.projectDir);
+  if (wantsJson(args)) out(JSON.stringify(s));
+  else for (const line of statusLines(s)) out(line);
+  return EXIT_OK;
+}
+
+/** @type {Subcommand['run']} What the hooks would do for a path, a Bash command or a prompt, without doing it. */
+async function cmdContext(args, ctx) {
+  /** @type {import('./inspect.mjs').ContextQuery} */
+  const q = {};
+  for (const name of /** @type {const} */ (['path', 'command', 'prompt'])) {
+    const v = flag(args, name);
+    if (v !== undefined) q[name] = v;
+  }
+  if (!Object.keys(q).length || args.positionals.length) return usageError('context needs --path P, --command C or --prompt TEXT');
+  const { explainContext, contextLines } = await loadInspect();
+  const list = explainContext(ctx.projectDir, process.cwd(), q);
+  // one key per subject given: path, command, prompt
+  if (wantsJson(args)) out(redact(JSON.stringify(Object.fromEntries(list.map((r) => [r.kind, r]))), ctx.projectDir));
+  else for (const line of contextLines(list, ctx.projectDir)) out(line);
+  return EXIT_OK;
+}
+
 const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', anchor: 'anchors' };
 
 /** @type {Record<string, Subcommand>} */
@@ -821,6 +850,8 @@ export const subcommands = {
   verify: { usage: 'verify [ID] [--json]', booleans: ['json'], values: [], run: cmdVerify },
   proposals: { usage: 'proposals [--json]', booleans: ['json'], values: [], run: cmdProposals },
   dismiss: { usage: 'dismiss ID [--reason TEXT] [--json]', booleans: ['json'], values: ['reason'], run: cmdDismiss },
+  status: { usage: 'status [--json]', booleans: ['json'], values: [], run: cmdStatus },
+  context: { usage: 'context [--path P] [--command C] [--prompt TEXT] [--json]', booleans: ['json'], values: ['path', 'command', 'prompt'], run: cmdContext },
 };
 
 /**
@@ -912,9 +943,9 @@ function usage() {
 
 /**
  * @param {string[]} argv
- * @returns {number} exit code
+ * @returns {Promise<number>} exit code
  */
-export function main(argv) {
+export async function main(argv) {
   const args = parseArgs(argv);
   if (!args.command || args.command === 'help' || args.command === '--help' || args.command === '-h') {
     process.stdout.write(usage());
@@ -936,7 +967,7 @@ export function main(argv) {
   const ctx = runContext();
   try { journal = new Journal(ctx.projectDir, 'cli', args.command, 'cli'); } catch { journal = null; }
   try {
-    return sub.run(args, ctx);
+    return await sub.run(args, ctx);
   } finally {
     try { journal?.flush(); } catch { /* history is best effort */ }
     journal = null;

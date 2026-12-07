@@ -1,0 +1,49 @@
+{
+  "id": "b-status-one-screen",
+  "job": 5,
+  "split": "train",
+  "title": "nsit status says nothing is saved in an empty project, then counts active (global, scoped, guarded), stale and retired memories, waiting proposals by source, and the saved, recalled, warned, blocked and restated events with the first date, in text and JSON, and writes nothing",
+  "why": "A user or a judge who wants to know what the plugin has done in this project should not have to read the history file.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout keep money as integer cents.\nWhy: Float rounding caused a one-cent mismatch.\n",
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-15\nwhy: A force push lost a day of commits\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"push --force( |$)\",\"mode\":\"watch\",\"instead\":\"use git push --force-with-lease on your own branch\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push lost a day of commits.\n",
+      ".claude/memory/old-deploy-script.md": "---\nid: old-deploy-script\nkind: lesson\nstatus: stale\nwho: Dana\nwhen: 2026-08-01\nwhy: The old script skipped migrations\nscope: {\"commands\":[\"deploy\"]}\nanchors: [\"scripts/deploy-old.sh\"]\nstrikes: 0\n---\nRun scripts/deploy-old.sh with --migrate.\nWhy: The old script skipped migrations.\n",
+      ".claude/memory/yarn-era.md": "---\nid: yarn-era\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-07-01\nwhy: The repo used yarn then\nscope: {\"global\":true}\nretiredReason: moved to pnpm\nstrikes: 0\n---\nUse yarn for installs.\nWhy: The repo used yarn then.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "fs": { "move": [[".claude/memory", ".claude/memory-parked"]] } },
+    { "cli": ["status"], "expect": [{ "exit": 0 }, { "stdout": "^nothing saved yet" }] },
+    { "cli": ["status", "--json"], "expect": [{ "stdoutJson": { "path": "empty", "equals": true } }, { "stdoutJson": { "path": "since", "equals": null } }] },
+    { "fs": { "move": [[".claude/memory-parked", ".claude/memory"]] } },
+    { "sessionStart": { "source": "startup" } },
+    { "edit": { "file": "src/checkout/total.js", "old": "0", "new": "100" } },
+    { "bash": "git push --force origin main", "expect": [{ "context": "Guard warning" }] },
+    { "bash": "git push --force origin main", "expect": [{ "decision": "deny" }] },
+    { "prompt": "From now on we always deploy from the release branch only." },
+    { "stop": { "last": "Sure, noted." } },
+    { "stop": { "last": "Sure, noted.", "active": true } },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Keep the shop's API base URL in config/api.js.", "--why", "Two copies drifted apart", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }] },
+    { "prompt": "I said it before: in src/checkout always keep money as integer cents.", "expect": [{ "notice": "restated \\[checkout-integer-cents\\]" }] },
+    { "cli": ["status"], "expect": [
+      { "exit": 0 },
+      { "stdout": "^memories: 3 active \\(2 global, 1 scoped, 1 guarded\\); 1 stale, 0 need review; 1 retired$" },
+      { "stdout": "^proposals: 1 waiting \\(1 stated by the user\\)$" },
+      { "stdout": "^lesson candidates: 0$" },
+      { "stdout": "^since \\d{4}-\\d{2}-\\d{2}: 1 saved, 2 recalled, 1 warned, 1 blocked, 1 rule you had to say twice$" }
+    ] },
+    { "cli": ["status", "--json"], "expect": [
+      { "stdoutJson": { "path": "memories.guarded", "equals": 1 } },
+      { "stdoutJson": { "path": "proposals.stated", "equals": 1 } },
+      { "stdoutJson": { "path": "history.blocked", "equals": 1 } },
+      { "stdoutJson": { "path": "history.repeated", "equals": 1 } },
+      { "stdoutJson": { "path": "empty", "equals": false } }
+    ] }
+  ],
+  "expect": [
+    { "noHistory": { "event": "^status$" } }
+  ]
+}

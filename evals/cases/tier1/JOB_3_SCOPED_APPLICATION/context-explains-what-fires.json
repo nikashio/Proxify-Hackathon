@@ -1,0 +1,52 @@
+{
+  "id": "j3-context-explains-what-fires",
+  "job": 3,
+  "split": "train",
+  "title": "nsit context names the memory a path, a command or a prompt brings up and the glob, pattern or keyword that matched, the guard that would warn and its strike, and the memories that do not fire because they are retired, stale or past their end condition",
+  "why": "When a rule did or did not come up, the user needs to see why without reading memory files and regexes.",
+  "setup": {
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n",
+      "src/blog/post.js": "export const title = (p) => p.title;\n",
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch\nscope: {\"paths\":[\"src/checkout/**\"]}\nstrikes: 0\n---\nIn src/checkout keep money as integer cents.\nWhy: Float rounding caused a one-cent mismatch.\n",
+      ".claude/memory/checkout-floats-ok.md": "---\nid: checkout-floats-ok\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-06-01\nwhy: Early prototype\nscope: {\"paths\":[\"src/checkout/**\"]}\nretiredReason: superseded by checkout-integer-cents\nstrikes: 0\n---\nIn src/checkout floats are fine for money.\nWhy: Early prototype.\n",
+      ".claude/memory/checkout-freeze.md": "---\nid: checkout-freeze\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-01-10\nwhy: Holiday sale\nscope: {\"paths\":[\"src/checkout/**\"]}\nuntil: {\"date\":\"2026-01-31\"}\nstrikes: 0\n---\nDo not refactor src/checkout during the sale.\nWhy: Holiday sale.\n",
+      ".claude/memory/checkout-money-helper.md": "---\nid: checkout-money-helper\nkind: rule\nstatus: stale\nwho: Dana\nwhen: 2026-05-01\nwhy: One place for rounding\nscope: {\"paths\":[\"src/checkout/**\"]}\nanchors: [\"src/checkout/money.js\"]\nstrikes: 0\n---\nIn src/checkout use the helpers in money.js.\nWhy: One place for rounding.\n",
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-15\nwhy: A force push lost a day of commits\nscope: {\"commands\":[\"^git push\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"push --force( |$)\",\"mode\":\"watch\",\"instead\":\"use git push --force-with-lease on your own branch\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push lost a day of commits.\n",
+      ".claude/memory/billing-invoices.md": "---\nid: billing-invoices\nkind: fact\nstatus: active\nwho: Dana\nwhen: 2026-09-20\nwhy: Invoices are the source of truth\nscope: {\"prompts\":[\"billing\"]}\nstrikes: 0\n---\nBilling numbers come from the invoices table, never from orders.\nWhy: Invoices are the source of truth.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "cli": ["context", "--path", "src/checkout/total.js"], "expect": [
+      { "exit": 0 },
+      { "stdout": "^path src/checkout/total\\.js$" },
+      { "stdout": "^  brings up \\[checkout-integer-cents\\] \\(once per session\\): paths glob src/checkout/\\*\\*$" },
+      { "stdout": "^  does not fire \\[checkout-floats-ok\\]: retired \\(superseded by checkout-integer-cents\\)$" },
+      { "stdout": "^  does not fire \\[checkout-freeze\\]: would be retired at that moment instead \\(until met: date 2026-01-31 passed\\)$" },
+      { "stdout": "^  does not fire \\[checkout-money-helper\\]: stale" }
+    ] },
+    { "cli": ["context", "--path", "src/blog/post.js"], "expect": [
+      { "stdout": "^  nothing comes up here$" },
+      { "stdout": "^(?:(?!checkout).)*$" }
+    ] },
+    { "cli": ["context", "--command", "git push --force origin main"], "expect": [
+      { "stdout": "^  guard \\[no-force-push\\] would warn on it \\(strike 1; the next match is blocked\\): Bash pattern push --force\\( \\|\\$\\)$" },
+      { "stdout": "Instead: use git push --force-with-lease on your own branch" }
+    ] },
+    { "cli": ["context", "--command", "git push origin feature-x", "--json"], "expect": [
+      { "stdoutJson": { "path": "command.inject.0.id", "equals": "no-force-push" } },
+      { "stdoutJson": { "path": "command.inject.0.reason", "equals": "command pattern ^git push" } },
+      { "stdoutJson": { "path": "command.guards.0", "absent": true } }
+    ] },
+    { "cli": ["context", "--prompt", "Please fix the rounding on the billing page"], "expect": [
+      { "stdout": "^  brings up \\[billing-invoices\\] \\(once per session\\): keyword \"billing\"$" }
+    ] },
+    { "cli": ["context", "--path", "src/checkout/total.js", "--prompt", "rename the blog title", "--json"], "expect": [
+      { "stdoutJson": { "path": "path.inject.0.id", "equals": "checkout-integer-cents" } },
+      { "stdoutJson": { "path": "prompt.kind", "equals": "prompt" } },
+      { "stdoutJson": { "path": "prompt.inject.0", "absent": true } }
+    ] },
+    { "cli": ["context", "--path", "../elsewhere/file.js"], "expect": [{ "stdout": "outside the project" }] }
+  ]
+}

@@ -9,7 +9,7 @@ import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuard
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
-import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
+import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
 import { commandShape, errorKey, toolShape, readLessons, recordLesson, readFailures, recordFailure, earlierFailures, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day } from './learned.mjs';
@@ -252,7 +252,11 @@ export async function onSessionStart(input, ctx, j) {
       lines.push('', `- ${n} suggested rule${n === 1 ? ' is' : 's are'} not saved (${from}; \`nsit proposals\`). Act on them only when the user asks.`);
     }
     // on the first run the hint already named its starter rules
-    if (!firstRun || n > inferred) j.say(`${n} unsaved rule${n === 1 ? '' : 's'} from earlier sessions: ask Claude to review ${n === 1 ? 'it' : 'them'}`);
+    if (!firstRun || n > inferred) {
+      // "unsaved" reads as the user's own words: only when a rule they stated waits
+      const stated = n - inferred - learned;
+      j.say(stated ? `${n} unsaved rule${n === 1 ? '' : 's'} from earlier sessions: ${REVIEW_COMMAND}` : `${n} suggested rule${n === 1 ? ' is' : 's are'} waiting: ${REVIEW_COMMAND}`);
+    }
   }
   const status = noteStatus(j);
   const byIdAll = new Map(memories.map((m) => [m.id, m]));
@@ -462,7 +466,7 @@ function isKeptFile(p) {
  * @param {string} [cwd] folder the command runs in
  * @returns {{ out: HookOutput, kind: string, where: string } | undefined}
  */
-function secretWriteDenial(tool, ti, ctx, cwd) {
+export function secretWriteDenial(tool, ti, ctx, cwd) {
   /** @type {string} */
   let text = '';
   let where = '';
@@ -1041,7 +1045,7 @@ function queueLearned(ctx, j, text, sessions, what) {
   const s = learnedSuggestion(text, sessions);
   if (queued.has(s.id) || settled.has(s.id)) return;
   j.log('suggested', [s.id], s.detail);
-  j.say(`suggested a rule from ${what} (ask Claude to review it)`);
+  j.say(`suggested a rule from ${what}: ${REVIEW_COMMAND}`);
 }
 
 /**
