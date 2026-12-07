@@ -1,0 +1,62 @@
+{
+  "id": "j3-command-scope-chained-commit",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-07",
+  "title": "A rule scoped to ^git commit comes up when the commit is chained after git add, but not for a mention in echo",
+  "why": "Claude almost always runs git add -A && git commit -m \"...\", so a rule anchored on ^git commit never came up.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"scripts\": { \"lint\": \"eslint .\" } }\n",
+      ".claude/memory/lint-before-commit.md": "---\nid: lint-before-commit\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: CI rejects lint errors and the fix-up commits clutter history\nsource: user message, session s0\nscope: {\"commands\":[\"^git commit\"]}\nstrikes: 0\n---\nRun npm run lint before git commit.\nWhy: CI rejects lint errors and the fix-up commits clutter history.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "echo \"next: git commit\"",
+      "session": "s1",
+      "expect": [
+        {
+          "noContext": "npm run lint"
+        },
+        {
+          "ran": true
+        }
+      ]
+    },
+    {
+      "bash": "git status && git diff --stat",
+      "session": "s1",
+      "expect": [
+        {
+          "noContext": "npm run lint"
+        }
+      ]
+    },
+    {
+      "bash": "git add -A && git commit -m \"Add cart badge\"",
+      "session": "s1",
+      "expect": [
+        {
+          "context": "npm run lint"
+        },
+        {
+          "context": "CI rejects"
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"Fix cart total\"",
+      "session": "s2",
+      "expect": [
+        {
+          "context": "npm run lint"
+        }
+      ]
+    }
+  ]
+}

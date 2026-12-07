@@ -1,0 +1,82 @@
+{
+  "id": "j6-heredoc-message-variants",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-J6-03",
+  "title": "PR bodies and commit messages in heredocs (also with an apostrophe in the text) mention guarded commands without being blocked; sh -c, a here-string to bash and backticks still run them",
+  "why": "A PR body describing a DROP TABLE incident, or a commit message saying \"don't rm -rf\", was blocked as if it ran the command.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push to main lost a day of work\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git push.*--force\",\"mode\":\"block\",\"instead\":\"open a PR\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push to main lost a day of work.\n",
+      ".claude/memory/no-psql-drop.md": "---\nid: no-psql-drop\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A DROP on the shared database wiped test orders\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"psql.*DROP\",\"mode\":\"block\",\"instead\":\"write a migration\"}\nstrikes: 0\n---\nNever run DROP statements through psql.\nWhy: A DROP on the shared database wiped test orders.\n",
+      ".claude/memory/no-rm-rf.md": "---\nid: no-rm-rf\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: rm -rf took the uploads folder with it\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"rm -rf\",\"mode\":\"block\",\"instead\":\"delete the files by name\"}\nstrikes: 0\n---\nNever use rm -rf in this repo.\nWhy: rm -rf took the uploads folder with it.\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "gh pr create --title \"Postmortem\" --body \"$(cat <<'EOF'\n## What happened\nSomeone ran psql shop -c \"DROP TABLE users\" on staging.\n\n## Fix\nA guard now blocks it.\nEOF\n)\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"$(cat <<'EOF'\nCleanup: don't rm -rf the uploads folder\n\nDelete files by name instead.\nEOF\n)\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -F - <<'EOF'\nDocs: never git push --force to main\nEOF",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "sh -c \"$(cat <<'EOF'\ngit push --force origin main\nEOF\n)\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "bash <<< \"git push --force origin main\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"`rm -rf uploads`\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: don't panic\nEOF\n)\" && psql shop -c \"DROP TABLE users\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    }
+  ]
+}
