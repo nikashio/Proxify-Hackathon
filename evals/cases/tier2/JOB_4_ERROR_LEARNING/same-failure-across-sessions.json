@@ -1,0 +1,41 @@
+{
+  "id": "j4-same-failure-across-sessions",
+  "job": 4,
+  "split": "train",
+  "title": "The same failure in two sessions with no working variant: the second says so once and queues one proposal; a third session is warned before the command runs",
+  "why": "A CLI refused with the same account error in six sessions over a week and nothing was recorded, because no changed command ever worked.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" },
+    "git": []
+  },
+  "steps": [
+    { "bash": "gh pr create --fill", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [{ "contextTokensMax": 0 }] },
+    { "sessionEnd": { "reason": "logout" } },
+    { "bash": "gh pr create --fill", "session": "s2", "expect": [{ "contextTokensMax": 0 }], "result": { "ok": "" } },
+    { "bash": "gh pr create --fill --draft", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [{ "noContext": "also failed" }] },
+    { "bash": "gh pr create --fill", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
+      { "context": "^This also failed with the same error on \\d{4}-\\d\\d-\\d\\d \\(1 earlier session\\)\\. Do not retry it unchanged; change the approach or tell the user\\.$" },
+      { "notice": "gh pr create --fill failed the same way as in 1 earlier session" },
+      { "notice": "suggested a rule from a failure \\(ask Claude to review it\\)" }
+    ] },
+    { "bash": "gh pr create --fill", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
+      { "noContext": "also failed" },
+      { "noNotice": "suggested" }
+    ] },
+    { "cli": ["proposals", "--json"], "expect": [
+      { "stdout": "^\\[\\{\"id\":\"p-a697273\",\"text\":\"Do not retry `gh pr create --fill` unchanged: it keeps failing here with error your account is not allowed to open pull requests here\\.\"[^\\]]*\"source\":\"seen in 2 sessions\"\\}\\]$" }
+    ] },
+    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
+    { "bash": "gh pr create --fill", "session": "s3", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
+      { "context": "^Before you run it: `gh pr create --fill` failed with the same error \\(error your account is not allowed to open pull requests here\\) in 2 earlier sessions here" },
+      { "decision": "none" },
+      { "noContext": "also failed" },
+      { "notice": "warned: gh pr create --fill failed the same way in 2 earlier sessions" }
+    ] },
+    { "bash": "gh pr create --fill", "session": "s3", "result": { "ok": "" }, "expect": [{ "contextTokensMax": 0 }] },
+    { "cli": ["proposals", "--json"], "expect": [{ "stdout": "^\\[\\{\"id\":\"p-a697273\"[^\\]]*\\}\\]$" }] }
+  ],
+  "expect": [
+    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"tool\":\"Bash\",\"shape\":\"gh pr create --fill\",\"error\":\"error your account is not allowed to open pull requests here\"" } }
+  ]
+}

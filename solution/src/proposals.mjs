@@ -6,7 +6,8 @@
 // (`nsit remember --proposal ID`), dismissed (`nsit dismiss ID`), when an active memory
 // now says the same thing (and does not contradict it), or when it was last said more
 // than PROPOSAL_MAX_DAYS ago. A starter rule the first-run hint inferred from the repository
-// (first-run.mjs) is a `suggested` entry and waits, lists and settles the same way.
+// (first-run.mjs) is a `suggested` entry and waits, lists and settles the same way, and so
+// is a lesson or a repeated failure the hook saw in more than one session (learned.mjs).
 
 import { readHistory } from './history.mjs';
 import { restates, nearDuplicate, machineSent } from './text.mjs';
@@ -20,13 +21,14 @@ import { restates, nearDuplicate, machineSent } from './text.mjs';
  * @property {number} count   sessions it was said in without being saved
  * @property {string} first   ISO time it was first missed
  * @property {string} last    ISO time it was last missed
- * @property {string} [source] `inferred from <file>` for a starter rule; absent for a rule the user stated
+ * @property {string} [source] `inferred from <file>` for a starter rule, `seen in N sessions` for one
+ *   learned from failures; absent for a rule the user stated
  */
 
 export const PROPOSAL_MAX_DAYS = 30;
 export const PROPOSAL_ID = /^p-[0-9a-f]{7}$/;
 const MISSED_PREFIX = 'possible rule not saved: "';
-const SUGGESTED = /^(inferred from [^:"]+): "(.+)"$/;
+const SUGGESTED = /^((?:inferred from|seen in) [^:"]+): "(.+)"$/;
 
 /**
  * Stable id of a proposal: FNV-1a of its text, lowercased and with spaces collapsed.

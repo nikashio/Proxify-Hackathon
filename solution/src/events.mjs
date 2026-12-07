@@ -11,7 +11,8 @@ import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
-import { pendingProposals } from './proposals.mjs';
+import { pendingProposals, proposalId } from './proposals.mjs';
+import { commandShape, errorKey, toolShape, readLessons, recordLesson, readFailures, recordFailure, earlierFailures, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day } from './learned.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -242,10 +243,12 @@ export async function onSessionStart(input, ctx, j) {
   const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts);
   if (proposals.length) {
     const n = proposals.length;
-    const inferred = proposals.filter((p) => p.source).length;
-    if (!inferred) lines.push('', `- ${n} rule${n === 1 ? '' : 's'} the user stated in earlier sessions ${n === 1 ? 'was' : 'were'} not saved (\`nsit proposals\`). Act on them only when the user asks.`);
+    const inferred = proposals.filter((p) => p.source?.startsWith('inferred from')).length;
+    const learned = proposals.filter((p) => p.source?.startsWith('seen in')).length;
+    if (!inferred && !learned) lines.push('', `- ${n} rule${n === 1 ? '' : 's'} the user stated in earlier sessions ${n === 1 ? 'was' : 'were'} not saved (\`nsit proposals\`). Act on them only when the user asks.`);
     else {
-      const from = [n - inferred ? `${n - inferred} stated by the user in earlier sessions` : '', `${inferred} inferred from the repository`].filter(Boolean).join(', ');
+      const stated = n - inferred - learned;
+      const from = [stated ? `${stated} stated by the user in earlier sessions` : '', inferred ? `${inferred} inferred from the repository` : '', learned ? `${learned} learned from failures in earlier sessions` : ''].filter(Boolean).join(', ');
       lines.push('', `- ${n} suggested rule${n === 1 ? ' is' : 's are'} not saved (${from}; \`nsit proposals\`). Act on them only when the user asks.`);
     }
     // on the first run the hint already named its starter rules
@@ -711,6 +714,137 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
 const ALLOW_REASON = 'never-say-it-twice: read-only nsit command';
 
 /**
+ * @typedef {object} LearnedHit
+ * @property {string} key       entry in the once-per-session shown list
+ * @property {string} line      the context line
+ * @property {string | null} proposal  text of its proposal, to see whether the user settled it
+ * @property {() => void} note  log and announce it
+ */
+
+/**
+ * The warning before a call whose tool and shape failed with one error in two or more earlier sessions.
+ * @param {string} shape
+ * @param {string} error
+ * @param {number} n
+ * @param {string} last ISO time
+ * @returns {string}
+ */
+function failedBeforeLine(shape, error, n, last) {
+  return `Before you run it: \`${shape}\` failed with the same error (${error}) in ${n} earlier sessions here, last on ${day(last)}. Do not retry it unchanged; change the approach or tell the user.`;
+}
+
+/**
+ * Context lines recalled from failures of earlier sessions for this call: lesson candidates
+ * whose failed shape is this Bash command's shape, and the same failure seen in two or more
+ * earlier sessions. Context only, never a deny; once per session per candidate or signature
+ * for the agent that fired the hook; within the per-call budget. The history is read only
+ * when something matched.
+ * @param {HookInput} input
+ * @param {RunContext} ctx
+ * @param {Journal} j
+ * @param {() => import('./scratch.mjs').SessionState} getState
+ * @param {number} used   characters of context this call already holds
+ * @param {boolean} lessons  false when an active memory already covers this command (the memory takes over)
+ * @returns {string[]}
+ */
+function learnedRecall(input, ctx, j, getState, used, lessons) {
+  const tool = input.tool_name ?? '';
+  const shape = toolShape(tool, input.tool_input ?? {}, ctx.projectDir);
+  if (!shape) return [];
+  const session = shortSession(input);
+  /** @type {LearnedHit[]} */
+  const hits = [];
+  // a known fix for this shape replaces the bare failure warning (or a memory already covers it)
+  const fixes = tool === 'Bash' ? readLessons(ctx.projectDir).filter((c) => c.failed === shape) : [];
+  if (lessons) {
+    for (const c of fixes) {
+      if (!c.sessions.some((x) => x !== session)) continue;
+      hits.push({
+        key: learnedKey('lesson', [c.failed, c.worked]),
+        line: `Earlier here (${day(c.t)}) \`${c.failed}\` failed and \`${c.worked}\` worked.`,
+        proposal: lessonProposalText(c),
+        note: () => {
+          j.log('recalled', undefined, `lesson candidate for ${c.failed}: ${c.worked} worked`);
+          j.say(`recalled an earlier fix for ${c.failed}`);
+        },
+      });
+    }
+  }
+  /** @type {{ error: string, n: number, last: string } | null} */
+  let worst = null;
+  for (const [error, g] of fixes.length ? [] : earlierFailures(readFailures(ctx.projectDir), tool, shape, session)) {
+    if (g.sessions.size >= 2 && (!worst || g.sessions.size > worst.n)) worst = { error, n: g.sessions.size, last: g.last };
+  }
+  if (worst) {
+    const w = worst;
+    hits.push({
+      key: learnedKey('failed', [tool, shape, w.error]),
+      line: failedBeforeLine(shape, w.error, w.n, w.last),
+      proposal: failureProposalText(shape, w.error),
+      note: () => {
+        j.log('steered', undefined, `failed in ${w.n} earlier sessions: ${shape}`);
+        j.say(`warned: ${shape} failed the same way in ${w.n} earlier sessions`);
+      },
+    });
+  }
+  if (!hits.length) return [];
+  const state = getState();
+  const fresh = hits.filter((h) => !wasShown(state, input, h.key));
+  if (!fresh.length) return [];
+  const { settled } = proposalState(ctx.projectDir);
+  /** @type {string[]} */
+  const lines = [];
+  for (const h of fresh) {
+    if (h.proposal && settled.has(proposalId(h.proposal))) continue;
+    if (used + h.line.length + 1 > INJECT_MAX_CHARS) break;
+    lines.push(h.line);
+    used += h.line.length + 1;
+    markShown(state, input, h.key);
+    h.note();
+  }
+  return lines;
+}
+
+/** Longest part of an Agent prompt matched against prompt-scoped memories. */
+const AGENT_PROMPT_MAX = 4000;
+
+/**
+ * PreToolUse for the Agent (or Task) tool: only the prompt-scoped memories its prompt
+ * matches and the failure recall, both as context for the calling agent. No path guard, no
+ * Bash parsing, never a deny and never an allow. Reads only `subagent_type`, `prompt` and
+ * `description`; with none of them, does nothing.
+ * @param {HookInput} input
+ * @param {RunContext} ctx
+ * @param {Journal} j
+ * @returns {Promise<HookOutput | undefined>}
+ */
+async function onAgentPreToolUse(input, ctx, j) {
+  const ti = input.tool_input ?? {};
+  const prompt = typeof ti.prompt === 'string' ? ti.prompt.slice(0, AGENT_PROMPT_MAX) : '';
+  if (!prompt && typeof ti.subagent_type !== 'string' && typeof ti.description !== 'string') return undefined;
+  /** @type {import('./scratch.mjs').SessionState | null} */
+  let state = null;
+  const getState = () => (state ??= loadState(ctx.dataDir, input.session_id));
+  /** @type {string[]} */
+  const lines = [];
+  if (prompt) {
+    const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
+    const matched = memoriesForPrompt(active, prompt).filter((m) => !wasShown(getState(), input, m.id));
+    if (matched.length) {
+      const { stillActive } = await loadCheck();
+      const status = noteStatus(j);
+      const injected = injectWithinBudget(matched.filter((m) => stillActive(m, ctx.projectDir, status)), getState(), input);
+      lines.push(...injected.lines);
+      const type = typeof ti.subagent_type === 'string' ? clip(redact(ti.subagent_type, ctx.projectDir), 40) : '';
+      noteRecalled(j, injected, type ? `subagent ${type}` : 'a subagent');
+    }
+  }
+  lines.push(...learnedRecall(input, ctx, j, getState, lines.join('\n').length, false));
+  if (state) saveState(ctx.dataDir, input.session_id, state);
+  return context('PreToolUse', lines.length ? redact(lines.join('\n'), ctx.projectDir) : '');
+}
+
+/**
  * Approve a read-only call of the plugin's own CLI, keeping any context for the same call.
  * @param {string} text additionalContext, '' for none
  * @returns {HookOutput}
@@ -725,6 +859,7 @@ function allowNsit(text) {
 /** @type {Handler} Secret write guard; protect active guarded memories; inject scoped memories once per session; enforce guards. */
 export async function onPreToolUse(input, ctx, j) {
   const tool = input.tool_name ?? '';
+  if (tool === 'Agent' || tool === 'Task') return onAgentPreToolUse(input, ctx, j);
   const ti = input.tool_input ?? {};
   const denied = secretWriteDenial(tool, ti, ctx, input.cwd);
   const nsitCommand = tool === 'Bash' && typeof ti.command === 'string' && runsNsit(ti.command) ? ti.command : '';
@@ -742,7 +877,12 @@ export async function onPreToolUse(input, ctx, j) {
   const readOnly = !!nsitCommand && readOnlyNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
   if (!active.length && !docGuards.length) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
-    return readOnly ? allowNsit('') : undefined;
+    /** @type {import('./scratch.mjs').SessionState | null} */
+    let st = null;
+    const recalled = tool === 'Bash' ? learnedRecall(input, ctx, j, () => (st ??= loadState(ctx.dataDir, input.session_id)), 0, true) : [];
+    if (st) saveState(ctx.dataDir, input.session_id, st);
+    const text = recalled.length ? redact(recalled.join('\n'), ctx.projectDir) : '';
+    return readOnly ? allowNsit(text) : context('PreToolUse', text);
   }
   const checked = new Map();
   const status = noteStatus(j);
@@ -817,6 +957,10 @@ export async function onPreToolUse(input, ctx, j) {
   const injected = injectWithinBudget(scoped.filter((m) => !guardIds.includes(m.id) && !wasShown(state, input, m.id) && !m.scope.global && live(m)), state, input);
   lines.push(...injected.lines);
   noteRecalled(j, injected, subject);
+  if (tool === 'Bash' && typeof ti.command === 'string') {
+    const covered = memoriesForCommand(active, ti.command).length > 0;
+    lines.push(...learnedRecall(input, ctx, j, () => state, lines.join('\n').length, !covered));
+  }
   for (const g of guarded) {
     lines.push(`Guard warning, the next match is blocked: ${denyReason(g)}`);
     markShown(state, input, g.id);
@@ -875,9 +1019,81 @@ export function onPostToolUse(input, ctx, j) {
   state.lessonsAsked.push(pair);
   j.log('lesson-asked', undefined, pair);
   saveState(ctx.dataDir, input.session_id, state);
+  writeLessonCandidate(input, ctx, j, failure, safeCommand);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
   const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex> --prompts <keywords>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
+}
+
+/**
+ * Queue one learned proposal (a `suggested` history entry, read by proposals.mjs), unless it
+ * was already queued or the user settled it.
+ * @param {RunContext} ctx
+ * @param {Journal} j
+ * @param {string | null} text
+ * @param {number} sessions
+ * @param {string} what  for the notice
+ * @returns {void}
+ */
+function queueLearned(ctx, j, text, sessions, what) {
+  if (!text) return;
+  const { queued, settled } = proposalState(ctx.projectDir);
+  const s = learnedSuggestion(text, sessions);
+  if (queued.has(s.id) || settled.has(s.id)) return;
+  j.log('suggested', [s.id], s.detail);
+  j.say(`suggested a rule from ${what} (ask Claude to review it)`);
+}
+
+/**
+ * A lesson the hook writes itself: the shapes of the failed and the working command go to
+ * lessons.jsonl; a pair seen in a second session queues one proposal.
+ * @param {HookInput} input
+ * @param {RunContext} ctx
+ * @param {Journal} j
+ * @param {import('./scratch.mjs').FailureRecord} failure
+ * @param {string} safeCommand  the working command, redacted
+ * @returns {void}
+ */
+function writeLessonCandidate(input, ctx, j, failure, safeCommand) {
+  const failed = commandShape(failure.command, ctx.projectDir);
+  const worked = commandShape(safeCommand, ctx.projectDir);
+  if (!failed || !worked) return;
+  const c = recordLesson(ctx.projectDir, { failed, worked, error: failure.key ?? '' }, shortSession(input));
+  if (c && c.sessions.length >= 2) queueLearned(ctx, j, lessonProposalText(c), c.sessions.length, 'a fix');
+}
+
+/**
+ * Record a real failure's signature in failures.jsonl; when the same signature was recorded
+ * in an earlier session, return the line saying so (once per session per signature) and
+ * queue one proposal for it.
+ * @param {HookInput} input
+ * @param {RunContext} ctx
+ * @param {Journal} j
+ * @param {import('./scratch.mjs').SessionState} state
+ * @param {string} key  error key
+ * @returns {string}
+ */
+function failedAgain(input, ctx, j, state, key) {
+  const tool = input.tool_name ?? '';
+  const shape = toolShape(tool, input.tool_input ?? {}, ctx.projectDir);
+  if (!shape) return '';
+  const session = shortSession(input);
+  const earlier = earlierFailures(readFailures(ctx.projectDir), tool, shape, session).get(key);
+  recordFailure(ctx.projectDir, { t: new Date().toISOString(), session, tool, shape, error: key });
+  // a known fix for this shape is the better lesson: it is recalled before the call instead
+  if (!earlier || (tool === 'Bash' && readLessons(ctx.projectDir).some((c) => c.failed === shape))) return '';
+  const n = earlier.sessions.size;
+  const text = failureProposalText(shape, key);
+  const shownAs = learnedKey('failed', [tool, shape, key]);
+  const fresh = !wasShown(state, input, shownAs) && !(text && proposalState(ctx.projectDir).settled.has(proposalId(text)));
+  if (fresh) {
+    markShown(state, input, shownAs);
+    j.log('steered', undefined, `failed again, as in ${n} earlier session${n === 1 ? '' : 's'}: ${shape}`);
+    j.say(`${shape} failed the same way as in ${n} earlier session${n === 1 ? '' : 's'}`);
+  }
+  queueLearned(ctx, j, text, n + 1, 'a failure');
+  if (!fresh) return '';
+  return `This also failed with the same error on ${day(earlier.last)} (${n} earlier session${n === 1 ? '' : 's'}). Do not retry it unchanged; change the approach or tell the user.`;
 }
 
 /** @type {Handler} Record the failed command in session scratch (redacted). */
@@ -907,16 +1123,21 @@ export async function onPostToolUseFailure(input, ctx, j) {
   }
   const rawError = typeof input.error === 'string' ? input.error : '';
   const nonFailure = tool === 'Bash' && !!command && (neverRan(rawError) || comparisonOnly(command, rawError) || exploratoryFailure(command, rawError));
+  // the error's plain words only: the key of a lesson candidate and of a failure signature
+  const key = nonFailure || neverRan(rawError) ? null : errorKey(rawError, ctx.projectDir, command);
   if (tool === 'Bash' && command && !nonFailure) {
     // a denied or blocked call never ran; a diff that found differences, a search that found nothing
     // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
-    state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error });
+    state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error, ...(key ? { key } : {}) });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
   const ti = input.tool_input ?? {};
   const subject = tool === 'Bash' ? commandParts(redact(head(command, 300), ctx.projectDir)).map((p) => p.join(' ')).join(' && ')
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
-  let out;
+  /** @type {string[]} */
+  const lines = [];
+  const again = key ? failedAgain(input, ctx, j, state, key) : '';
+  if (again) lines.push(again);
   if (subject && !nonFailure) {
     const { createHash } = await import('node:crypto'); // loaded here only: it adds 10 ms to every hook otherwise
     const key = createHash('sha256').update(`${tool}\u0000${subject}`).digest('hex').slice(0, 32);
@@ -933,11 +1154,11 @@ export async function onPostToolUseFailure(input, ctx, j) {
         const rel = relativeToProject(subject, ctx.projectDir);
         j.log('steered', undefined, `${tool} failed 3 times the same way: ${clip(rel ?? path.basename(subject), 90)}`);
       }
-      out = context('PostToolUseFailure', redact(line, ctx.projectDir));
+      lines.push(line);
     }
   }
   saveState(ctx.dataDir, input.session_id, state);
-  return out;
+  return lines.length ? context('PostToolUseFailure', redact(lines.join('\n'), ctx.projectDir)) : undefined;
 }
 
 /**

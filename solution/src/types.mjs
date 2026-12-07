@@ -89,6 +89,9 @@
  * @property {string} [notebook_path] NotebookEdit (absolute)
  * @property {string} [new_source]    NotebookEdit
  * @property {{ old_string?: string, new_string?: string }[]} [edits] MultiEdit
+ * @property {string} [subagent_type] Agent / Task
+ * @property {string} [prompt]        Agent / Task
+ * @property {string} [description]   Agent / Task
  */
 
 /**

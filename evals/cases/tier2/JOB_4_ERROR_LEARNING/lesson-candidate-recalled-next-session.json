@@ -1,0 +1,36 @@
+{
+  "id": "j4-lesson-candidate-recalled-next-session",
+  "job": 4,
+  "split": "train",
+  "title": "npm test fails and pnpm test works: the hook keeps the pair as command shapes and recalls it once at the next session's npm test, as context only",
+  "why": "The lesson question mostly ends with nothing saved, so the next session repeats the same failed command.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"test\": \"vitest run\" } }\n",
+      "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "bash": "npm test -- --grep \"cart totals\"", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
+    { "bash": "pnpm test -- --grep \"cart totals\"", "result": { "ok": "14 tests passed" }, "expect": [
+      { "context": "Lesson check: `npm test -- --grep \"cart totals\"` failed" },
+      { "file": { "path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"npm test --grep\",\"worked\":\"pnpm test --grep\",\"error\":\"npm err missing script test\"" } },
+      { "file": { "path": ".claude/memory.local/lessons.jsonl", "notMatches": "cart totals" } }
+    ] },
+    { "sessionEnd": { "reason": "logout" } },
+    { "bash": "npm test -- --grep checkout", "session": "s2", "result": { "ok": "3 tests passed" }, "expect": [
+      { "context": "^Earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test --grep` failed and `pnpm test --grep` worked\\.$" },
+      { "decision": "none" },
+      { "ran": true },
+      { "notice": "recalled an earlier fix for npm test --grep" }
+    ] },
+    { "bash": "npm test -- --grep refunds", "session": "s2", "result": { "ok": "2 tests passed" }, "expect": [
+      { "noContext": "Earlier here" }
+    ] }
+  ],
+  "expect": [
+    { "history": { "type": "^recalled$", "session": "^s2$", "detail": "lesson candidate for npm test --grep" } },
+    { "file": { "path": ".git/info/exclude", "matches": "^/\\.claude/memory\\.local/$" } }
+  ]
+}

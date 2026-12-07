@@ -1,0 +1,36 @@
+{
+  "id": "j4-lesson-candidate-promoted-then-settled",
+  "job": 4,
+  "split": "train",
+  "title": "The same fail-then-fix pair in a second session queues exactly one proposal; once the user saves it, the candidate is no longer recalled",
+  "why": "A fix found twice is worth a real lesson, but only the user decides to keep it, and then the memory takes over from the candidate.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" },
+    "git": []
+  },
+  "steps": [
+    { "bash": "npm test", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
+    { "bash": "pnpm test", "result": { "ok": "14 tests passed" }, "expect": [{ "noNotice": "suggested" }] },
+    { "sessionEnd": { "reason": "logout" } },
+    { "bash": "npm test", "session": "s2", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" }, "expect": [{ "context": "Earlier here" }] },
+    { "bash": "pnpm test", "session": "s2", "result": { "ok": "14 tests passed" }, "expect": [
+      { "context": "Lesson check" },
+      { "notice": "suggested a rule from a fix \\(ask Claude to review it\\)" }
+    ] },
+    { "bash": "npm test", "session": "s2", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
+    { "bash": "pnpm test", "session": "s2", "result": { "ok": "14 tests passed" }, "expect": [{ "noNotice": "suggested" }] },
+    { "cli": ["proposals", "--json"], "expect": [
+      { "stdout": "^\\[\\{\"id\":\"p-ba0331d\",\"text\":\"Run `pnpm test` instead of `npm test` here; `npm test` failed with: npm err missing script test\\.\",\"count\":1,[^\\]]*\"source\":\"seen in 2 sessions\"\\}\\]$" }
+    ] },
+    { "cli": ["proposals"], "expect": [{ "stdout": "p-ba0331d .*\\(seen in 2 sessions\\)" }] },
+    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
+    { "sessionStart": { "source": "startup" }, "session": "s3", "expect": [{ "context": "1 suggested rule is not saved \\(1 learned from failures in earlier sessions; `nsit proposals`\\)" }] },
+    { "cli": ["remember", "--proposal", "p-ba0331d", "--kind", "lesson", "--rule", "Run tests with pnpm test in this repo; npm test has no test script here.", "--why", "npm test failed with a missing script error in two sessions", "--who", "Dana"], "expect": [{ "exit": 0 }] },
+    { "bash": "npm test", "session": "s3", "result": { "ok": "" }, "expect": [{ "noContext": "Earlier here" }] },
+    { "cli": ["proposals"], "expect": [{ "stdout": "no unsaved rules waiting" }] }
+  ],
+  "expect": [
+    { "history": { "type": "^accepted$", "ids": "^p-ba0331d$" } },
+    { "memory": { "kind": "^lesson$", "status": "^active$" } }
+  ]
+}

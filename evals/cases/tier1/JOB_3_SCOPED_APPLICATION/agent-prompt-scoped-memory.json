@@ -1,0 +1,33 @@
+{
+  "id": "j3-agent-prompt-scoped-memory",
+  "job": 3,
+  "split": "train",
+  "title": "An Agent call whose prompt matches a memory's prompt keywords brings that memory up for the calling agent, once per session",
+  "why": "A brief handed to a subagent about checkout never passes through UserPromptSubmit, so the checkout rule never reached the delegation.",
+  "setup": {
+    "files": {
+      "package.json": "{\"name\":\"shop\"}\n",
+      ".claude/memory/checkout-integer-cents.md": "---\nid: checkout-integer-cents\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Float rounding caused a one-cent mismatch\nscope: {\"prompts\":[\"checkout\"]}\nstrikes: 0\n---\nIn checkout code keep money as integer cents.\nWhy: Float rounding caused a one-cent mismatch.\n"
+    }
+  },
+  "steps": [
+    { "hook": "PreToolUse", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "Explore", "description": "Find blog code", "prompt": "List the blog post components" } }, "expect": [
+      { "contextTokensMax": 0 }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "description": "Refactor totals", "prompt": "Refactor the checkout totals so tax is added last" } }, "expect": [
+      { "context": "integer cents" },
+      { "context": "one-cent" },
+      { "notice": "recalled \\[checkout-integer-cents\\] for subagent general-purpose" },
+      { "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }
+    ] },
+    { "hook": "PreToolUse", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "description": "More checkout", "prompt": "Now add a checkout test" } }, "expect": [
+      { "contextTokensMax": 0 }
+    ] },
+    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "prompt": "Add a checkout coupon field" } }, "expect": [
+      { "context": "integer cents" }
+    ] }
+  ],
+  "expect": [
+    { "history": { "type": "^recalled$", "ids": "^checkout-integer-cents$" } }
+  ]
+}
