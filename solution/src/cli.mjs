@@ -173,15 +173,53 @@ const ONLY_HERE = /\b(?:only (?:in|within|inside|under)|only appl(?:y|ies) to|ap
 const PATH_TOKEN = /(?:\.{0,2}\/)?[\w.-]+(?:\/[\w.*-]+)*\/?/;
 
 /**
- * An existing project path for a path-like token, or null.
+ * The caller's folder relative to the project, `/`-separated; '' at the project root or outside it.
+ * Both sides are resolved through symlinks, as the shell's cwd is.
+ * @param {string} projectDir
+ * @returns {string}
+ */
+function callerFolder(projectDir) {
+  let rel = '';
+  try {
+    rel = path.relative(fs.realpathSync(projectDir), fs.realpathSync(process.cwd()));
+  } catch {
+    return '';
+  }
+  return !rel || rel.startsWith('..') || path.isAbsolute(rel) ? '' : rel.split(path.sep).join('/');
+}
+
+/**
+ * A --paths glob given from the subfolder `sub`, made project-relative the way a git pathspec
+ * is read: relative to the caller's folder, unless its leading literal folder exists only at
+ * the project root (a root-relative path copied from an injected memory line), then as given.
+ * @param {string} projectDir
+ * @param {string} sub
+ * @param {string} glob
+ * @returns {string}
+ */
+function rebaseGlob(projectDir, sub, glob) {
+  const g = glob.replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!sub || g.startsWith('/')) return glob;
+  const lead = g.split('/')[0];
+  if (lead && lead !== '.' && lead !== '..' && !/[*?[{]/.test(lead)
+    && !fs.existsSync(path.join(projectDir, sub, lead)) && fs.existsSync(path.join(projectDir, lead))) return glob;
+  const joined = path.posix.normalize(`${sub}/${g}`);
+  return joined.startsWith('..') ? glob : joined;
+}
+
+/**
+ * An existing project path for a path-like token, or null: relative to the caller's folder
+ * `sub` first, then to the project root. Returned project-relative.
  * @param {string} projectDir
  * @param {string} token
+ * @param {string} [sub]
  * @returns {string | null}
  */
-function existingPath(projectDir, token) {
+function existingPath(projectDir, token, sub = '') {
   const cleaned = token.replace(/^\.\//, '').replace(/\/\*\*?$|\/\*\*\/.*$/, '').replace(/[/.]+$/, '');
   if (!cleaned || cleaned.startsWith('..') || /[*]/.test(cleaned)) return null;
   try {
+    if (sub && fs.existsSync(path.join(projectDir, sub, cleaned))) return `${sub}/${cleaned}`;
     return fs.existsSync(path.join(projectDir, cleaned)) ? cleaned : null;
   } catch {
     return null;
@@ -193,23 +231,24 @@ function existingPath(projectDir, token) {
  * A bare mention of a path is not a restriction.
  * @param {string} projectDir
  * @param {string} rule
+ * @param {string} [sub] the caller's folder, where a place is looked up first
  * @returns {{ reason: string, place: string | null } | null}
  */
-function restriction(projectDir, rule) {
+function restriction(projectDir, rule, sub = '') {
   const lead = new RegExp(`^\\s*(?:in|under|for|within|inside)\\s+(${PATH_TOKEN.source})\\s*[,:]`, 'i').exec(rule);
   if (lead) {
-    const place = existingPath(projectDir, lead[1]);
+    const place = existingPath(projectDir, lead[1], sub);
     if (place) return { reason: `opens with "${lead[0].trim()}"`, place };
   }
   const under = new RegExp(`\\beverything (?:under|in|inside)\\s+(${PATH_TOKEN.source})`, 'i').exec(rule);
   if (under) {
-    const place = existingPath(projectDir, under[1]);
+    const place = existingPath(projectDir, under[1], sub);
     if (place) return { reason: `says "${under[0].trim()}"`, place };
   }
   const only = ONLY_HERE.exec(rule);
   if (only) {
     const after = new RegExp(`^\\s*(${PATH_TOKEN.source})`).exec(rule.slice((only.index ?? 0) + only[0].length));
-    return { reason: `says "${only[0]}"`, place: after ? existingPath(projectDir, after[1]) : null };
+    return { reason: `says "${only[0]}"`, place: after ? existingPath(projectDir, after[1], sub) : null };
   }
   return null;
 }
@@ -307,12 +346,18 @@ function cmdRemember(args, ctx) {
     } else if (/^global$/i.test(t)) confirmedGlobal = true;
     else paths.push(...t.split(',').map((x) => x.trim()).filter(Boolean));
   }
+  // paths given from a subfolder of the project are read relative to it, and stored project-relative
+  const sub = callerFolder(ctx.projectDir);
+  const givenPaths = paths.join(',');
+  paths.splice(0, paths.length, ...paths.map((p) => rebaseGlob(ctx.projectDir, sub, p)));
+  const rebased = paths.join(',') !== givenPaths;
 
   const verifyRaw = flag(args, 'verify');
   const verify = verifyRaw && verifyRaw !== 'true' ? verifyRaw.trim() : '';
 
   // secrets: never echo the value
-  for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? ''], ['verify', verify]])) {
+  for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? ''], ['verify', verify],
+    ...paths.map((v) => ['paths', v]), ...commands.map((v) => ['commands', v]), ...prompts.map((v) => ['prompts', v])])) {
     const hits = findSecrets(value, ctx.projectDir);
     if (hits.length) return refuse(`--${name} holds a secret (${hits[0].kind}). Record where it lives (for example the env variable name), never the value.`, `secret (${hits[0].kind}) in --${name}`);
   }
@@ -358,7 +403,7 @@ function cmdRemember(args, ctx) {
 
   const isPrivate = flag(args, 'private') === 'true';
   if ((kind === 'rule' || kind === 'decision') && !isPrivate && !paths.length && !commands.length && !prompts.length && !confirmedGlobal && !guard) {
-    const r = restriction(ctx.projectDir, rule);
+    const r = restriction(ctx.projectDir, rule, sub);
     if (r) {
       return refuse(`the rule ${r.reason}, but no scope was given, so it would apply everywhere. Pass --paths "${globFor(ctx.projectDir, r.place)}" to scope it, or --scope global to confirm it applies everywhere.`, 'place rule without scope');
     }
@@ -436,6 +481,7 @@ function cmdRemember(args, ctx) {
     const ignored = tier === 'shared' ? ignoredBy(ctx.projectDir, memory.file) : null;
     if (ignored) out(`note: git ignores .claude/memory/ (${ignored}), so this memory stays on this machine and will not reach teammates through git.`);
     out(memory.id);
+    if (rebased) out(`scope: paths ${paths.join(',')} (relative to the project root; given from ${sub})`);
     if (conflicts.length) {
       out(`${CONFLICT_HEADING}\n${conflicts.map((c) => `${c.file}:${c.line}: ${c.text}`).join('\n')}`);
     }
