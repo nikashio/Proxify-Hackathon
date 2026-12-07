@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
+import { durableSignal, withoutReminders, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { pendingProposals } from './proposals.mjs';
@@ -246,7 +246,8 @@ function restatedLine(m) {
 
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
 export async function onUserPromptSubmit(input, ctx, j) {
-  const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+  // the app's reminders (a forked side chat's notice, for one) are not the user's words
+  const prompt = withoutReminders(typeof input.prompt === 'string' ? input.prompt : '');
   const state = loadState(ctx.dataDir, input.session_id);
   const safePrompt = redact(head(prompt, 90), ctx.projectDir);
   state.pending = []; // a new turn starts
@@ -547,7 +548,7 @@ export async function onPreToolUse(input, ctx, j) {
     return checked.get(m.id);
   };
   guarded = guarded.filter(live);
-  // a strike is counted on this machine, never in the committed memory file
+  // a strike is counted on this machine (in the committed file only with NSIT_SHARED_STRIKES=1)
   guarded = guarded.map((g) => addStrike(ctx.projectDir, g));
   const blocking = guarded.filter((g) => guardMode(g) === 'block');
   if (blocking.length) {
