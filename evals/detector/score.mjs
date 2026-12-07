@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 // @ts-check
 // Detector benchmark: runs the plugin's durableSignal (solution/src/text.mjs) over every row of
-// evals/detector/prompts.jsonl and scores it against what docs/CONTRACT.md says it should return.
+// evals/detector/prompts.jsonl and scores it against what docs/CONTRACT.md says it should return,
+// then scores evals/detector/council.jsonl (prompts and expectations fixed by an independent review
+// council, kept apart so the main table can't absorb them) on its own line.
 // A measurement, not a gate: it always exits 0 and never touches the case scoreboard.
 //
-//   node evals/detector/score.mjs            per-row results, then precision / recall
+//   node evals/detector/score.mjs            per-row results, then precision / recall, then the council file
 //   node evals/detector/score.mjs --misses   only the rows where the detector disagrees
 //   node evals/detector/score.mjs --json     one JSON document
 //
@@ -16,6 +18,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROWS = path.join(HERE, 'prompts.jsonl');
+const COUNCIL = path.join(HERE, 'council.jsonl');
 
 /** @typedef {'strong' | 'weak' | 'none'} Level */
 
@@ -25,6 +28,7 @@ const ROWS = path.join(HERE, 'prompts.jsonl');
  * @property {string} prompt    a made-up prompt
  * @property {Level} expected   what docs/CONTRACT.md says durableSignal should return
  * @property {string} why
+ * @property {boolean} [knownMiss]  the detector is known to miss this row; it still counts as a miss
  */
 
 /**
@@ -63,7 +67,7 @@ export function loadRows(file = ROWS) {
   return fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim()).map((l, i) => {
     const v = JSON.parse(l);
     if (typeof v.prompt !== 'string' || !['strong', 'weak', 'none'].includes(v.expected) || typeof v.family !== 'string' || typeof v.why !== 'string') {
-      throw new Error(`prompts.jsonl line ${i + 1}: needs {family, prompt, expected: strong|weak|none, why}`);
+      throw new Error(`${path.basename(file)} line ${i + 1}: needs {family, prompt, expected: strong|weak|none, why}`);
     }
     return /** @type {Row} */ (v);
   });
@@ -143,7 +147,8 @@ export async function detectorSummary(pluginRoot) {
   const detect = await loadDetector(pluginRoot);
   if (!detect) return null;
   const s = score(detect, loadRows());
-  return `Detector table: ${s.exact}/${s.rows} rows exact | any nudge P ${f2(s.anyNudge.precision)} R ${f2(s.anyNudge.recall)} | strong P ${f2(s.strong.precision)} R ${f2(s.strong.recall)} (node evals/detector/score.mjs)`;
+  const c = score(detect, loadRows(COUNCIL));
+  return `Detector table: ${s.exact}/${s.rows} rows exact | any nudge P ${f2(s.anyNudge.precision)} R ${f2(s.anyNudge.recall)} | strong P ${f2(s.strong.precision)} R ${f2(s.strong.recall)} | council ${c.exact}/${c.rows} exact (node evals/detector/score.mjs)`;
 }
 
 /**
@@ -167,24 +172,35 @@ async function main(argv) {
     return 2;
   }
   const s = score(detect, loadRows());
+  const c = score(detect, loadRows(COUNCIL));
+  /** @param {Score} x */
+  const rowsOf = (x) => x.results.map((r) => ({ ...r.row, got: r.got, ok: r.ok }));
   if (argv.includes('--json')) {
-    process.stdout.write(JSON.stringify({ ...s, results: s.results.map((r) => ({ ...r.row, got: r.got, ok: r.ok })) }, null, 2) + '\n');
+    process.stdout.write(JSON.stringify({ ...s, results: rowsOf(s), council: { ...c, results: rowsOf(c) } }, null, 2) + '\n');
     return 0;
   }
   const only = argv.includes('--misses');
-  const out = [`${pad('', 5)}${pad('expected', 9)}${pad('got', 7)}${pad('family', 17)}prompt`];
-  for (const r of s.results) {
-    if (only && r.ok) continue;
+  const out = [`${pad('', 6)}${pad('expected', 9)}${pad('got', 7)}${pad('family', 17)}prompt`];
+  /** @param {Scored} r */
+  const line = (r) => {
     const prompt = r.row.prompt.replace(/\s+/g, ' ');
-    out.push(`${pad(r.ok ? 'ok' : 'MISS', 5)}${pad(r.row.expected, 9)}${pad(r.got, 7)}${pad(r.row.family, 17)}${prompt.length > 90 ? prompt.slice(0, 89) + '…' : prompt}`);
-    if (!r.ok) out.push(`${' '.repeat(38)}why: ${r.row.why}`);
-  }
+    out.push(`${pad(r.ok ? 'ok' : r.row.knownMiss ? 'KNOWN' : 'MISS', 6)}${pad(r.row.expected, 9)}${pad(r.got, 7)}${pad(r.row.family, 17)}${prompt.length > 90 ? prompt.slice(0, 89) + '…' : prompt}`);
+    if (!r.ok) out.push(`${' '.repeat(39)}why: ${r.row.why}`);
+  };
+  for (const r of s.results) if (!only || !r.ok) line(r);
   out.push('', 'By family (exact / rows)');
   for (const [fam, v] of Object.entries(s.byFamily)) out.push(`  ${pad(fam, 18)}${v.exact}/${v.rows}`);
   out.push('',
     `Exact level: ${s.exact}/${s.rows}`,
     `Any nudge (strong or weak): precision ${f2(s.anyNudge.precision)} recall ${f2(s.anyNudge.recall)} (tp ${s.anyNudge.tp}, fp ${s.anyNudge.fp}, fn ${s.anyNudge.fn})`,
-    `Strong (may hold Stop):     precision ${f2(s.strong.precision)} recall ${f2(s.strong.recall)} (tp ${s.strong.tp}, fp ${s.strong.fp}, fn ${s.strong.fn})`);
+    `Strong (may hold Stop):     precision ${f2(s.strong.precision)} recall ${f2(s.strong.recall)} (tp ${s.strong.tp}, fp ${s.strong.fp}, fn ${s.strong.fn})`,
+    `Known misses (counted as misses above): ${s.results.filter((r) => !r.ok && r.row.knownMiss).length}`);
+  out.push('', `Council file (${path.relative(process.cwd(), COUNCIL) || COUNCIL}), scored on its own:`);
+  for (const r of c.results) if (!r.ok) line(r);
+  out.push(
+    `Council exact level: ${c.exact}/${c.rows} (${((100 * c.exact) / c.rows).toFixed(0)}%)`,
+    `Council any nudge: precision ${f2(c.anyNudge.precision)} recall ${f2(c.anyNudge.recall)} (tp ${c.anyNudge.tp}, fp ${c.anyNudge.fp}, fn ${c.anyNudge.fn})`,
+    `Council strong:    precision ${f2(c.strong.precision)} recall ${f2(c.strong.recall)} (tp ${c.strong.tp}, fp ${c.strong.fp}, fn ${c.strong.fn})`);
   process.stdout.write(out.join('\n') + '\n');
   return 0;
 }

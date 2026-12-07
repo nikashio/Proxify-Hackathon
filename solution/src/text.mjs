@@ -126,7 +126,8 @@ export function nearDuplicate(a, b) {
 
 /** Explicit agreement, decision or standing-rule language: strong evidence. */
 const STRONG = [
-  /\b(?:we|\w+ and I)(?:'ve| have)?\s+(?:all\s+)?(?:decided|agreed|chose|settled on|standardi[sz]ed on)\b(?!\s*(?:on|upon)?\s*(?:[.,;!?)]|$))/i, // not "the features we agreed on."
+  // "we agreed", "we've decided.", "Dana and I agreed"; not "the features we agreed on." or "we agreed on: ..."
+  /\b(?:we|\w+ and I)(?:'ve| have)?\s+(?:all\s+)?(?:decided|agreed|chose|settled on|standardi[sz]ed on)\b(?!\s*(?:on|upon)\s*(?:[.,;:!?)]|$))/i,
   /\b(?:team|we)\s+(?:decision|agreement|convention|policy)\b/i,
   /\bteam convention\b/i,
   /\b(?:decided|agreed)\s+(?:to|that|on)\b(?!\s*(?:[.,;:!?)]|$))/i,
@@ -135,58 +136,164 @@ const STRONG = [
   /\b(?:our|the project's|this repo's|the team's) (?:convention|policy|rule)\b/i,
 ];
 
-/**
- * A request to keep a rule for later: "add this as a rule", "add a rule that ...", "put it in
- * CLAUDE.md", "save this in memory". Strong, and it counts even inside a "can you ...?" request.
- */
-const RULE_REQUEST = /\b(?:add|write|put|save|record|create|define|establish|make|turn)\b(?:\s+(?:it|this|that|these|those|them|a|an|the|one|new|proper|hard|clear|standing|global|permanent|as|into|in|to)){0,4}\s+(?:rules?|conventions?)\b(?!\s+(?:file|engine|set|id|list|name)s?\b)|\bas an? (?:hard |new |standing |permanent |global )?rule\b|\b(?:add|write|put|save|record)\b[^.!?\n]{0,40}\b(?:in|to|into)\s+(?:the |your |main |our )?(?:memory|claude(?:\.| )?md|agents?(?:\.| )?md)\b/i;
+/** The STRONG forms that are a decision even inside a request ("can you ... from now on", "let's ..., we agreed"). */
+const DECISION_WORDS = [STRONG[0], STRONG[3], STRONG[4]];
 
-/** "always" as it is typed in a hurry (alway, alwys, allways), and "never". */
-const STANDING_WORD = /\b(?:al{1,2}w(?:a?ys?|y|asy|yas)|never)\b/i;
+const KEEP_VERB = String.raw`(?:add|write|put|save|record|create|define|establish|make|turn)`;
+const FILLER = String.raw`(?:it|this|that|these|those|them|a|an|the|one|new|proper|hard|clear|standing|global|permanent|as|into|in|to)`;
+
+/**
+ * A request to keep a rule for later. "rule(s)"/"convention(s)" after a keep verb counts only when
+ * what follows says what the rule is (that, ":", saying, about, for you/claude/this repo/the project,
+ * "for X Y:", so, to make sure/ensure/prevent ...) or the sentence ends there, so "add a rule to the
+ * CSS", "turn the rules off", "the rules of poker" and "create a convention booth" are not requests.
+ */
+const RULE_FORMS = [
+  new RegExp(String.raw`\b${KEEP_VERB}\b(?:\s+${FILLER}){0,4}\s+(?:rules?|conventions?)\b(?!\s+(?:off|on|page|table|type|parser|engine|violation|of thumb|file|set|id|list|name)s?\b)(?=\s*(?::|$|[.!?]|that\b|saying\b|about\b|for\s+(?:you|claude|this repo|the project)\b|for(?:\s+[\w-]+){1,3}\s*:|so\b|to\s+(?:make sure|ensure|prevent|avoid|stop|always|never)\b))`, 'i'),
+  // "add this as a rule", "keep it as a hard rule" (not "As a rule, ..." opening a sentence)
+  /\b(?:it|this|that|these|those|them)\s+as an? (?:hard |new |standing |permanent |global )?rule\b/i,
+  // "put that in CLAUDE.md", "remove that from all agent and claude md files"
+  /\b(?:add|write|put|save|record|remove|delete|drop|update|change)\b[^.!?\n]{0,40}\b(?:in|to|into|from)\s+(?:the |your |main |our |all |every |both )?(?:\w+ and )?(?:claude|agents?)(?:\.| )?md\b/i,
+  // "i want a proper CLAUDE.md rule for this"
+  /\b(?:want|need|add|write|create|make)\b[^.!?\n]{0,40}\b(?:claude|agents?)(?:\.| )?md\s+(?:rules?|conventions?)\b/i,
+];
+/** A request to keep something in the assistant's memory; not when the memory is RAM (MACHINE_MEMORY). */
+const MEMORY_FORMS = [
+  // "save this in your memory", "add a rule to the project's memory"
+  /\b(?:add|write|put|save|record|store|keep)\b(?:\s+[\w']+){0,4}?\s+(?:in|to|into)\s+(?:your|claude's|the project's|project)\s+memory\b/i,
+  // "put this in memory.", "add a rule in memory so that ..."
+  /\b(?:add|write|put|save|record|store|keep)\s+(?:it|this|that|these|those|them|(?:a|this|that) (?:rule|note|reminder))\s+(?:in|to|into)\s+(?:(?:the|your|main|project)\s+)?memory\b(?=\s*(?::|$|[.!?]|that\b|so\b))/i,
+];
+
+/** "memory" that is RAM or storage, not a memory of rules. */
+const MACHINE_MEMORY = /\b\d+\s*(?:[kmgt]i?b|gigs?|megs?)\b|\b(?:buffer|heap|cache|disk|ram|snapshot|results?|rows)\b/i;
+/** "don't add this to memory", "no need to save this as a rule". */
+const NEGATED_KEEP = /\b(?:don't|dont|do not|no need to|never|not)\s+(?:(?:ever|really|bother to|need to)\s+)?(?:add|write|put|save|record|make|create|define|establish|turn|store|keep)\b/i;
+/** A question about what was done, not a request: "what did you add to memory?", "did you add the rule?". */
+const ASK_START = /^\s*(?:(?:ok(?:ay)?|so|and|but|wait)[, ]+)?(?:what|why|did|do|does|should (?:i|we)|where|which|how|who|when|whose|is|are|was|were|have|has)\b/i;
+
+/**
+ * Does this sentence ask to keep a rule? Not when negated or when it asks about one.
+ * @param {string} s
+ * @returns {boolean}
+ */
+function ruleRequest(s) {
+  const x = s.replace(/\bnever ?mind\b/gi, ' ');
+  const rule = RULE_FORMS.some((re) => re.test(x));
+  const memory = !MACHINE_MEMORY.test(x) && MEMORY_FORMS.some((re) => re.test(x));
+  return (rule || memory) && !NEGATED_KEEP.test(x) && !ASK_START.test(x);
+}
+
+/**
+ * The user says not to keep something: "don't add this to memory", "no need to save this as a rule".
+ * @param {string} s
+ * @returns {boolean}
+ */
+function keepDeclined(s) {
+  return NEGATED_KEEP.test(s) && /\b(?:memory|rules?|conventions?|claude(?:\.| )?md|agents?(?:\.| )?md)\b/i.test(s);
+}
+
+/** "always" and "never", and the misspellings docs/CONTRACT.md lists. */
+const STANDING_WORD = /\b(?:always|alway|alwy|alwys|allways|alwasy|alwyas|never)\b(?!-)/gi; // not "always-on"
 
 /** "Whenever you X, do Y" reads like "always"; "whenever you're ready" and "every time I run it" do not. */
 const WHENEVER = /\b(?:whenever|every ?time|each time)\s+(?:you|we)\b(?!'re ready|\s+are ready|\s+can\b|\s+get a (?:chance|minute|moment)|\s+have (?:a )?(?:time|minute|moment|second)|\s+(?:want|like)\b)/i;
 
-/** Before "always"/"never": a verb that makes it a report of what happened or what something can do. */
-const REPORT_BEFORE = /\b(?:is|are|am|was|were|been|being|has|have|had|did|does|can|could|would|may|might|isn't|aren't|wasn't|weren't|hasn't|haven't|hadn't|didn't|doesn't|can't|couldn't|wouldn't)\s+(?:also\s+|still\s+|just\s+|really\s+)?$|\bso (?:that )?(?:we|you|it|they) $/i;
+/** How far around "always"/"never" the detector looks. A fixed window keeps it linear in the prompt. */
+const WINDOW = 48;
 
-/** Before "always"/"never": a word that makes it an instruction whatever follows ("should always", "make sure to never"). */
-const ORDER_BEFORE = /\b(?:should|must|shall|will|'ll|to|please|be)\s+$/i;
-
-/** After "always"/"never": a past-tense or third-person verb, so a report of behaviour ("it never resolves", "it never came back"). */
-const REPORT_AFTER = /^\s+(?:\w+ed|\w+[^isu\W]s|came|went|got|gave|took|made|knew|saw|ran|sent|left|told|found|became|kept|held|paid|built|been|seen|done|gone|worked)\b/i;
+/** Right before the word: an order whatever follows ("should always", "make sure to never", "can you always"). */
+const ORDER_BEFORE = /(?:\b(?:should|must|shall|please|let's|let us)\s+(?:be\s+)?|\b(?:make sure|remember|need|have|want you|like you|be sure)\s+to\s+|\b(?:can|could|would|will) you\s+(?:please\s+)?)$/i;
+/** Right before the word: the start of an order ("Always tabs, never spaces", "..., and never put"). */
+const CONNECTOR_BEFORE = /(?:^[\s*•\-–\d.)]*|[,;:]\s*|\b(?:and|but|so|please|ok|okay|also|then)\s+)$/i;
+/** Right before the word: a past or perfect form, or a negation ("was always", "has never", "did not", "not always"). */
+const PAST_BEFORE = /\b(?:was|were|been|has|have|had|did|could|would|used to|was not|did not|cannot|can't|wasn't|weren't|hasn't|haven't|hadn't|didn't|couldn't|wouldn't|not|isn't|aren't|doesn't|don't|won't)\s+(?:also\s+|still\s+|just\s+|really\s+|ever\s+)?$|\bso (?:that )?(?:we|you|it|they) $/i;
+/** Right before the word: a present-tense statement ("prices are always stored in cents"). */
+const PRESENT_BEFORE = /\b(?:is|are|am|can|may|might|will|'ll|does|do)\s+(?:also\s+|still\s+|just\s+|really\s+)?$/i;
+/** Right after the word: a past-tense verb ("it never came back", "we never deployed it"). */
+const PAST_AFTER = /^\s+(?:came|went|got|gave|took|made|knew|saw|ran|sent|left|told|found|became|kept|held|paid|built|been|seen|done|gone|said|thought|felt|heard|meant|brought|bought|caught|taught|wrote|spoke|broke|chose|fell|led|fed|did|had|was|were|(?!(?:em|im)bed\b)[a-z]{2,}[^e\W]ed|[a-z]+ied)\b/i;
+/** Right after the word: a third-person present verb ("the API always returns ...", "the frontend never talks ..."). */
+const PRESENT_AFTER = /^\s+[a-z]+[^su\W']s\b/i;
+/** Right after the word: the end of the clause, so it modifies an order before it ("use the lint skill always when ..."). */
+const TRAILING_AFTER = /^\s*(?:$|[.,;:!?)]|(?:when|whenever|before|after|if|unless|for|in|on|with|while|from|first)\b)/i;
+/** A predicate that describes a fault: a symptom, not a rule ("the page always 404s", "it's always empty"). */
+const SYMPTOM = /\b(?:broken|breaks|failing|fails?|failed|crash(?:es|ed|ing)?|empty|null|undefined|slow|stuck|wrong|flaky|an issue|a problem|errors?|404s?|500s?|times? out|hangs?|loops?)\b/i;
+/**
+ * A clause that opens with a preposition or a common imperative verb has no subject of its own: an
+ * "always"/"never" in it belongs to an order ("use unslop always", "for this project never add it").
+ */
+const NO_SUBJECT = /^(?:for|in|on|at|with|from|across|throughout|inside|within|during|use|run|add|keep|make|write|put|check|test|commit|push|deploy|ask|call|name|format|follow|send|update|create|remove|delete|include|set|start|stop|read|try|give|take|tell|open|close|save|build|install|review|apply|wrap|mark|log|print|merge|rebase|squash|sign|tag|link|reply|respond|answer|double-check|verify|validate|confirm|load|pick|choose|treat|default|prefix|end|begin|show|hide|go)$/i;
+/** A subject whose sentence reports how something behaves. */
+const REPORT_SUBJECT = /^(?:it|it's|its|this|that|that's|these|those|there|there's|which|what|he|she|he's|she's)$/i;
+/** The word before "always"/"never", past any auxiliary or adverb: "it will never", "make sure that it always". */
+const REPORT_PRONOUN_BEFORE = /\b(?:it|this|that|there|he|she)(?:'s)?\s+(?:(?:will|can|could|would|may|might|does|do|is|seems to|tends to|just|still|also|really)\s+)*$/i;
+/** Words that open a clause: the subject is the first word after the last of them. */
+const CLAUSE_BREAK = /[,;:()]|\b(?:and|but|so|because|when|whenever|if|which|while|since|though|although|why|where|how|until|unless)\b/gi;
 
 /**
- * Is there a standing "always"/"never"/"whenever you" in this sentence, said as an instruction
- * rather than as a report of how something behaves ("the order never resolves", "this was always
- * an issue", "it can never pass")? With `orderOnly`, only the forms that are an instruction
- * whatever surrounds them count ("can you make sure to always ...").
+ * Is there a standing "always"/"never"/"whenever you" in this sentence, and is it an order
+ * ("Always tabs, never spaces", "you should never ...") or a statement of how the project is
+ * ("prices are always stored in cents", "the API always returns ISO dates")? A report of what
+ * happened or of a fault ("it never came back", "this was always flaky", "it's always broken")
+ * is neither. With `orderOnly`, only the forms that are an order whatever surrounds them count.
  * @param {string} s
  * @param {boolean} [orderOnly]
- * @returns {boolean}
+ * @returns {'order' | 'statement' | null}
  */
 function standing(s, orderOnly = false) {
-  if (!orderOnly && WHENEVER.test(s)) return true;
-  const re = new RegExp(STANDING_WORD.source, 'gi');
-  for (let m = re.exec(s); m; m = re.exec(s)) {
-    const before = s.slice(0, m.index);
-    const after = s.slice(m.index + m[0].length);
-    if (ORDER_BEFORE.test(before)) return true;
-    if (orderOnly || REPORT_BEFORE.test(before) || REPORT_AFTER.test(after)) continue;
-    return true;
+  if (!orderOnly && WHENEVER.test(s)) return 'order';
+  /** @type {'statement' | null} */
+  let found = null;
+  for (const m of s.matchAll(STANDING_WORD)) {
+    const i = m.index ?? 0;
+    const end = i + m[0].length;
+    const before = s.slice(Math.max(0, i - WINDOW), i);
+    const after = s.slice(end, end + WINDOW);
+    const atStart = i <= WINDOW && /^[\s*•\-–\d.)]*$/.test(before);
+    // a misspelling used as a noun: "fix the alwys typo", "the alway route"
+    if (!/^(?:always|never)$/i.test(m[0]) && /\b(?:the|a|an|this|that|your|my|our)\s+$/i.test(before)) continue;
+    if (ORDER_BEFORE.test(before)) return 'order';
+    // "Never exceed three attempts" and "..., never exceed" are orders; a past form after it ("never seen this",
+    // "..., never triaged because ...") or a fault ("..., but always fails on CI") reports what happened
+    const reported = PAST_AFTER.test(after) || (!atStart && SYMPTOM.test(after.split(/[,;.!?]/)[0]));
+    if (!reported && (atStart || (!PAST_BEFORE.test(before) && CONNECTOR_BEFORE.test(before) && i > 0))) {
+      if (atStart || !orderOnly || /(?:please|[,;:])\s*$/i.test(before)) return 'order';
+      continue;
+    }
+    if (orderOnly) continue;
+    if (PAST_BEFORE.test(before)) continue;
+    const clause = before.split(CLAUSE_BREAK).pop() ?? '';
+    const subject = (clause.trim().match(/^[\w']+/) ?? [''])[0];
+    if (REPORT_SUBJECT.test(subject) || REPORT_PRONOUN_BEFORE.test(before)) continue;
+    if (SYMPTOM.test(after.split(/[,;.!?]/)[0])) continue;
+    if (PRESENT_BEFORE.test(before)) { found = 'statement'; continue; } // "prices are always stored in cents"
+    if (PAST_AFTER.test(after)) continue;
+    if (PRESENT_AFTER.test(after)) { found = 'statement'; continue; }
+    if (/^(?:we|you)$/i.test(subject)) return 'order'; // "we always squash merge"
+    if (NO_SUBJECT.test(subject)) return 'order'; // "use unslop always", "for this project never add it"
+    if (TRAILING_AFTER.test(after) && !/\b[a-z]+(?:[^su\W]s|ed)\s+$/i.test(before)) return 'order'; // "use the lint skill alway when ..."
+    found = 'statement';
   }
-  return false;
+  return found;
 }
+
+/** Sentences that open with a one-off UI or code change: "instead of" there is part of the change. */
+const CHANGE_START = /^\s*(?:(?:please|ok(?:ay)?|so|and|also|now)[, ]+)?(?:show|fix|add|change|make|move|put|set|display|replace|render|swap|use the \w+ (?:icon|image|text|label))\b/i;
 
 /** Softer signals: worth a nudge, never a Stop block. */
 const WEAK = [
   /\b(?:mustn't|shouldn't|should not|avoid|prefer|only ever|no longer)\b/i,
   /(?:^|[,;:(]\s*|\b(?:and|but|so|also|please|ok|okay|then)\s+)(?:do not|don't)\s+\w/i, // an order: "do not X", not "we don't need that"
-  /\b(?:use|using|prefer|pick|choose|go with|keep)\b[^.!?]{0,40}\b(?:instead of|rather than)\b|\binstead of\b[^.!?]{0,60}\b(?:use|prefer)\b/i, // a preference
-  /\b(?:in|across|for|throughout) (?:this|our) (?:repo|repository|project|codebase|code base|monorepo)\b|\beverywhere\b|\bfor everything\b/i, // project-wide scope
+  /(?<!\bso (?:that )?)\b(?:we|you)\s+(?:don't|do not|never)\s+(?!(?:need|want|like|have|know|think|see|get|mind|care|mean|plan|understand|remember|really|even|maybe|actually|necessarily|since|because|so|and|but|if|yet|just|always|usually|currently|wanna|feel|believe|agree|recall|hear|got)\b)(?![a-z]+ed\b)[a-z]{3,}\b(?!\s*(?:[,!?]|\.(?:\s|$)|$))/i, // a team habit: "we don't use default exports"
+  /\bI\s+(?:don't|do not)\s+want\s+(?:you|any|to see)\b/i,
+  /\b(?:instead of|rather than)\b/i, // a preference (not in a sentence that opens with a one-off change, see below)
+  /\b(?:in|across|for|throughout) (?:this|our) (?:repo|repository|project|codebase|code base|monorepo)\b|\bfor everything\b/i, // project-wide scope (see below)
   /\b(?:make sure|ensure)\b[^.!?]{0,60}\b(?:stays?|remains?)\b|\bmust(?:n't| not)?\s+(?:keep|stay|remain)\b/i, // an invariant
+  /^(?:all|every|each|any|no)\b[^.!?]*\bmust\b|\b(?:you|we|[\w-]+s)\s+must\s+(?:not|always|never|be|use|stay|have|run|pass|include|go|live|get)\b/i, // an invariant with must
+  /\b(?:make sure|ensure)\s+(?:that\s+)?(?:every|all|any|each)\b(?!\s+(?:of|the|three|two|four|five)\b)/i, // "make sure every route checks the session"
   // a habit for output written again and again: "write commit messages in ...", "name branches as ..."
-  /^(?:please\s+)?(?:write|name|format|keep|put|store|prefix|title|phrase|word|spell|end|start|sign)\s+(?:all\s+|our\s+|your\s+)?(?:[a-z-]+\s+)?(?!this\b|its\b|his\b|us\b|is\b|was\b|has\b|does\b)[a-z-]+s\s+(?:in|with|without|as|using|like)\b/i,
+  /^(?:please\s+)?(?:write|name|format|prefix|title|phrase|word|spell)\s+(?:(?:all|our|your|every)\s+)?(?:[a-z-]+\s+)?(?!this\b|its\b|his\b|us\b|is\b|was\b|has\b|does\b)[a-z-]+s\s+(?:in|with|without|as|using|like)\b/i,
+  /^(?:please\s+)?(?:keep|put|store|end|start|sign)\s+(?:(?:all|our|every)\s+(?:[a-z-]+\s+)?[a-z-]+s|(?:commit messages|commits|messages|branches|names|titles|comments|docs|prs|pull requests))\s+(?:in|with|without|as|using|like)\b/i,
   /\blet'?s (?:go with|stick with|switch to|standardi[sz]e on)\b|\bmake\b[^.!?]{1,40}\bthe (?:standard|default|convention)\b/i,
   /\b(?:remember|note|keep in mind)\s+(?:that|this)\b/i,
   /^\s*(?:no|nope|wrong|actually)\s*[,.!:]/i,
@@ -199,7 +306,23 @@ const WEAK = [
   /\b(?:keep(?:ing)? in mind|do not forget|don't forget)\b/i,
   /\bonly (?:the|use)\b/i, // an allow-list
   /\b(?:do not|don't)\s+\w+[^.!?]*?\buntil (?:i|we)\b/i, // an approval gate
+  /\b(?:treat|take|keep|consider)\s+(?:this|that|it|these|those)\s+as\s+(?:binding|law|a (?:requirement|given|standard))\b/i, // "treat this as binding: ..."
 ];
+const WEAK_PREFERENCE = WEAK[4];
+const WEAK_SCOPE = WEAK[5];
+
+/**
+ * @param {string} x a sentence
+ * @returns {boolean}
+ */
+function weakSignal(x) {
+  return WEAK.some((re) => {
+    if (!re.test(x)) return false;
+    if (re === WEAK_PREFERENCE) return !CHANGE_START.test(x);
+    if (re === WEAK_SCOPE) return /\b(?:use|uses|is|are|stored|lives?|goes|go|we)\b/i.test(x) && !/^\s*(?:(?:please|ok(?:ay)?|so|and|can you|could you)[, ]+)?(?:find|search|fix|grep|look|check|list|count|show)\b/i.test(x);
+    return true;
+  });
+}
 
 /** A statement closed by a confirmation tag: a rule said in passing, weak even though it ends in "?". */
 const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\s*(?:didn'?t|did not) we (?:agree|decide|say)\b/i;
@@ -211,35 +334,54 @@ const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\
  * context handoff, the brief a new session starts with, or a brief that casts the session in a
  * role ("You are building ...", "Act as ...", "From the orchestrator."). Its orders are for this run only.
  */
-export const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Context handoff\b|(?:Background|Task) \(from the session that started this one\)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:building|making|implementing|redesigning|reviewing|fixing|doing|running) )/i;
+export const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Context handoff\b|(?:Background|Task) \(from the session that started this one\)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:now )?[a-z]+ing )/i;
 
 /** Text the user pasted from somewhere else (the closing tag may carry the id, or be cut off): someone else's words, not the user's rule. */
 const PASTED = /<pasted_content\b[^>]*>[\s\S]*?(?:<\/pasted_content\b[^>]*>|$)/gi;
+/** A fenced code block (closed, or cut off at the end of the prompt): code or config, not the user's words. */
+const FENCED = /```[\s\S]*?(?:```|$)/g;
 
 /**
- * Words the user quoted: lines quoted with ">", a passage of 40 or more characters inside double
- * quotes, and a prompt that opens with a double quote that is never closed. Someone else's words too.
+ * Words the user quoted: a run of three or more lines quoted with ">", a passage of 40 or more
+ * characters inside a pair of double quotes (pairs are matched left to right, so the text between
+ * two short literals stays), and a prompt that opens with a double quote that is never closed and
+ * runs 40 or more characters. Someone else's words too.
  */
-const QUOTED = /^[ \t]*>.*$|"[^"\n]{40,}"|“[^”\n]{40,}”/gm;
-const OPEN_QUOTE = /^\s*["“][^"”]*$/;
+const QUOTE_LINES = /(?:^[ \t]*>.*(?:\n|$)){3,}/gm;
+const QUOTE_PAIR = /"[^"\n]*"|“[^”\n]*”/g;
+const LONG_QUOTE = 42; // 40 characters plus the two quote marks
+const OPEN_QUOTE = /^\s*["“][^"”]{40,}$/;
 
 /** Above this many characters a prompt is a brief or a paste: at most a weak signal, never a Stop hold. */
 const LONG_PROMPT = 2000;
 
 /**
  * Above this many characters (about 80 words) a prompt is a long dictation or a task spec, where "always" and "never"
- * mostly describe the task: only explicit decision language (STRONG, RULE_REQUEST) is strong there.
+ * mostly describe the task: only explicit decision language (STRONG, a rule request) is strong there.
  */
 const SPEC_PROMPT = 500;
 
 /**
- * Code formatting: a backtick span, a file path, a Markdown heading. A long prompt that has it is a
- * task brief: its "always", "never" and "do not" are orders for that task.
+ * A long prompt with the structure of a task brief: two or more backtick spans and a file path, a
+ * Markdown heading at the start of a line, a "Repo:"/"Branch:"-style field line, or a fenced block.
+ * Its "always", "never" and "do not" are orders for that task.
+ * @param {string} p quote-stripped text
+ * @param {boolean} fenced the typed text had a fenced block
+ * @returns {boolean}
  */
-const CODE_FORMAT = /`[^`\n]+`|(?:^|[\s(])~?\/[\w.-]+\/[\w.-]+|(?:^|\s)#{1,3} \w/;
+function briefShape(p, fenced) {
+  if (fenced) return true;
+  if (/^#{1,6}\s+\S/m.test(p)) return true;
+  if (/^\s*(?:repo|repository|branch|base|task|goal|context|scope|files?|ticket|issue|pr|acceptance(?: criteria)?|steps|deliverables?|constraints)\s*:/im.test(p)) return true;
+  const spans = (p.match(/`[^`\n]+`/g) ?? []).length;
+  const path = /(?:^|[\s(`])~?\.{0,2}\/?[\w.-]+\/[\w.-]+/.test(p);
+  return spans >= 2 && path;
+}
 
 /** One-off requests, retractions and loop bounds: never a rule. */
 const ONE_OFF = /^\s*(?:(?:ok(?:ay)?|so|and|alright)[, ]+)?(?:can we|can you|could you|give me|show me|write me|explain|teach me|let'?s(?! (?:go with|stick with|switch to|standardi[sz]e on|always|never|make\b[^.!?]{1,40}\bthe (?:standard|default|convention)\b)))\b/i;
+/** A polite request that may end in "?" and still carry a standing order: "can you always use pnpm here?". */
+const POLITE = /^\s*(?:(?:ok(?:ay)?|so|and|alright|also|please)[, ]+)?(?:(?:can|could|would|will) you|can we|could we)\b/i;
 const RETRACTION = /\b(?:never ?mind|wrong chat|another chat|start (?:again|over))\b/i;
 const LOOP_BOUND = /\b(?:iterate|run|keep going|loop|continue|repeat)\s+until\b/i;
 
@@ -257,6 +399,24 @@ function isQuestion(sentence) {
 }
 
 /**
+ * The text the user typed: curly apostrophes made straight, pasted blocks, fenced code and quoted
+ * passages removed.
+ * @param {string} raw
+ * @returns {{ typed: string, p: string, fenced: boolean }}
+ */
+function typedText(raw) {
+  const typed = raw.replace(/[’‘]/g, "'").replace(PASTED, ' ').trim();
+  const fenced = /```/.test(typed);
+  const p = typed
+    .replace(FENCED, ' ')
+    .replace(QUOTE_LINES, ' ')
+    .replace(QUOTE_PAIR, (q) => (q.length >= LONG_QUOTE ? ' ' : q))
+    .replace(OPEN_QUOTE, ' ')
+    .trim();
+  return { typed, p, fenced };
+}
+
+/**
  * How strongly does this prompt read like a durable decision, rule or agreement?
  * "strong": explicit agreement/decision/standing-rule statement (may block Stop once).
  * "weak": a softer signal (UserPromptSubmit nudge only). null: questions, task requests.
@@ -266,50 +426,60 @@ function isQuestion(sentence) {
 export function durableSignal(prompt) {
   const raw = (prompt || '').trim();
   if (!raw || MACHINE_SENT.test(raw)) return null;
-  const typed = raw.replace(PASTED, ' ').trim();
-  const p = typed.replace(QUOTED, ' ').replace(OPEN_QUOTE, ' ').trim();
+  const { typed, p, fenced } = typedText(raw);
   if (!p) return null;
   const spec = typed.length > SPEC_PROMPT;
-  const signal = signalOf(p, spec, spec && CODE_FORMAT.test(typed));
+  const signal = signalOf(p, spec, spec && briefShape(p, fenced));
   return signal === 'strong' && typed.length > LONG_PROMPT ? 'weak' : signal;
 }
 
 /**
- * @param {string} p a prompt the user typed, pasted and quoted text removed
+ * @param {string} p a prompt the user typed, pasted, fenced and quoted text removed
  * @param {boolean} spec the prompt is long enough to be a dictation or a task spec
- * @param {boolean} brief it is long and holds code formatting: a task brief
+ * @param {boolean} brief it is long and shaped like a task brief
  * @returns {'strong' | 'weak' | null}
  */
 function signalOf(p, spec, brief) {
-  const explicit = (/** @type {string} */ x) => STRONG.some((re) => re.test(x)) || RULE_REQUEST.test(x);
-  if (RETRACTION.test(p) && !STRONG.some((re) => re.test(p))) return null;
   const all = p.split(/(?<=[.!?])\s+|\n+/).map((x) => x.trim()).filter(Boolean);
-  if (all.some((x) => RULE_REQUEST.test(x))) return brief ? 'weak' : 'strong'; // asked to keep a rule, even as "can you add a rule ...?"
+  const strongWords = (/** @type {string} */ x) => STRONG.some((re) => re.test(x));
+  if (RETRACTION.test(p) && !all.some((x) => strongWords(x) || ruleRequest(x))) return null;
+  if (all.some(ruleRequest)) return 'strong'; // asked to keep a rule, even as "can you add a rule ...?"; over 2,000 characters it is weak
   const tagged = all.filter((x) => CONFIRMATION_TAG.test(x));
   const sentences = all.filter((x) => !CONFIRMATION_TAG.test(x) && !LOOP_BOUND.test(x));
   if (!sentences.length) return tagged.length ? 'weak' : null;
-  // a request that carries a standing order: "can you make sure to always use the skill"
-  const request = (/** @type {string} */ x) => !/\?\s*$/.test(x) && (QUESTION_START.test(x) || ONE_OFF.test(x));
-  if (!brief && sentences.some((x) => request(x) && !TASK_SCOPED.test(x) && standing(x, true))) return spec ? 'weak' : 'strong';
+  // explicit decision language wins over everything below, also inside a "can you ..." request
+  const decisive = (/** @type {string} */ x) => (ONE_OFF.test(x) || POLITE.test(x) ? DECISION_WORDS.some((re) => re.test(x)) : strongWords(x));
+  if (sentences.some((x) => !/\?\s*$/.test(x) && !ASK_START.test(x) && decisive(x))) return brief ? 'weak' : 'strong';
+  // a request that carries a standing order: "can you make sure to always use the skill", "can you always use pnpm here?"
+  const request = (/** @type {string} */ x) => POLITE.test(x) || (!/\?\s*$/.test(x) && (QUESTION_START.test(x) || ONE_OFF.test(x)));
+  if (!brief && sentences.some((x) => request(x) && !TASK_SCOPED.test(x) && standing(x, true) === 'order')) return spec ? 'weak' : 'strong';
   if (sentences.every((x) => ONE_OFF.test(x) || /^\s*should (?:we|i)\b/i.test(x))) return tagged.length ? 'weak' : null;
   const statements = sentences.filter((x) => !isQuestion(x) && !ONE_OFF.test(x));
   const hedgeless = (/** @type {string} */ x) =>
     x.replace(/\b(?:i|we)\s+(?:don't|do not)\s+(?:know|understand|see|get|think|remember|care)\b/gi, '').replace(/\bnever ?mind\b/gi, '');
-  let standingSeen = false;
-  for (const x of statements) {
-    if (explicit(x)) return brief ? 'weak' : 'strong';
-    if (!TASK_SCOPED.test(x) && standing(hedgeless(x))) standingSeen = true;
+  if (brief) {
+    // a task brief: its orders are for the task, but a sentence that opens with Always/Never may be a standing rule
+    if (tagged.length || statements.some((x) => /^[\s*•\-–\d.)]*(?:always|never)\b/i.test(x))) return 'weak';
+    return null;
   }
-  if (standingSeen && !brief) return spec ? 'weak' : 'strong';
-  if (statements.length < sentences.length) return tagged.length ? 'weak' : null; // a question; the rest shapes the answer
-  if (tagged.length) return 'weak';
-  if (brief) return null;
+  let order = false;
+  let statement = false;
   for (const x of statements) {
     if (TASK_SCOPED.test(x)) continue;
-    if (WEAK.some((re) => re.test(hedgeless(x)))) return 'weak';
+    const kind = standing(hedgeless(x));
+    if (kind === 'order') order = true;
+    else if (kind === 'statement') statement = true;
+  }
+  if (order) return spec ? 'weak' : 'strong';
+  if (statements.length < sentences.length) return tagged.length ? 'weak' : null; // a question; the rest shapes the answer
+  if (tagged.length || statement) return 'weak';
+  for (const x of statements) {
+    if (TASK_SCOPED.test(x) || keepDeclined(x)) continue;
+    if (weakSignal(hedgeless(x))) return 'weak';
   }
   return null;
 }
+
 
 // ---- progress note detector ----------------------------------------------------
 

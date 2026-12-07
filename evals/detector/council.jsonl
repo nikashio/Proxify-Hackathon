@@ -1,0 +1,75 @@
+{"family": "COUNCIL", "prompt": "Never embed secrets in the client bundle.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Never exceed the rate limit.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Never seed the production database.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Always tabs, never spaces.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Never feed user input to the shell.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Always need a ticket before you start work.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Always seed the database before running e2e tests.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Never placeholders, ask me for the real thing.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Retries should be capped, never exceed three attempts.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We agreed.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We've decided to use pnpm everywhere.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We agreed, let's use integer cents for money.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Dana and I agreed money is integer cents everywhere.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Dana and I agreed.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We’ve settled on pnpm.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Call it \"index.ts\", and never put any business logic in that file, it goes in \"lib/\".", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Can you make sure to always run the formatter before you commit?", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "could you please never use em dashes", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "can you always use pnpm here", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Never mind the old rule, add a rule that migrations go through scripts/migrate.sh.", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "add this as a rule: never push to main", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "put that in CLAUDE.md", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "can you add a rule in memory so that you always run the tests first", "expected": "strong", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Prices are always stored in cents.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "The API always returns ISO-8601 dates.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Secrets are never committed to the repo.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "The frontend never talks to the database directly.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Refunds can never exceed the captured amount.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "All prices must be stored in cents.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Passwords must be hashed with bcrypt before they are stored.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "You must not push to main.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Make sure every API route checks the session.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We don't use default exports here.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We do not commit .env files.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "I don't want you to use em dashes in copy.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Integer cents instead of floats for all money.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Instead of console.log, we use the logger module.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "We write tests with vitest rather than jest.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Don’t commit generated files.", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Please treat this as binding: \"Always hash passwords with bcrypt and never log the hash or the salt.\"", "expected": "weak", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "It was always broken on mobile.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "It never came back.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "it's always broken on mobile", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "there's always a gap under the header", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "This will never work on Safari.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "It seems to always crash on startup.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Can you explain why this will never terminate", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "can you fix it so it will never happen again", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Create a new rule in the WAF to block that IP.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "add a rule to the CSS so the button hover matches the mock", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "add a rule to eslint banning any", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "make the rules stricter for the linter", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "turn the rules off for this demo", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "define the rules of poker for the offsite", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "create a convention booth graphic for the expo", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "add 32GB to memory on the build box, the typecheck is getting killed", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "save the result in memory so the next step can read it", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Put the buffer in memory, not on disk.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "What did you add to memory?", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Why did you put that in CLAUDE.md?", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Did you add the rule?", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Don't add this to memory, it's temporary.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "No need to save this as a rule.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "here is the list of features we agreed on: search, cart, checkout", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "make sure both are deployed", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "we don't need that dev environment", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Show a placeholder instead of the image.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Sign the forms in the office today.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Put the logs in the ticket.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Start tests in parallel on CI.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "fix the alwys typo in the readme", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Whenever you’re ready, run the tests.", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "find all the TODOs in this repo", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "```yaml\nservices:\n  web:\n    restart: always\n```\nwhy does it keep looping?", "expected": "none", "why": "review council prompt; expectation fixed by the reviewers"}
+{"family": "COUNCIL", "prompt": "Okay so for the export feature, here is where we are. The finance people want a CSV they can open in their spreadsheet tool without fixing the columns by hand every month, and the current button just dumps whatever the API returns, so the dates come out in three different formats and the totals column has the currency sign glued to the number. The code for it lives in `src/export.ts` and it has grown a lot of special cases lately. We will clean that up later. Always use bun for every script in this repo.", "expected": "weak", "why": "about 509 characters of dictated context with one backtick path, then a standing rule: at least a nudge"}

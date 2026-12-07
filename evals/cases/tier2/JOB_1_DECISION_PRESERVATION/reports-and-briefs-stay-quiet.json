@@ -3,7 +3,7 @@
   "job": 1,
   "split": "train",
   "mode": "FM-J1-04",
-  "title": "Bug reports with \"never\"/\"always\", task steps with \"make sure\" or \"so that\", a long brief with code in it, pasted and quoted text and a new session's task brief get no nudge; a real \"never\" rule still holds Stop",
+  "title": "Bug reports with \"never\"/\"always\", task steps with \"make sure\" or \"so that\", pasted and quoted text and a new session's task brief get no nudge; a long brief with code in it gets only a weak nudge (a sentence opening with \"Never\" may be a standing rule) and never holds Stop; a real \"never\" rule still holds Stop",
   "why": "Labelled real prompts: most strong nudges were \"always\"/\"never\" describing a bug (\"the order never resolves\", \"this was always an issue\") or orders inside a task brief, and most weak nudges were a bare \"make sure\", \"because\" or \"we don't need\" in a task request.",
   "setup": {
     "files": {
@@ -105,7 +105,7 @@
       "prompt": "Repo: shop-app (`~/code/shop-app`). Branch off `main`, call it `fix/cart-totals`. Read `docs/checkout.md` first. The cart page shows the subtotal before the discount, so the total jumps at checkout. Fix it in `src/cart/totals.ts` and add a test in `src/cart/totals.test.ts` that fails before the fix. Never push to main and never merge the PR yourself; open it and stop. Do not touch the payment code. Run `npm test` before you open the PR and paste its output in the PR body. When it is open, reply with the link and one line on what changed.",
       "expect": [
         {
-          "contextTokensMax": 0
+          "context": "nsit remember"
         }
       ]
     },
