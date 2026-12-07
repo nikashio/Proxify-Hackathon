@@ -17,12 +17,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { redact } from '../../solution/src/secrets.mjs';
-import { durableSignal, machineSent, userWords, similarCommands, commandParts, tokenSet, jaccard, clip } from '../../solution/src/text.mjs';
+import { durableSignal, extractUserPrompt, machineSent, userWords, neverRan, similarCommands, commandParts, tokenSet, jaccard, clip } from '../../solution/src/text.mjs';
 import { runsNsitRemember } from '../../solution/src/match.mjs';
+import { loadT3CodeData, matchT3Turn } from './t3code.mjs';
 
 /**
  * @typedef {'user-flag' | 'repeat' | 'silent-rule' | 'correction' | 'nudge-ignored' | 'hold-wasted'
- *   | 'lesson-ignored' | 'refused' | 'blocked' | 'lesson-unasked' | 'fail-repeat' | 'hook-error'} Kind
+ *   | 'lesson-ignored' | 'refused' | 'blocked' | 'lesson-unasked' | 'fail-repeat' | 'hook-error'
+ *   | 't3-interrupted' | 't3-agent-leak'} Kind
  */
 
 /**
@@ -126,6 +128,20 @@ function sinceTime() {
 }
 const SINCE = sinceTime();
 const ALL = args.includes('--all');
+const NO_T3 = args.includes('--no-t3');
+const T3_DB = opt('t3-db', '');
+const T3 = NO_T3 ? { available: false, dbPath: '', sessions: new Map(), summary: null } : await loadT3CodeData(T3_DB || undefined);
+const t3Stats = {
+  matchedSessions: 0,
+  matchedTurns: 0,
+  agentTurns: 0,
+  agentLeaks: 0,
+  interruptedRuns: 0,
+  wastedHoldOutputTokens: 0,
+  wastedHoldDurationMs: 0,
+  wastedHoldCount: 0,
+  checkpointFilesTotal: 0,
+};
 
 /** Broader than the plugin's own detector on purpose: this is how its misses are found. */
 const RULEISH = /\b(?:always|never|from now on|going forward|every ?time|each time|whenever|do not|don'?t (?:ever|do|use|touch|add|make|put|run|write|create|change|commit|push|ask)|stop (?:doing|using|adding|asking)|make sure|remember (?:that|to)|as i (?:said|told|mentioned)|i (?:already |just )?(?:told|said)|we (?:always|never|use|don'?t|agreed|decided)|must(?: not|n'?t)?|no more|by default|the rule|convention|prefer)\b/i;
@@ -222,6 +238,7 @@ function readSession(file) {
   let seq = 0;
   // only sessions where the plugin's SessionStart hook ran are scored
   let active = false;
+  const t3SeenRuns = new Set();
 
   /** @param {Kind} kind @param {string} text @param {string} [evidence] @param {number} [line] */
   const add = (kind, text, evidence, line) => {
@@ -240,18 +257,46 @@ function readSession(file) {
     if (turn.nudge) { d.nudges++; if (turn.saved) d.nudgeSaved++; }
     if (turn.held) { d.holds++; if (turn.heldSaved) d.holdSaved++; }
     if (turn.saved && !turn.nudge && !turn.held && !turn.lessonAsked) d.unprompted += turn.saved;
-    const p = turn.prompt;
+    const p = extractUserPrompt(turn.prompt);
+    const t3Session = T3.available ? T3.sessions.get(session) : undefined;
+    const t3Hit = matchT3Turn(t3Session, p || turn.prompt, turn.t);
+    const t3Origin = t3Hit ? `${t3Hit.message.createdBy}:${t3Hit.message.creationSource}` : '';
+    const t3Run = t3Hit?.run;
+    if (t3Hit) {
+      t3Stats.matchedTurns++;
+      if (t3Hit.message.createdBy === 'agent') {
+        t3Stats.agentTurns++;
+        if (turn.nudge || turn.held) {
+          t3Stats.agentLeaks++;
+          add('t3-agent-leak', turn.prompt, `T3 origin ${t3Origin} triggered ${turn.held ? 'Stop hold' : `${turn.nudge} nudge`}`);
+        }
+      }
+      if (t3Run && !t3SeenRuns.has(t3Run.id)) {
+        t3SeenRuns.add(t3Run.id);
+        t3Stats.checkpointFilesTotal += t3Run.checkpointFiles.length;
+        if (t3Run.status === 'interrupted' || t3Run.status === 'rolled_back') {
+          t3Stats.interruptedRuns++;
+          add('t3-interrupted', p || turn.prompt, `T3 run ${t3Run.status}${t3Run.durationMs ? ` after ${Math.round(t3Run.durationMs / 1000)}s` : ''}${t3Run.checkpointFiles.length ? `, ${t3Run.checkpointFiles.length} files` : ''}`);
+        }
+      }
+      if (turn.held && !turn.heldSaved && t3Run) {
+        t3Stats.wastedHoldCount++;
+        t3Stats.wastedHoldOutputTokens += t3Run.outputTokens;
+        t3Stats.wastedHoldDurationMs += t3Run.durationMs ?? 0;
+      }
+    }
+    const t3Note = t3Origin ? ` [t3:${t3Origin}${t3Run?.outputTokens ? `, ${t3Run.outputTokens} out tok` : ''}]` : '';
     // the user's own words: a tool's or agent's message, or pasted text, states no rule of theirs
-    const own = machineSent(p) ? '' : userWords(p);
+    const own = machineSent(turn.prompt) || t3Hit?.message.createdBy === 'agent' ? '' : userWords(turn.prompt);
     if (USER_FLAG.test(p)) add('user-flag', p);
-    if (turn.nudge && !turn.attempts) add('nudge-ignored', p, `${turn.nudge} nudge, no nsit remember`);
-    if (turn.held && !turn.heldSaved) add('hold-wasted', p, 'Stop held the turn, nothing was recorded after it');
-    if (turn.lessonAsked && !turn.attempts) add('lesson-ignored', turn.lessonText, 'lesson check asked, nothing recorded');
+    if (turn.nudge && !turn.attempts) add('nudge-ignored', p || turn.prompt, `${turn.nudge} nudge, no nsit remember${t3Note}`);
+    if (turn.held && !turn.heldSaved) add('hold-wasted', p || turn.prompt, `Stop held the turn, nothing was recorded after it${t3Note}`);
+    if (turn.lessonAsked && !turn.attempts) add('lesson-ignored', turn.lessonText, `lesson check asked, nothing recorded${t3Note}`);
     if (!turn.nudge && !turn.attempts && RULEISH.test(own)) {
       const hit = own.split(/(?<=[.!?])\s+|\n+/).find((s) => RULEISH.test(s)) ?? own;
-      add('silent-rule', hit, `plugin detector says: ${durableSignal(p.slice(0, 4000)) ?? 'nothing'}`);
+      add('silent-rule', hit, `plugin detector says: ${durableSignal(p.slice(0, 4000)) ?? 'nothing'}${t3Note}`);
     }
-    if (CORRECTION.test(p.trim())) add('correction', p, turn.recalled ? 'a memory was recalled this turn' : 'no memory in play');
+    if (own && CORRECTION.test(own.trim())) add('correction', own, `${turn.recalled ? 'a memory was recalled this turn' : 'no memory in play'}${t3Note}`);
     for (const s of own.split(/(?<=[.!?])\s+|\n+/)) {
       if (!RULEISH.test(s)) continue;
       const set = tokenSet(s);
@@ -331,6 +376,7 @@ function readSession(file) {
         const cmd = safe(command, cwd);
         recentFails = recentFails.filter((f) => seq - f.seq <= 20);
         if (r.is_error) {
+          if (neverRan(out)) continue;
           recentFails.push({ seq, command: cmd, used: false });
           const fid = idOf('failed', session, r.tool_use_id ?? String(i));
           failed.set(fid, { id: fid, t: t || turn.t, project, session: session.slice(0, 8), plugin: active, command: cmd, error: safe(out, cwd).slice(0, 160), lesson: false, where: `${file}:${i + 1}` });
@@ -358,6 +404,7 @@ function readSession(file) {
     turn = { t: t || new Date().toISOString(), line: i + 1, prompt, lessonText: '', failedIds: [], nudge: null, held: false, heldSaved: false, recalled: 0, lessonAsked: 0, warned: 0, steered: 0, attempts: 0, saved: 0 };
   });
   closeTurn();
+  if (active && T3.available && T3.sessions.has(session)) t3Stats.matchedSessions++;
 }
 
 let sessionCount = 0;
@@ -410,7 +457,7 @@ for (const c of candidates) {
 
 /** Review order: what the user flagged first, then what costs the most. */
 /** @type {Kind[]} */
-const ORDER = ['user-flag', 'hook-error', 'repeat', 'blocked', 'refused', 'hold-wasted', 'correction', 'silent-rule', 'nudge-ignored', 'lesson-ignored', 'lesson-unasked', 'fail-repeat'];
+const ORDER = ['user-flag', 'hook-error', 'repeat', 'blocked', 'refused', 'hold-wasted', 't3-agent-leak', 't3-interrupted', 'correction', 'silent-rule', 'nudge-ignored', 'lesson-ignored', 'lesson-unasked', 'fail-repeat'];
 candidates.sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind) || x.t.localeCompare(y.t));
 
 /** @param {number} n @param {number} of @returns {string} */
@@ -422,6 +469,19 @@ const out = [`# never-say-it-twice: real use since ${new Date(SINCE).toISOString
 out.push('## Per day', '', '| day | sessions | turns | nudges | saved after nudge | holds | saved after hold | recalls | lesson asks | warned | blocked | saved | unprompted saves | refused | tokens in | hook p95 ms | hook timeouts | errors |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const [k, d] of [...days].sort()) {
   out.push(`| ${k} | ${d.sessions.size} | ${d.turns} | ${d.nudges} | ${pct(d.nudgeSaved, d.nudges)} | ${d.holds} | ${pct(d.holdSaved, d.holds)} | ${d.recalled} | ${d.lessonAsked} | ${d.warned} | ${d.blocked} | ${d.saved} | ${d.unprompted} | ${d.refused} | ${Math.round(d.chars / 4)} | ${quantile(d.ms, 0.95)} | ${d.timeouts} | ${d.errors} |`);
+}
+if (T3.available && t3Stats.matchedSessions > 0) {
+  const avgHoldSec = t3Stats.wastedHoldCount ? Math.round(t3Stats.wastedHoldDurationMs / t3Stats.wastedHoldCount / 1000) : 0;
+  out.push(
+    '',
+    '## T3 Code enrichment',
+    '',
+    `- Matched active sessions in T3 Code V2 DB: ${t3Stats.matchedSessions} (${t3Stats.matchedTurns} turns matched, ${t3Stats.agentTurns} agent-sent)`,
+    `- Agent-sent prompt leaks (nudged or held): ${t3Stats.agentLeaks}`,
+    `- Interrupted / rolled-back runs flagged for review: ${t3Stats.interruptedRuns}`,
+    `- Wasted Stop holds with T3 usage: ${t3Stats.wastedHoldCount} (${t3Stats.wastedHoldOutputTokens.toLocaleString()} output tokens, avg ${avgHoldSec}s/turn)`,
+    `- Checkpoint-tracked files across matched runs: ${t3Stats.checkpointFilesTotal}`,
+  );
 }
 out.push('', '## Candidates', '', '| kind | found | to judge | bug | fine |', '|---|---|---|---|---|');
 for (const kind of ORDER) {

@@ -11,8 +11,9 @@ import { nearDuplicate, looksLikeProgress, clip } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
 import { runCheck, waitingBranch } from './check.mjs';
-import { lint, find, conflictsFor, replacementConflict } from './lint.mjs';
+import { lint, find, conflictsFor, replacementConflict, contradicts } from './lint.mjs';
 import { inferWatchGuard } from './rules-guard.mjs';
+import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
 /** @typedef {import('./types.mjs').Memory} Memory */
@@ -363,6 +364,9 @@ function cmdRemember(args, ctx) {
     }
   }
 
+  const proposal = flag(args, 'proposal');
+  if (proposal !== undefined && !PROPOSAL_ID.test(proposal)) return usageError('--proposal must be an id from `nsit proposals`, like p-1a2b3c4');
+
   const supersedes = flag(args, 'supersedes');
   const all = loadMemories(ctx.projectDir);
   const old = supersedes ? all.find((m) => m.id === supersedes) : undefined;
@@ -383,7 +387,8 @@ function cmdRemember(args, ctx) {
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
     if (nearDuplicate(m.rule, rule)) {
-      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Update it with --supersedes ${m.id}, or retire it first.`, 'duplicate', [m.id]);
+      if (proposal) record('accepted', [proposal], `already ${m.id}`);
+      return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Do not save it again. If the user had to say it again, it was not followed: sharpen its wording or widen its scope with --supersedes ${m.id}, or add a --guard.`, 'duplicate', [m.id]);
     }
   }
   const tier = flag(args, 'private') === 'true' ? 'local' : 'shared';
@@ -422,6 +427,7 @@ function cmdRemember(args, ctx) {
   if (old) updateMemory(old, (m) => { m.status = 'retired'; m.retiredReason = `superseded by ${memory.id}`; });
   record('saved', [memory.id], `"${clip(memory.rule, 70)}"`);
   if (old) record('superseded', [old.id], `by ${memory.id}`);
+  if (proposal) record('accepted', [proposal], `as ${memory.id}`);
 
   const conflicts = conflictsFor(ctx.projectDir, memory.rule).map((c) => ({ ...c, text: redact(c.text, ctx.projectDir) }));
   if (wantsJson(args)) {
@@ -702,14 +708,46 @@ function cmdVerify(args, ctx) {
   return failed.length ? EXIT_FINDINGS : EXIT_OK;
 }
 
+/** @type {Subcommand['run']} Rules the user stated with a strong signal whose turn ended unsaved (docs/CONTRACT.md section 6). */
+function cmdProposals(args, ctx) {
+  const list = pendingProposals(ctx.projectDir, loadMemories(ctx.projectDir), contradicts);
+  if (wantsJson(args)) {
+    out(JSON.stringify(list.map((p) => ({ ...p, text: redact(p.text, ctx.projectDir) }))));
+    return EXIT_OK;
+  }
+  if (!list.length) {
+    out('no unsaved rules waiting');
+    return EXIT_OK;
+  }
+  for (const p of list) out(redact(`${p.id}  ${p.count}x  ${localDate(p.last)}  "${p.text}"`, ctx.projectDir));
+  out('Ask the user about each. Save one with `nsit remember --proposal ID ...` (write the rule out in full, with scope and why), or drop it with `nsit dismiss ID`.');
+  return EXIT_OK;
+}
+
+/** @type {Subcommand['run']} Settle a proposal without saving it. */
+function cmdDismiss(args, ctx) {
+  const id = args.positionals[0];
+  if (!id) return usageError('dismiss needs an ID from `nsit proposals`');
+  const reasonRaw = flag(args, 'reason');
+  const reason = reasonRaw && reasonRaw !== 'true' ? reasonRaw.trim() : '';
+  if (reason && findSecrets(reason, ctx.projectDir).length) return refuse('--reason holds a secret', 'secret in --reason');
+  if (!pendingProposals(ctx.projectDir, loadMemories(ctx.projectDir), contradicts).some((p) => p.id === id)) {
+    return refuse(`no unsaved rule ${id} is waiting (see nsit proposals)`, 'unknown proposal');
+  }
+  record('dismissed', [id], reason || 'not a lasting rule');
+  if (wantsJson(args)) out(JSON.stringify({ id, dismissed: true }));
+  else out(`${id}: dismissed`);
+  return EXIT_OK;
+}
+
 const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', anchor: 'anchors' };
 
 /** @type {Record<string, Subcommand>} */
 export const subcommands = {
   remember: {
-    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors a,b] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--json]',
+    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors a,b] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--proposal ID] [--json]',
     booleans: ['private', 'json'],
-    values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'verify', 'supersedes'],
+    values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'verify', 'supersedes', 'proposal'],
     aliases: { ...LIST_ALIASES, reason: 'why' },
     run: cmdRemember,
   },
@@ -723,6 +761,8 @@ export const subcommands = {
   history: { usage: 'history [--missed] [--type T] [--since YYYY-MM-DD] [--id ID] [--limit N] [--json]', booleans: ['missed', 'json'], values: ['type', 'since', 'id', 'limit'], run: cmdHistory },
   prune: { usage: 'prune [--days N] [--sessions N] [--apply] [--json]', booleans: ['apply', 'json'], values: ['days', 'sessions'], run: cmdPrune },
   verify: { usage: 'verify [ID] [--json]', booleans: ['json'], values: [], run: cmdVerify },
+  proposals: { usage: 'proposals [--json]', booleans: ['json'], values: [], run: cmdProposals },
+  dismiss: { usage: 'dismiss ID [--reason TEXT] [--json]', booleans: ['json'], values: ['reason'], run: cmdDismiss },
 };
 
 /**

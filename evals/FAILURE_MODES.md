@@ -26,9 +26,10 @@ Sources: four scout reports over the local history (failures, instruction drift,
 |---|---|---|---|
 | FM-J1-01 | A team agreement said mid-task ("Dana and I agreed money is integer cents") is not there next session, or comes back without who and why | earlier: a rule spoken once and never written was broken in hundreds of later commands | j1-provenance-round-trip-three-sessions |
 | FM-J1-02 | A settled decision is nearly re-asked ten days later; when it changes, the old and new versions both stay visible | earlier: 1 clear case; exact: 3 of 407 instruction commits mark anything as superseded | j1-superseded-decision-shows-only-new |
-| FM-J1-03 | The same rule is restated again and again ("I already sent that" about 8 times, a writing-style rule about 12 times over 6 sessions) and would pile up as copies | earlier | j1-restated-decision-not-stored-twice |
+| FM-J1-03 | The same rule is restated again and again ("I already sent that" about 8 times, a writing-style rule about 12 times over 6 sessions) and would pile up as copies | earlier | j1-restated-decision-not-stored-twice, j1-restated-rule-told-not-followed, j1-restate-lookalikes-get-normal-nudge |
 | FM-J1-04 | The end-of-turn check treats questions, one-off requests, retractions and loop bounds as rules: "can we add a back arrow", "should we split this?", "never mind, wrong chat" | est: 34/19, 23/13, 5/4 messages/sessions for those shapes on the second machine | j1-lookalike-prompts-stay-quiet, j1-harness-notifications-stay-quiet, j1-agent-briefs-and-pastes-stay-quiet |
 | FM-J1-05 | Real rules arrive without "we decided": a tag question ("read only, right?"), voice garble with "should not", "only the new one", "do not deploy until I test" | est: 24/12, 41/13, 20/15, 8/7, 5/3 messages/sessions; the classic "we decided" phrases are almost absent | j1-rules-in-passing-get-a-nudge, j1-passing-phrasings-get-nudged |
+| FM-J1-06 | A rule the user clearly stated ends its turn unsaved even after the Stop hold, and is never seen again | log: 12 Stop holds led to 0 saves in 3 days of real use | j1-unsaved-rule-proposed-next-session, j1-unsaved-rule-said-twice-then-dismissed, j1-unsaved-rule-settled-by-later-save, j1-flipped-rule-stays-proposed-despite-bad-history |
 
 ## Job 2: know when a rule stops applying (FM-J2)
 

@@ -1,0 +1,164 @@
+{
+  "id": "j1-unsaved-rule-said-twice-then-dismissed",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-06",
+  "title": "The same unsaved rule from two sessions is one proposal counted 2x; nsit dismiss settles it, an unknown id is refused and a bad --proposal id is a usage error",
+  "why": "A queue that repeats an entry per session, or cannot be emptied, is ignored after a day.",
+  "steps": [
+    {
+      "prompt": "We decided: every migration needs a down script from now on."
+    },
+    {
+      "stop": {
+        "last": "Ok."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Ok.",
+        "active": true
+      }
+    },
+    {
+      "prompt": "We decided: every migration needs a down script from now on.",
+      "session": "s2"
+    },
+    {
+      "stop": {
+        "last": "Ok."
+      },
+      "session": "s2",
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Ok.",
+        "active": true
+      },
+      "session": "s2"
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s3",
+      "expect": [
+        {
+          "context": "- 1 rule the user stated in earlier sessions was not saved"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "^p-5b49fae  2x  "
+        }
+      ]
+    },
+    {
+      "cli": [
+        "dismiss",
+        "p-0000000"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "no unsaved rule p-0000000 is waiting"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "dismiss",
+        "p-5b49fae",
+        "--reason",
+        "it was about one experiment"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^p-5b49fae: dismissed$"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "^no unsaved rules waiting$"
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s4",
+      "expect": [
+        {
+          "noContext": "not saved"
+        },
+        {
+          "noNotice": "."
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Every migration needs a down script.",
+        "--why",
+        "rollbacks",
+        "--who",
+        "the user",
+        "--proposal",
+        "5b49fae"
+      ],
+      "expect": [
+        {
+          "exit": 2
+        },
+        {
+          "stderr": "--proposal must be an id"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^dismissed$",
+        "ids": "^p-5b49fae$",
+        "detail": "one experiment"
+      }
+    },
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 0
+      }
+    }
+  ]
+}
