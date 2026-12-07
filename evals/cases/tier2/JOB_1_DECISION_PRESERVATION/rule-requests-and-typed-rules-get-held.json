@@ -1,0 +1,141 @@
+{
+  "id": "j1-rule-requests-and-typed-rules-get-held",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-05",
+  "title": "A request to add a rule (even as a question), \"can you make sure to alway ...\", \"X and I agreed\" and \"should be always\" hold Stop; a long dictation with \"should always\" gets a weak nudge; deleting data called rules does not",
+  "why": "Labelled real prompts: \"can you add a rule in memory so that you always ...\", \"can you make sure to alway use the skill\" and \"should be alwy visible\" got no nudge at all, and only one rule in three got the strong nudge that can hold Stop.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "Can you add a rule that migrations always go through scripts/migrate.sh?",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Added."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "prompt": "can you make sure to alway run the formatter before you commit",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Will do."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "prompt": "Lee and I agreed that refunds over 500 need a second approval.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "prompt": "the checkout button should be always visible, no scrolling to reach it on any page",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Fixed."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "prompt": "Okay so about the invoices, I looked at the numbers again with the finance person this morning and it is a bit messy, some orders have the tax added twice and some have none, and honestly I think the old export was never really right either. What I want is simple. Invoices should always show the tax as its own line, per item, rounded per line and not on the total, and the total at the bottom has to match what the card was charged to the cent. Can you look at how the export builds the lines today and tell me where the tax gets added, and then we fix it from there, okay, thanks.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "The tax is added in two places."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Use pnpm, not npm, in this repo.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Switched."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "delete the 30 email rules in the copy app",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Deleted."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}

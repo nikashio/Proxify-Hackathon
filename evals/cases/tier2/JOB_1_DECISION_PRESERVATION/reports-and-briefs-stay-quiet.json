@@ -1,0 +1,195 @@
+{
+  "id": "j1-reports-and-briefs-stay-quiet",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-04",
+  "title": "Bug reports with \"never\"/\"always\", task steps with \"make sure\" or \"so that\", a long brief with code in it, pasted and quoted text and a new session's task brief get no nudge; a real \"never\" rule still holds Stop",
+  "why": "Labelled real prompts: most strong nudges were \"always\"/\"never\" describing a bug (\"the order never resolves\", \"this was always an issue\") or orders inside a task brief, and most weak nudges were a bare \"make sure\", \"because\" or \"we don't need\" in a task request.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "The order webhook never retries when the order id arrives as a number, so those orders just sit there. Find out why.",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Looking."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "This suite was always flaky on CI, can you check the cart tests",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Checking."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "merge it to main, make sure to pull main first",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Merged."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "collapse the filters by default so that the list has more room",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Collapsed."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "we don't need that preview environment anymore, you can delete it",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Deleted."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Repo: shop-app (`~/code/shop-app`). Branch off `main`, call it `fix/cart-totals`. Read `docs/checkout.md` first. The cart page shows the subtotal before the discount, so the total jumps at checkout. Fix it in `src/cart/totals.ts` and add a test in `src/cart/totals.test.ts` that fails before the fix. Never push to main and never merge the PR yourself; open it and stop. Do not touch the payment code. Run `npm test` before you open the PR and paste its output in the PR body. When it is open, reply with the link and one line on what changed.",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Opened the PR."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "<pasted_content id=\"p7\"> Notes from Lee: we decided to always deploy from the release branch and never on Fridays. </pasted_content id=\"p7\"> turn this into a short message for the channel",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Here is the message."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "the vendor wrote \"orders should never be split across two warehouses, whatever the stock says\" so draft a reply asking why",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Drafted."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Task (from the session that started this one): fix the cart totals. Rules: never push to main, never print secrets.",
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Fixed."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Never edit the generated API client by hand; regenerate it with scripts/gen-client.sh.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    }
+  ]
+}

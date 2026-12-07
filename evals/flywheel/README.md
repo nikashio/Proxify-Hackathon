@@ -133,6 +133,17 @@ The question per prompt: does it hold a lasting project rule, decision or prefer
 
 What this says: about 2% of typed prompts hold a lasting rule (4 of 200 at random). Fewer than one nudge in three is on one of them, so most nudges are noise; the detector catches about three rules in five with any nudge, and only one in four with a strong nudge, the only kind that can hold Stop. On the random sample no strong nudge fired at all. Precision on the whole batch is lower than in real use because the batch is weighted toward rule-worded prompts; the random row is the real-use estimate, and its counts are small. The next detector change is judged by this table (`score --compare` old and new plugin on the same `truth.jsonl`).
 
+### Detector change judged on the dev split (2026-12-07)
+
+The labelled set was split into a dev part (`truth-dev.jsonl`, 550 lines, 47 rules) used to find root causes, and sealed parts scored only afterwards, to catch overfitting. On dev the wrong strong nudges were almost all "always"/"never" describing behaviour ("the order never resolves", "this was always an issue") or orders inside a task brief; the wrong weak nudges were mostly a bare "make sure", "because"/"since"/"so that" or a first-person "we don't need" inside a task request; and rules phrased as a request ("can you add a rule in memory so that you always ..."), with "always" misspelled, or "should be always visible" got nothing. The fixes are general (docs/CONTRACT.md, UserPromptSubmit): reports are told from orders, a long prompt with code formatting is a task brief, quoted text and pasted blocks with an id on the closing tag are removed, rule requests are strong even as a question, and the bare soft words are no signal.
+
+| dev set (clipped text) | any nudge P / R (tp, fp, fn) | strong P / R (tp, fp, fn) |
+|---|---|---|
+| before | 0.21 / 0.66 (31, 116, 16) | 0.34 / 0.34 (16, 31, 31) |
+| after | 0.59 / 0.64 (30, 21, 17) | 0.91 / 0.45 (21, 2, 26) |
+
+With `--raw` (the full prompt text) the same change goes from 0.17 / 0.64 to 0.48 / 0.66 for any nudge and from 0.29 / 0.34 to 0.85 / 0.47 for strong. The noise replay on the same 1,035 transcripts (`f-now2` manifest, both plugins split with this repository's `MACHINE_SENT`): typed prompts with any nudge 9.7 to 3.6 per 100 (709 to 262), strong 1.4 to 0.8 (104 to 57), weak 8.3 to 2.8 (605 to 205), Stop holds 1.3 to 0.7 per 100 typed prompts (98 to 53), hook context 129 to 112 tokens per session. Of the turns in which a real `nsit remember` ran, 5 were nudged before and 3 after.
+
 ## Judge
 
 Open each candidate's transcript at the line given, decide, and record it:
