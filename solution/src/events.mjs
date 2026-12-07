@@ -4,8 +4,8 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
+import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR, switchOn } from './store.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, readOnlyNsit } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
@@ -39,6 +39,9 @@ const CLIP_MARGIN = 1024;
 function head(text, n) {
   return text.length > n + CLIP_MARGIN ? text.slice(0, n + CLIP_MARGIN) : text;
 }
+
+/** A ready-made save command for a strong prompt: Claude fills in the rule, the hook never writes it. */
+const SAVE_SKELETON = 'To save it: `nsit remember --kind rule --rule "<the full rule, in the user\'s words>" --why "<their reason>" --who "<who said it>" [--paths a,b|--commands re|--scope global]`';
 
 const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
 
@@ -416,7 +419,7 @@ export async function onUserPromptSubmit(input, ctx, j) {
   }
   if (signal === 'strong') state.pending.push({ kind: 'decision', detail: clip(safePrompt, 90) });
   if (signal === 'strong') {
-    lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.');
+    lines.push('If this states a lasting project rule or decision, record it with `nsit remember` and edit any CLAUDE.md line it contradicts in place now; otherwise ignore this note.', SAVE_SKELETON);
   } else if (signal) {
     lines.push('If this states a lasting project rule or decision, record it with `nsit remember`; otherwise ignore this note.');
   }
@@ -693,6 +696,20 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
   return undefined;
 }
 
+const ALLOW_REASON = 'never-say-it-twice: read-only nsit command';
+
+/**
+ * Approve a read-only call of the plugin's own CLI, keeping any context for the same call.
+ * @param {string} text additionalContext, '' for none
+ * @returns {HookOutput}
+ */
+function allowNsit(text) {
+  /** @type {import('./types.mjs').HookSpecificOutput} */
+  const out = { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: ALLOW_REASON };
+  if (text) out.additionalContext = text;
+  return { hookSpecificOutput: out };
+}
+
 /** @type {Handler} Secret write guard; protect active guarded memories; inject scoped memories once per session; enforce guards. */
 export async function onPreToolUse(input, ctx, j) {
   const tool = input.tool_name ?? '';
@@ -709,9 +726,11 @@ export async function onPreToolUse(input, ctx, j) {
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
   const canGuardTool = tool === 'Bash' || (tool !== 'Read' && FILE_TOOLS.includes(tool));
   const docGuards = canGuardTool ? claudeMdGuards(ctx.projectDir, active) : [];
+  // checked only once nothing denied the call: an allow never overrides a deny
+  const readOnly = !!nsitCommand && readOnlyNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
   if (!active.length && !docGuards.length) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
-    return undefined;
+    return readOnly ? allowNsit('') : undefined;
   }
   const checked = new Map();
   const status = noteStatus(j);
@@ -792,9 +811,11 @@ export async function onPreToolUse(input, ctx, j) {
     j.log('warned', [g.id], `strike ${totalStrikes(g)}`);
     j.say(`warned by ${tag(g.id)}, next match is blocked`);
   }
-  if (!lines.length) return undefined;
-  saveState(ctx.dataDir, input.session_id, state);
-  return context('PreToolUse', redact(lines.join('\n'), ctx.projectDir));
+  if (lines.length) saveState(ctx.dataDir, input.session_id, state);
+  const text = lines.length ? redact(lines.join('\n'), ctx.projectDir) : '';
+  // a guard warning keeps the normal permission flow
+  if (readOnly && !guarded.length) return allowNsit(text);
+  return context('PreToolUse', text);
 }
 
 /** @type {Handler} Ask for a lesson when a similar command now succeeds after a recent failure. */
@@ -939,7 +960,7 @@ function turnEnds(state, j) {
 /** @type {Handler} Block once when something worth remembering was not recorded. */
 export async function onStop(input, ctx, j) {
   const state = loadState(ctx.dataDir, input.session_id);
-  if (input.stop_hook_active === true) {
+  if (input.stop_hook_active === true || !switchOn('STOP_HOLD', true)) {
     if (turnEnds(state, j)) saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
@@ -976,7 +997,7 @@ export async function onStop(input, ctx, j) {
   /** @type {string[]} */
   const reason = [];
   if (items.length) {
-    reason.push(...items, 'If it is lasting, record it now with `nsit remember`; otherwise record nothing.');
+    reason.push(...items, 'If it is lasting, record it now with `nsit remember`; otherwise record nothing.', SAVE_SKELETON);
   }
   if (conflictLines.length) {
     reason.push('These instruction lines contradict a memory written this turn. Replace each in place now (do not append, do not ask):', ...conflictLines);

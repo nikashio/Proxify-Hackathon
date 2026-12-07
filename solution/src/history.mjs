@@ -6,7 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { localRoot, LOCAL_DIR, ensureLocalExcluded, writeAtomic } from './store.mjs';
+import { localRoot, LOCAL_DIR, ensureLocalExcluded, writeAtomic, switchOn } from './store.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { clip } from './text.mjs';
 
@@ -118,8 +118,7 @@ export function readHistory(projectDir, offset = 0) {
 
 /** @returns {boolean} */
 export function quiet() {
-  const v = process.env.NSIT_QUIET;
-  return !!v && v !== '0' && v.toLowerCase() !== 'false';
+  return switchOn('QUIET', false);
 }
 
 /**

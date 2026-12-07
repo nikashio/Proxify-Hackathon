@@ -15,7 +15,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
 
 ## How
 
-1. `nsit find "<topic words>"` first. If a line already covers it, update instead of adding:
+1. `nsit find "<topic words>"` first, as a Bash call of its own (read-only nsit calls run without a permission prompt; do not chain it with `nsit remember`). If a line already covers it, update instead of adding:
    `nsit remember ... --supersedes <old-id>` (retires the old one), or edit the CLAUDE.md line in place.
 2. Record:
    ```

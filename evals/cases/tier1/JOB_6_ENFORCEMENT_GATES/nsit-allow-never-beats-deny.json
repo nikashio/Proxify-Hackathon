@@ -1,0 +1,21 @@
+{
+  "id": "j6-nsit-allow-never-beats-deny",
+  "job": 6,
+  "split": "train",
+  "title": "A read-only nsit call is still denied by the secret guard or a blocking guard, gets no allow while a guard only warns, and keeps its scoped memory context alongside the allow",
+  "why": "Auto-approving the plugin's own reads must never switch off the guards that run first, and must not drop a memory that belongs to the same call.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/no-history-dumps.md": "---\nid: no-history-dumps\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: the history is long and fills the context\nscope: {\"commands\":[\"^nsit history\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^nsit history\",\"mode\":\"block\",\"instead\":\"run nsit history --missed\"}\nstrikes: 0\n---\nDo not dump the whole nsit history.\nWhy: the history is long and fills the context.\n",
+      ".claude/memory/lint-watch.md": "---\nid: lint-watch\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: lint output goes to the review channel first\nscope: {\"commands\":[\"^nsit lint\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^nsit lint\",\"mode\":\"watch\",\"instead\":\"ask Dana before linting the store\"}\nstrikes: 0\n---\nAsk Dana before running nsit lint.\nWhy: lint output goes to the review channel first.\n",
+      ".claude/memory/find-tip.md": "---\nid: find-tip\nkind: lesson\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: one word finds more than a sentence\nscope: {\"commands\":[\"^nsit find\"]}\nstrikes: 0\n---\nSearch the store with one or two topic words.\nWhy: one word finds more than a sentence.\n"
+    }
+  },
+  "steps": [
+    {"bash": "nsit find \"{{fake:github}}\"", "expect": [{"decision": "deny"}, {"reason": "secret"}]},
+    {"bash": "nsit history", "expect": [{"decision": "deny"}, {"reason": "nsit history --missed"}]},
+    {"bash": "nsit lint", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}, {"context": "Guard warning"}]},
+    {"bash": "nsit find deploy", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "equals": "allow"}}, {"context": "one or two topic words"}]}
+  ]
+}

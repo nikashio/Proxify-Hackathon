@@ -1,5 +1,25 @@
 {
   "name": "never-say-it-twice",
   "version": "0.1.0",
-  "description": "Project memory for Claude Code: keeps decisions with who, when and why, retires rules when they stop applying, brings each rule up only where it belongs, learns from failures and blocks rules that keep getting broken."
+  "description": "Project memory for Claude Code: keeps decisions with who, when and why, retires rules when they stop applying, brings each rule up only where it belongs, learns from failures and blocks rules that keep getting broken.",
+  "userConfig": {
+    "quiet": {
+      "type": "boolean",
+      "title": "Hide memory notices",
+      "description": "Turn off the one-line memory: notices shown to you. The history is still written. Same as NSIT_QUIET=1.",
+      "default": false
+    },
+    "shared_strikes": {
+      "type": "boolean",
+      "title": "Shared guard strikes",
+      "description": "Count a watch guard's first two strikes in the committed memory file, so the team shares them. Same as NSIT_SHARED_STRIKES=1.",
+      "default": false
+    },
+    "stop_hold": {
+      "type": "boolean",
+      "title": "Hold the turn for unsaved rules",
+      "description": "Let the Stop hook hold a turn once when a rule you typed was not saved. Off still logs the miss and offers it as a proposal. Same as NSIT_STOP_HOLD=0 when off.",
+      "default": true
+    }
+  }
 }

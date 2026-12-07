@@ -298,6 +298,34 @@ export function runsNsitRemember(command) {
   });
 }
 
+/** nsit subcommands that only read the store, the history or instruction files. */
+const READ_ONLY_NSIT = new Set(['find', 'list', 'show', 'proposals', 'history', 'lint', 'status', 'context']);
+/** Separators between parts that run them one after another, never into each other. */
+const SEQUENCE_SEPS = new Set(['', '&&', '||', ';', '\n']);
+
+/**
+ * Is the command nothing but read-only calls of this plugin's own CLI? Each part must run
+ * `nsit` or `<pluginRoot>/bin/nsit` itself (no wrapper, env assignment or other path) with a
+ * read-only subcommand first, and the command must hold no redirect, heredoc, pipe, subshell,
+ * background job, substitution or `$` expansion. Anything the reader cannot place is a no.
+ * @param {string} command
+ * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
+ * @returns {boolean}
+ */
+export function readOnlyNsit(command, pluginRoot) {
+  if (!command || command.length > 2000) return false;
+  const parsed = parseCommand(command);
+  if (parsed.subs.length || !parsed.parts.length) return false;
+  const ownBin = pluginRoot ? path.join(path.resolve(pluginRoot), 'bin', 'nsit') : '';
+  return parsed.parts.every((p) => {
+    if (p.depth || p.heredoc || p.stdin !== null || p.feedsShell || !SEQUENCE_SEPS.has(p.sep)) return false;
+    if (p.words.some((w) => w.op || /[$`]/.test(w.text))) return false;
+    const prog = p.words[0].text;
+    const own = prog === 'nsit' || (!!ownBin && path.isAbsolute(prog) && path.normalize(prog) === ownBin);
+    return own && READ_ONLY_NSIT.has(p.words[1]?.text ?? '');
+  });
+}
+
 /**
  * Memories a Bash command tries to retire via `nsit retire <id>`, or replace via
  * `nsit remember --supersedes <id>`. `guard` is the new memory's raw `--guard` JSON

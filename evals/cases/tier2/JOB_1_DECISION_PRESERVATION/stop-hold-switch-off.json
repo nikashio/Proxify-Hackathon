@@ -1,0 +1,26 @@
+{
+  "id": "j1-stop-hold-switch-off",
+  "job": 1,
+  "split": "train",
+  "title": "With NSIT_STOP_HOLD=0 the Stop hook never blocks, but an unsaved strong rule is still logged as a probable miss and offered as a proposal next session",
+  "why": "Some users find the hold intrusive; turning it off must not lose the rule, only the interruption.",
+  "setup": {
+    "env": {"NSIT_STOP_HOLD": "0"},
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {"prompt": "From now on we always deploy from the release branch only.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Sure, noted."}, "expect": [
+      {"decision": "none"},
+      {"noNotice": "held"},
+      {"history": {"type": "^missed$", "event": "^Stop$", "detail": "^possible rule not saved: \"From now on we always deploy from the release branch only\\.\"$"}}
+    ]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "- 1 rule the user stated in earlier sessions was not saved"}]},
+    {"cli": ["proposals"], "expect": [{"exit": 0}, {"stdout": "release branch"}]}
+  ],
+  "expect": [
+    {"noHistory": {"type": "^held$"}}
+  ]
+}

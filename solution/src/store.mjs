@@ -223,10 +223,24 @@ export function strikesPath(projectDir) {
 /** Committed strikes stop here: a watch guard blocks from its second strike on. */
 const SHARED_STRIKE_CAP = 2;
 
+/**
+ * A plugin switch: `NSIT_<NAME>` when set, else the `/config` value Claude Code exports
+ * to hooks as `CLAUDE_PLUGIN_OPTION_<NAME>` (plugin.json userConfig), else the default.
+ * 0, false, off and no turn it off; any other non-empty value turns it on.
+ * @param {'QUIET' | 'SHARED_STRIKES' | 'STOP_HOLD'} name
+ * @param {boolean} fallback
+ * @returns {boolean}
+ */
+export function switchOn(name, fallback) {
+  const raw = process.env[`NSIT_${name}`] || process.env[`CLAUDE_PLUGIN_OPTION_${name}`] || '';
+  const v = raw.trim().toLowerCase();
+  if (!v) return fallback;
+  return !['0', 'false', 'off', 'no'].includes(v);
+}
+
 /** @returns {boolean} NSIT_SHARED_STRIKES is on */
 export function sharedStrikesOn() {
-  const v = process.env.NSIT_SHARED_STRIKES;
-  return !!v && v !== '0' && v.toLowerCase() !== 'false';
+  return switchOn('SHARED_STRIKES', false);
 }
 
 /**

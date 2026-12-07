@@ -8,7 +8,7 @@ It is plain Node.js with no dependencies and makes no network calls.
 
 | Job | What happens |
 |---|---|
-| 1. Keep decisions | When you state a lasting rule or decision, Claude records it with `nsit remember`: the rule, why, who and when. If Claude tries to end the turn without recording a clear decision, the Stop hook holds the turn once and asks for it. The next session starts with the active project-wide memories. |
+| 1. Keep decisions | When you state a lasting rule or decision, Claude records it with `nsit remember`: the rule, why, who and when. The nudge for a clear rule hands Claude a ready-made `nsit remember` command to fill in. If Claude tries to end the turn without recording a clear decision, the Stop hook holds the turn once and asks for it (`NSIT_STOP_HOLD=0` turns the hold off; the rule is then still offered as a proposal next session). The next session starts with the active project-wide memories. |
 | 2. Expire rules | A memory can carry an end condition (a date, a git tag, a merged branch, a file appearing or disappearing) and anchors (a file, a symbol in a file, a dependency major version). Dependency anchors read `package.json`, `pyproject.toml`, `requirements*.txt`, `Pipfile`, `go.mod`, `Cargo.toml`, `Gemfile` and `composer.json`, in the root and up to three folders down. A branch that was merged and then deleted still retires its memory. A met condition retires the memory. A broken anchor marks it stale and says why, including where a renamed file went. This is checked at session start and again right before a memory is used, so a release freeze stops blocking on the first tool call after the tag exists. |
 | 3. Apply in scope | A memory can be scoped to path globs, command patterns or prompt keywords. It is injected once per session, at the first tool call or prompt that matches, and never for a sibling folder. Subagents get the project-wide memories when they start, and the main agent and each subagent get a scoped memory once each. A Bash command that names a scoped path counts too, and a command pattern such as `^git commit` also matches each part of a chained command (`git add -A && git commit`). In a monorepo subfolder or a git worktree the store of the repository is used, and the first memory always goes to the top of the repository. `--paths` given from a subfolder are read relative to it and stored relative to the repository root. |
 | 4. Learn from errors | When a command fails and a changed command then works (a different program, a different flag, a corrected path, a runner put in front such as `poetry run` or `bundle exec`), Claude is asked to record the difference as a lesson. Rerunning the same command after fixing the code is not a lesson, and neither is a search that found nothing or an exploratory script that exits 1. The third identical failure in a session gets one line telling Claude to stop retrying. |
@@ -34,7 +34,17 @@ claude --plugin-dir /full/path/to/this-repo/solution
 
 `./try-plugin <project folder>` does the same with your personal setup left out, which is the closest to how a new user gets it.
 
-There is nothing to configure. The plugin adds a `memory` skill, a `nsit` command for Claude to call, and hooks on SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd.
+There is nothing to configure. The plugin adds a `memory` skill, a `nsit` command for Claude to call, and hooks on SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd. Claude's read-only `nsit` calls (`find`, `list`, `show`, `proposals`, `history`, `lint`) run without a permission prompt; a save still asks once.
+
+Three optional switches, all off the default path. Set them as environment variables, or in Claude Code's `/config` (the plugin's options); an environment variable wins.
+
+| Variable | `/config` option | Effect |
+|---|---|---|
+| `NSIT_QUIET=1` | Hide memory notices | no dim notice lines; the history is still written |
+| `NSIT_SHARED_STRIKES=1` | Shared guard strikes | a watch guard's first two strikes go into the committed memory file |
+| `NSIT_STOP_HOLD=0` | Hold the turn for unsaved rules (off) | the Stop hook never holds a turn; an unsaved rule is still logged as a miss and offered as a proposal |
+
+The `/config` options reach the hooks only. A `nsit` command you run in a shell reads the environment variables alone.
 
 ## What it writes, and where
 
@@ -150,7 +160,8 @@ Beyond the six core jobs, the plugin ships:
 - **Multi-ecosystem dependency and rename anchors:** `dep:<pkg>@<major>` anchors check manifests across Node (`package.json`), Python (`pyproject.toml`, `requirements*.txt`, `Pipfile`), Go (`go.mod`), Rust (`Cargo.toml`), Ruby (`Gemfile`), and PHP (`composer.json`). Missing file anchors trace git renames to report the new path.
 - **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store; linked git worktrees share the main checkout's `.claude/memory.local/` tier, read branch-tracked rules first with fallback to uncommitted rules in the main checkout, keep tracked shared writes in the worktree for PRs (never mutating `main`'s files from a branch), and route shared writes to the main checkout when git ignores `.claude/memory/` while naming the ignore rule.
 - **Self-tamper protection for guards:** PreToolUse blocks Claude from editing or deleting an active guarded memory (in any letter case on a case-insensitive disk), from writing a second memory file that claims its id, and from retiring it (`nsit retire`) or replacing it via `--supersedes` with a dropped or weaker guard, unless the user's own prompt asks to lift that rule.
-- **Offline replay benchmark with secret kill switch:** `evals/` replays 208 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
+- **No permission prompts for its own reads:** PreToolUse approves a Bash call made only of this plugin's read-only `nsit` subcommands (bare `nsit` or its own `bin/nsit`, chained with `&&`, `||` or `;`), after every guard has had its say. Anything with a redirect, pipe, substitution, `$` expansion, env prefix, wrapper or a writing subcommand keeps the normal permission flow.
+- **Offline replay benchmark with secret kill switch:** `evals/` replays 212 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context.
 
 ## How it was tested
 
@@ -160,14 +171,14 @@ The cases in `evals/` come from real failures. Before writing them, the Claude C
 node evals/runner.mjs
 ```
 
-- 208 cases in two tiers: 133 fast deterministic checks and 75 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
+- 212 cases in two tiers: 135 fast deterministic checks and 77 scripted multi-session flows. Each case runs the real hooks and CLI in its own temporary project. No model calls.
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 - Holdout case files are locked by hash (`evals/cases/holdout.lock`): the runner refuses to run when one changed, unless told to rewrite the lock on purpose.
 - `node evals/detector/score.mjs` scores the prompt detector on 161 made-up prompts against what the contract says it should do, with precision and recall.
 
-The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 208 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
+The first version of the plugin passed 48 of the 109 cases that existed at the last audit and let 21 fake secrets reach disk. The current one passes all 212 with none. The 11 newest cases check the notices and the history; adding them left the tokens injected on the other 129 cases unchanged at 22,416. On the 88 cases that existed before the last audit, the hooks inject 10,868 tokens, down from 14,409.
 
 After the suite first went green, an independent review of the code still found ten defects it did not cover: credential forms that reached disk, ordinary sentences refused as secrets, blocked commands that got through behind `sudo -u` or inside `$(...)`, a slow path on very large prompts and a memory lost under parallel writes. Each one became a promise in the contract and a case, and was then fixed.
 

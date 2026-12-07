@@ -337,13 +337,14 @@ function mapStrings(value, fn) {
 }
 
 /**
- * Replace `{{project}}` in every string of a JSON value.
+ * Replace `{{project}}` and `{{plugin}}` (the plugin root) in every string of a JSON value.
  * @param {JsonValue} value
  * @param {string} project
+ * @param {string} pluginRoot
  * @returns {JsonValue}
  */
-function substitute(value, project) {
-  return mapStrings(value, (s) => s.split('{{project}}').join(project));
+function substitute(value, project, pluginRoot) {
+  return mapStrings(value, (s) => s.split('{{project}}').join(project).split('{{plugin}}').join(pluginRoot));
 }
 
 /**
@@ -1165,7 +1166,7 @@ async function runStepIn(step, index, env) {
   }
   if ('hook' in step) {
     const session = step.session ?? 's1';
-    const input = /** @type {JsonObject} */ (substitute(step.input ?? {}, env.project));
+    const input = /** @type {JsonObject} */ (substitute(step.input ?? {}, env.project, env.pluginRoot));
     const payload = payloadFor(env, session, step.hook, input);
     const r = await exec(process.execPath, [path.join(env.pluginRoot, 'hooks', 'hook.mjs')], { cwd: env.sessionDir, env: childEnv(env), input: payload, timeoutMs: stepLimit(env) });
     const wantsExit = (step.expect ?? []).some((a) => 'exit' in a);

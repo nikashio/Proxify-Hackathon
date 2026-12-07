@@ -118,7 +118,7 @@ Raw steps call the plugin directly:
 
 | Step | Does |
 |---|---|
-| `{"hook": "PreToolUse", "session": "s1", "input": {...}}` | runs `hooks/hook.mjs` with the input on stdin, whatever `hooks.json` says. The harness adds `session_id` (from `session`, default `s1`), `cwd`, `hook_event_name` and `transcript_path` (an empty file per session). `{{project}}` in any input string becomes the project path |
+| `{"hook": "PreToolUse", "session": "s1", "input": {...}}` | runs `hooks/hook.mjs` with the input on stdin, whatever `hooks.json` says. The harness adds `session_id` (from `session`, default `s1`), `cwd`, `hook_event_name` and `transcript_path` (an empty file per session). `{{project}}` in any input string becomes the project path, `{{plugin}}` the plugin root |
 | `{"cli": ["remember", "--kind", "rule", ...]}` | runs `bin/nsit` with those arguments |
 | `{"fs": {"write": {path: content}, "delete": [paths], "move": [[from, to]]}}` | changes project files between sessions |
 | `{"git": ["tag", "v2.0"]}` | runs one git command in the project |
