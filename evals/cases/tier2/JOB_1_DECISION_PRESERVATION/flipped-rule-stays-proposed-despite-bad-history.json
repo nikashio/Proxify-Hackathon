@@ -1,0 +1,100 @@
+{
+  "id": "j1-flipped-rule-stays-proposed-despite-bad-history",
+  "job": 1,
+  "split": "holdout",
+  "mode": "FM-J1-06",
+  "title": "An unsaved rule that flips an active memory stays a proposal (the opposite rule does not settle it), and malformed history lines never break SessionStart",
+  "why": "Settling 'use npm instead of pnpm' with the pnpm rule it replaces loses the user's new decision; a bad history line must not cost the session its memories.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".claude/memory/use-pnpm.md": "---\nid: use-pnpm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: agreed in review\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nAlways use `pnpm` instead of `npm`.\nWhy: agreed in review.\n",
+      ".claude/memory.local/history.jsonl": "{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"missed\",\"detail\":123}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"dismissed\",\"ids\":123}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":\"old1\",\"type\":\"dismissed\",\"ids\":{}}\nnot json at all\n{\"t\":\"not a date\",\"session\":\"old1\",\"type\":\"missed\",\"detail\":\"possible rule not saved: \\\"x y z\\\"\"}\n{\"t\":\"2026-12-01T00:00:00Z\",\"session\":7,\"type\":\"accepted\",\"ids\":\"p-0000000\"}\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "From now on use npm instead of pnpm.",
+      "expect": [
+        {
+          "context": "If this states a lasting project rule"
+        },
+        {
+          "noContext": "restated"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Ok."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Ok.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "session": "s2",
+      "expect": [
+        {
+          "context": "Always use `pnpm` instead of `npm`\\."
+        },
+        {
+          "context": "- 1 rule the user stated in earlier sessions was not saved"
+        },
+        {
+          "notice": "recalled 1 project rule; 1 unsaved rule from earlier sessions"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "1x  \\d{4}-\\d{2}-\\d{2}  \"From now on use npm instead of pnpm\\.\"$"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals",
+        "--json"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^\\[\\{\"id\":\"p-[0-9a-f]{7}\",\"text\":\"From now on use npm instead of pnpm\\.\",\"count\":1,"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "noHistory": {
+        "type": "^error$"
+      }
+    }
+  ]
+}

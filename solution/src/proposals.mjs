@@ -1,0 +1,102 @@
+// @ts-check
+// Proposed memories (docs/CONTRACT.md section 6): rules the user stated with a strong
+// signal whose turn ended without `nsit remember`. They are read from the history's
+// `missed` entries, which already hold the 90-character redacted clip, so no prompt
+// text is kept anywhere new. A proposal is settled when it is accepted
+// (`nsit remember --proposal ID`), dismissed (`nsit dismiss ID`), when an active memory
+// now says the same thing (and does not contradict it), or when it was last said more
+// than PROPOSAL_MAX_DAYS ago.
+
+import { readHistory } from './history.mjs';
+import { restates, nearDuplicate } from './text.mjs';
+
+/** @typedef {import('./types.mjs').Memory} Memory */
+
+/**
+ * @typedef {object} Proposal
+ * @property {string} id      `p-` and 7 hex characters, from the text
+ * @property {string} text    the redacted clip of what the user said (at most 90 characters)
+ * @property {number} count   sessions it was said in without being saved
+ * @property {string} first   ISO time it was first missed
+ * @property {string} last    ISO time it was last missed
+ */
+
+export const PROPOSAL_MAX_DAYS = 30;
+export const PROPOSAL_ID = /^p-[0-9a-f]{7}$/;
+const MISSED_PREFIX = 'possible rule not saved: "';
+
+/**
+ * Stable id of a proposal: FNV-1a of its text, lowercased and with spaces collapsed.
+ * @param {string} text
+ * @returns {string}
+ */
+export function proposalId(text) {
+  const norm = text.toLowerCase().replace(/\s+/g, ' ').trim();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < norm.length; i++) {
+    h ^= norm.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `p-${h.toString(16).padStart(8, '0').slice(0, 7)}`;
+}
+
+/**
+ * The clip inside a strong `missed` detail, or null for any other detail.
+ * @param {string} detail
+ * @returns {string | null}
+ */
+function clipOf(detail) {
+  if (!detail.startsWith(MISSED_PREFIX)) return null;
+  const text = detail.slice(MISSED_PREFIX.length).replace(/"$/, '').trim();
+  return text || null;
+}
+
+/**
+ * Proposals still waiting, the most often said first, then the most recent. Never
+ * throws: a history that cannot be read or holds odd lines gives fewer proposals, not
+ * an error (it runs inside SessionStart).
+ * @param {string} projectDir
+ * @param {Memory[]} memories  the store (any status; only active memories settle a proposal)
+ * @param {(rule: string, text: string) => boolean} contradicts  lint.mjs `contradicts`: an
+ *   active memory that says the opposite does not settle a proposal
+ * @param {number} [now]       ms since the epoch
+ * @returns {Proposal[]}
+ */
+export function pendingProposals(projectDir, memories, contradicts, now = Date.now()) {
+  try {
+    const history = readHistory(projectDir);
+    /** @type {Set<string>} */
+    const settled = new Set();
+    for (const e of history) {
+      if ((e.type === 'accepted' || e.type === 'dismissed') && Array.isArray(e.ids)) for (const id of e.ids) if (typeof id === 'string') settled.add(id);
+    }
+    /** @type {Map<string, { id: string, text: string, sessions: Set<string>, first: string, last: string }>} */
+    const byId = new Map();
+    for (const e of history) {
+      if (e.type !== 'missed' || typeof e.detail !== 'string' || Number.isNaN(Date.parse(e.t))) continue;
+      const text = clipOf(e.detail);
+      if (!text) continue;
+      const id = proposalId(text);
+      if (settled.has(id)) continue;
+      const session = typeof e.session === 'string' ? e.session : '';
+      const p = byId.get(id);
+      if (!p) byId.set(id, { id, text, sessions: new Set([session]), first: e.t, last: e.t });
+      else {
+        p.sessions.add(session);
+        if (Date.parse(e.t) < Date.parse(p.first)) p.first = e.t;
+        if (Date.parse(e.t) > Date.parse(p.last)) p.last = e.t;
+      }
+    }
+    if (!byId.size) return [];
+    const cutoff = now - PROPOSAL_MAX_DAYS * 86400000;
+    const active = memories.filter((m) => m.status === 'active');
+    const saved = (/** @type {string} */ text) => active.some((m) => !contradicts(m.rule, text)
+      && (nearDuplicate(m.rule, text) || restates(m.rule, text) || restates(text, m.rule)));
+    return [...byId.values()]
+      .filter((p) => Date.parse(p.last) >= cutoff && !saved(p.text))
+      .map((p) => ({ id: p.id, text: p.text, count: p.sessions.size, first: p.first, last: p.last }))
+      .sort((a, b) => b.count - a.count || b.last.localeCompare(a.last));
+  } catch {
+    return [];
+  }
+}

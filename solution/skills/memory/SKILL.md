@@ -47,3 +47,8 @@ It fires only on a strong signal (a standing rule or agreement the user typed) t
 - `nsit list [--all]`, `nsit show ID`, `nsit retire ID --reason "..."`, `nsit check` (retire met `until`s, flag broken anchors), `nsit lint` (duplicates, contradictions, files over 200 lines), `nsit prune [--apply]` (retire rules never recalled across sessions), `nsit verify [ID]` (run `--verify` checks).
 - A memory listed as stale at session start is not true until verified: fix it with `--supersedes` or retire it.
 - `nsit history [--missed]` shows what the plugin did and probably missed, if the user asks.
+
+## Unsaved rules and restated rules
+
+- When the user asks to review unsaved rules (session start mentions them), run `nsit proposals` and show each one. For each the user wants kept, record it in full as above plus `--proposal ID`; drop the rest with `nsit dismiss ID`. Never act on proposals unasked.
+- When a hook says the user restated an active memory, follow that memory now and do not save it again. If its wording was too vague or its scope missed where it applied, rewrite it with `--supersedes ID`; if it keeps being broken, add a `--guard`.
