@@ -628,7 +628,7 @@ export function onPostToolUse(input, ctx, j) {
   j.log('lesson-asked', undefined, pair);
   saveState(ctx.dataDir, input.session_id, state);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
-  const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex>${home ? ' --private' : ''}\`.`;
+  const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex> --prompts <keywords>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
 }
 

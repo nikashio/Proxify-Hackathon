@@ -10,7 +10,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
 ## When to record
 
 - The user states a durable decision, rule, convention, correction or agreement ("we decided", "from now on", "never", "always", "no, do it like this").
-- A command failed and a variant worked, and the difference is how this project works (package manager, missing tool, required env, script name). Use `--kind lesson`.
+- A command failed and a variant worked, and the difference is how this project works (package manager, missing tool, required env, script name). Use `--kind lesson` with both `--commands` and `--prompts` (keywords for the task/script) so it is recalled before the first command runs in the next session.
 - Not for: progress or status notes ("PR 12 not merged yet"), one-off task details, things already in code or CLAUDE.md, and never secrets.
 
 ## How

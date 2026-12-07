@@ -65,6 +65,7 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-J4-05 | Normal reruns are taken for lessons: red-green tests, pending CI checks, a probe with no match | exact: 1,782 of 4,821 Bash failures (37%) are ordinary exit-1 probes; 19 pending-check failures in 12 sessions | j4-red-green-rerun-is-not-a-lesson, b-red-green-then-real-lesson, j4-exploratory-scripts-are-not-lessons, j4-lesson-check-alone-does-not-hold-stop, j4-shared-cd-or-denied-call-is-not-a-lesson |
 | FM-J4-06 | Edit/Write hiccups ("not read yet", "string not found") treated as lessons | exact: 132 "not read yet" in 37 sessions | j4-red-green-rerun-is-not-a-lesson |
 | FM-J4-07 | The same failure is retried many times in one session (unquoted zsh glob, missing file) | exact: 145 glob errors in 38 sessions, max 65 in one session; a Read retried 68 times | j4-same-failure-three-times-steers |
+| FM-J4-08 | A command- or anchor-scoped lesson is only recalled at PreToolUse (after the Bash command runs), so the next session still fails once before retrying | live `./try-plugin` walkthrough | j4-lesson-recalled-at-prompt-before-first-run |
 
 ## Job 5: keep the instructions clean (FM-J5)
 
