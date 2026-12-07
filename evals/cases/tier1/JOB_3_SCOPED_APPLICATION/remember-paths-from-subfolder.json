@@ -1,0 +1,35 @@
+{
+  "id": "j3-remember-paths-from-subfolder",
+  "job": 3,
+  "split": "train",
+  "title": "From packages/api, --paths \"src/**\" is stored as packages/api/src/** and fires there; a place rule naming a folder of packages/api is refused with that folder",
+  "why": "Claude works in packages/api of a monorepo and writes paths relative to where it stands, but the store lives at the repository root.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop\", \"private\": true }\n",
+      "packages/api/package.json": "{ \"name\": \"api\", \"private\": true }\n",
+      "packages/api/src/a.js": "export const a = 1;\n",
+      "packages/api/src/routes/cart.js": "export const cart = [];\n",
+      "packages/web/src/page.js": "export const page = 1;\n"
+    },
+    "git": [],
+    "cwd": "packages/api"
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "rule", "--rule", "API handlers return JSON errors with a code field.", "--why", "The web client switches on the code", "--who", "Dana", "--paths", "src/**"], "expect": [
+      {"exit": 0},
+      {"stdout": "packages/api/src/\\*\\*"},
+      {"memory": {"scope": "^\\{\"paths\":\\[\"packages/api/src/\\*\\*\"\\]\\}$", "body": "JSON errors"}}
+    ]},
+    {"read": "packages/web/src/page.js", "expect": [{"noContext": "JSON errors"}]},
+    {"read": "packages/api/src/a.js", "expect": [{"context": "JSON errors"}]},
+    {"bash": "cat src/a.js", "session": "s2", "expect": [{"context": "JSON errors"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "In src/routes, validate the request body before using it.", "--why", "A bad body crashed the cart route", "--who", "Dana"], "expect": [
+      {"exit": 3},
+      {"stderr": "--paths \"packages/api/src/routes/\\*\\*\""}
+    ]}
+  ],
+  "expect": [
+    {"noMemory": {"body": "validate the request body"}}
+  ]
+}
