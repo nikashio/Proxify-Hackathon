@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 
@@ -207,23 +207,24 @@ const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|s
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
 export async function onUserPromptSubmit(input, ctx, j) {
   const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+  const userPrompt = extractUserPrompt(prompt);
   const state = loadState(ctx.dataDir, input.session_id);
-  const safePrompt = redact(head(prompt, 90), ctx.projectDir);
+  const safePrompt = redact(head(userPrompt, 90), ctx.projectDir);
   state.pending = []; // a new turn starts
   state.written = [];
   state.signal = '';
   state.remembered = false;
   state.lessonsAsked = [];
-  state.userAskedLift = USER_LIFT_INTENT.test(head(prompt, 2000));
+  state.userAskedLift = !isMachinePrompt(userPrompt) && USER_LIFT_INTENT.test(head(userPrompt, 2000));
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
-  const matched = memoriesForPrompt(active, prompt).filter((m) => !state.injected.includes(m.id));
+  const matched = memoriesForPrompt(active, userPrompt).filter((m) => !state.injected.includes(m.id));
   const stillActive = matched.length ? (await loadCheck()).stillActive : null;
   const status = noteStatus(j);
   const injected = injectWithinBudget(matched.filter((m) => !!stillActive && stillActive(m, ctx.projectDir, status)), state);
   lines.push(...injected.lines);
   noteRecalled(j, injected, 'this prompt');
-  const signal = durableSignal(head(prompt, 4000));
+  const signal = durableSignal(head(userPrompt, 4000));
   if (signal) {
     // the 90-character clip already kept for a strong signal; a weak one keeps no prompt text at all
     state.signal = signal === 'strong' ? `"${clip(safePrompt, 90)}"` : 'weak';
@@ -561,7 +562,7 @@ export function onPostToolUse(input, ctx, j) {
     return undefined;
   }
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
-  const safeCommand = redact(head(command, 500), ctx.projectDir);
+  const safeCommand = redact(head(stripHeredocs(command), 500), ctx.projectDir);
   const failure = [...state.failures].reverse().find((f) => !f.used && similarCommands(f.command, safeCommand));
   if (!failure) {
     saveState(ctx.dataDir, input.session_id, state);
@@ -611,7 +612,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
   if (tool === 'Bash' && command && !nonFailure) {
     // a denied or blocked call never ran; a diff that found differences, a search that found nothing
     // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
-    state.failures.push({ seq: state.seq, command: clip(redact(head(command, 500), ctx.projectDir), 500), error });
+    state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
   const ti = input.tool_input ?? {};

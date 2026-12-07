@@ -164,12 +164,42 @@ const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\
 
 /**
  * A prompt another tool or agent sent, not one the user typed: an orchestrator's relay marked
- * "not (from) the user", a scheduled task run, a background agent's task notification, an app
- * event or wake-up, a message from another session, an orchestrator's delegated task report or
- * context handoff, the brief a new session starts with, or a brief that casts the session in a
- * role ("You are building ...", "Act as ...", "From the orchestrator."). Its orders are for this run only.
+ * "not (from) the user", a T3 Code system/relay/attachment-only notice, a restart continuation,
+ * a scheduled task run, a background agent's task notification, an app event or wake-up, a message
+ * from another session, an orchestrator's delegated task report or context handoff with no user
+ * message, the brief a new session starts with, or a brief that casts the session in a role
+ * ("You are building ...", "Act as ...", "From the orchestrator."). Its orders are for this run only.
  */
-const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Context handoff\b|Background \(from the session that started this one\)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:building|making|implementing|redesigning|reviewing|fixing|doing|running) )/i;
+const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[T3 Code:[^\n\]]{0,240}\]|\[User attached one or more files without additional text\.[^\n\]]{0,200}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Context handoff\b|Background \(from the session that started this one\)|Continue where you left off\.\s*(?:$|Your last turn was cut short\b)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:building|making|implementing|redesigning|reviewing|fixing|doing|running) )/i;
+
+/** T3 Code / harness attachment or thread reference header lines prepended ahead of the user's text. */
+const LEADING_REF_LINE = /^\s*\[(?:File|Thread|Image|Terminal):[^\n\]]{1,260}\]\s*(?:\n+|$)/i;
+
+/**
+ * Unwrap harness prompt envelopes so hooks evaluate only what the user actually typed:
+ * - `<user_request>...</user_request>` inside a T3 Code instructions wrapper
+ * - `Context handoff (...):\n...\n\nUser message:\n<user text>` (model switch / thread fork)
+ * - Leading `[File: ...; ref=...]`, `[Thread: ...]`, `[Image: ...]`, `[Terminal: ...]` reference lines
+ * A bare `Context handoff` with no `User message:` tail stays as-is so `MACHINE_SENT` silences it.
+ * @param {string} prompt
+ * @returns {string}
+ */
+export function extractUserPrompt(prompt) {
+  let s = (prompt || '').trim();
+  if (!s) return '';
+  const open = s.indexOf('<user_request>');
+  if (open >= 0) {
+    const close = s.indexOf('</user_request>', open + 14);
+    if (close >= 0) s = s.slice(open + 14, close).trim();
+  }
+  if (/^Context handoff\b/i.test(s)) {
+    const marker = '\n\nUser message:\n';
+    const at = s.lastIndexOf(marker);
+    if (at >= 0) s = s.slice(at + marker.length).trim();
+  }
+  while (LEADING_REF_LINE.test(s)) s = s.replace(LEADING_REF_LINE, '');
+  return s.trim();
+}
 
 /** Text the user pasted from somewhere else: someone else's words, not the user's rule. */
 const PASTED = /<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content>/gi;
@@ -196,6 +226,17 @@ function isQuestion(sentence) {
 }
 
 /**
+ * True when the prompt (after unwrapping any harness envelope) was sent by a tool,
+ * orchestrator or continuation rather than typed by the user.
+ * @param {string} prompt
+ * @returns {boolean}
+ */
+export function isMachinePrompt(prompt) {
+  const raw = extractUserPrompt(prompt);
+  return !raw || MACHINE_SENT.test(raw);
+}
+
+/**
  * How strongly does this prompt read like a durable decision, rule or agreement?
  * "strong": explicit agreement/decision/standing-rule statement (may block Stop once).
  * "weak": a softer signal (UserPromptSubmit nudge only). null: questions, task requests.
@@ -203,7 +244,7 @@ function isQuestion(sentence) {
  * @returns {'strong' | 'weak' | null}
  */
 export function durableSignal(prompt) {
-  const raw = (prompt || '').trim();
+  const raw = extractUserPrompt(prompt);
   if (!raw || MACHINE_SENT.test(raw)) return null;
   const p = raw.replace(PASTED, ' ').trim();
   if (!p) return null;
@@ -300,7 +341,34 @@ export function commandParts(command) {
 const OUTPUT_FILTERS = new Set(['head', 'tail', 'cut', 'wc', 'sort', 'uniq', 'tee', 'less', 'more', 'column', 'nl', 'tr', 'fold']);
 
 /**
- * The parts of a command that do the work: `commandParts` without the output
+ * Strip heredoc bodies (`<<'EOF'\n...\nEOF`) so `commandParts` / `mainParts` never treat embedded
+ * Python/SQL/JSON lines or closing delimiters as shell commands when comparing two commands.
+ * @param {string} command
+ * @returns {string}
+ */
+export function stripHeredocs(command) {
+  const lines = (command || '').split('\n');
+  if (lines.length < 2) return command || '';
+  /** @type {string[]} */
+  const out = [];
+  /** @type {string[]} */
+  const enders = [];
+  for (const line of lines) {
+    if (enders.length) {
+      if (line.replace(/^\t+/, '').trim() === enders[0]) enders.shift();
+      continue;
+    }
+    out.push(line);
+    for (const m of line.matchAll(/<<-?\s*(?:'([^'\n]+)'|"([^"\n]+)"|\\?([A-Za-z_][A-Za-z0-9_]*))/g)) {
+      const tag = m[1] ?? m[2] ?? m[3];
+      if (tag) enders.push(tag);
+    }
+  }
+  return out.join('\n');
+}
+
+/**
+ * The parts of a command that do the work: `commandParts` without heredoc bodies or the output
  * filters behind a pipe (`| head -40`), which say nothing about what failed or what fixed it.
  * @param {string} command
  * @returns {string[][]}
@@ -308,7 +376,7 @@ const OUTPUT_FILTERS = new Set(['head', 'tail', 'cut', 'wc', 'sort', 'uniq', 'te
 function mainParts(command) {
   /** @type {string[][]} */
   const out = [];
-  for (const segment of (command || '').split(/&&|\|\||;|\n/)) {
+  for (const segment of stripHeredocs(command).split(/&&|\|\||;|\n/)) {
     segment.split('|').forEach((stage, i) => {
       const words = commandParts(stage)[0] ?? [];
       if (words.length && !(i > 0 && OUTPUT_FILTERS.has(words[0]))) out.push(words);
@@ -333,17 +401,27 @@ export function comparisonOnly(command, error) {
 }
 
 /**
- * The tool call never ran: a permission prompt was denied, the user declined, a hook or one of
- * Claude Code's own checks blocked it, or a memory guard did. Not a failure of the command.
+ * The tool call never ran or was cut off externally: a permission prompt was denied, the user
+ * declined, a hook or one of Claude Code's own checks blocked it, a memory guard denied it, or
+ * the process timed out / was killed by a signal (SIGINT 130, SIGKILL 137, SIGALRM 142, SIGTERM
+ * 143, SIGURG 144, GNU timeout 124). None of these are project-rule command failures.
  * @param {string} error
  * @returns {boolean}
  */
 export function neverRan(error) {
-  return /^\s*(?:Permission (?:to use|for)\b|The user doesn't want to (?:proceed|take this action)|<tool_use_error>|Claude Code's [\w ]{0,40}check|(?:PreToolUse:\w+ )?hook error|Hook PreToolUse\b)|\bThis would keep a secret\b|Why: [^\n]*\[[\w-]+\]\s*$/i.test(error || '');
+  return /^\s*(?:Permission (?:to use|for)\b|The user doesn't want to (?:proceed|take this action)|<tool_use_error>|Claude Code's [\w ]{0,40}check|(?:PreToolUse:\w+ )?hook error|Hook PreToolUse\b|Exit code (?:124|130|137|142|143|144)\b|Command timed out\b)|\bThis would keep a secret\b|\btimed out after \d|Why: [^\n]*\[[\w-]+\]\s*$/i.test(error || '');
 }
 
-/** Parts that move around or print, never the work: two commands that share only these are not similar. */
-const NOT_THE_WORK = new Set(['cd', 'pushd', 'popd', 'echo', 'printf', 'pwd', 'sleep', 'export', 'source', '.', 'true', ':', 'set', 'clear', 'date']);
+/**
+ * Parts that move around, print, or are shell syntax/control flow, never the work:
+ * two commands that share only these are not similar.
+ */
+const NOT_THE_WORK = new Set([
+  'cd', 'pushd', 'popd', 'echo', 'printf', 'pwd', 'sleep', 'export', 'source', '.', 'true', 'false',
+  ':', 'set', 'clear', 'date', 'umask', 'local', 'readonly', 'unset', 'shift', 'trap', 'wait',
+  'if', 'then', 'else', 'elif', 'fi', 'for', 'while', 'until', 'do', 'done', 'case', 'esac',
+  'exit', 'return', 'break', 'continue', '{', '}', '(', ')', '!',
+]);
 
 /** Programs whose exit code 1 only means "found nothing". */
 const SEARCHES = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ls', 'find', 'which', 'test', '[', '[[']);

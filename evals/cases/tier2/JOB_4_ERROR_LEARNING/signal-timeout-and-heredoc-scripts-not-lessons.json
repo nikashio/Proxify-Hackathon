@@ -1,0 +1,80 @@
+{
+  "id": "j4-signal-timeout-and-heredoc-scripts-not-lessons",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-05",
+  "title": "Timed-out or signal-killed commands, shared shell control-flow keywords, and different inline heredoc bodies are not command lessons; swapping the interpreter on a heredoc still is",
+  "why": "Audit of 15,568 T3 Code Bash commands: timeouts, signal exits (143/144/137), and multi-line scripts sharing fi/done or heredoc headers produced false Lesson check prompts.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "npm run e2e -- --headed",
+      "result": {
+        "fail": "Command timed out after 120000ms"
+      }
+    },
+    {
+      "bash": "npm run e2e -- --headless",
+      "result": {
+        "ok": "All tests passed"
+      },
+      "expect": [
+        { "contextTokensMax": 0 }
+      ]
+    },
+    {
+      "bash": "while true; do curl -s localhost:3000/health; sleep 1; done",
+      "result": {
+        "fail": "Exit code 144\nTerminated"
+      }
+    },
+    {
+      "bash": "for f in a b; do ls \"$f\"; done",
+      "result": {
+        "ok": "a\nb"
+      },
+      "expect": [
+        { "contextTokensMax": 0 }
+      ]
+    },
+    {
+      "bash": "python3 - <<'EOF'\nimport nonexistent_mod\nEOF",
+      "result": {
+        "fail": "Exit code 2\nModuleNotFoundError: No module named 'nonexistent_mod'"
+      }
+    },
+    {
+      "bash": "python3 - <<'EOF'\nimport json\nprint(json.dumps({\"ok\": True}))\nEOF",
+      "result": {
+        "ok": "{\"ok\": true}"
+      },
+      "expect": [
+        { "contextTokensMax": 0 }
+      ]
+    },
+    {
+      "bash": "python - <<'EOF'\nprint(1 + 1)\nEOF",
+      "result": {
+        "fail": "Exit code 127\nbash: python: command not found"
+      }
+    },
+    {
+      "bash": "python3 - <<'EOF'\nprint(1 + 1)\nEOF",
+      "result": {
+        "ok": "2"
+      },
+      "expect": [
+        { "context": "Lesson check" }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": { "equals": 0 }
+    }
+  ]
+}
