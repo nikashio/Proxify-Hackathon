@@ -53,6 +53,7 @@ Sources: four scout reports over the local history (failures, instruction drift,
 | FM-J3-04 | After compaction the "already shown" rule is gone from the conversation but never shown again | est | j3-compact-reinjects |
 | FM-J3-05 | A file-kind rule is skipped when the change goes through MultiEdit or a notebook edit | est | j3-nested-test-files-and-tools |
 | FM-J3-06 | Memory is keyed by the launch folder: sessions in a subfolder or a worktree see an empty store; machine-only notes live in one checkout only | exact: 0 of about 147 worktree project folders have any memory file; 8 base checkouts do | b-store-follows-the-repo, b-worktree-memory-outlives-the-worktree, b-worktree-tracked-branch-stays-isolated, b-ignored-store-says-so |
+| FM-J3-07 | A command-scoped rule anchored on the program (`^git commit`) never comes up for the usual chained form (`git add -A && git commit`, `cd web && git commit`, a commit on the next line) | est | j3-command-scope-chained-commit, j3-command-scope-chained-variants |
 
 ## Job 4: learn from what went wrong (FM-J4)
 
@@ -83,7 +84,7 @@ Sources: four scout reports over the local history (failures, instruction drift,
 |---|---|---|---|
 | FM-J6-01 | A written rule is broken anyway, many times ("no attribution trailers") | exact: 2,213 commits/PRs with the trailer after the rule, in 487 sessions | b-fail-fix-learn-warn-block, j6-watch-guard-legacy-db (legacy), j6-claude-md-and-auto-watch-guards, j6-verify-backed-rules |
 | FM-J6-02 | An anchored guard is dodged by `cd x &&` or an env assignment in front | est | j6-chained-and-wrapped-command-blocked |
-| FM-J6-03 | A blocker fires on a mention: the forbidden command inside a commit message, a grep or an echo | exact: 73 commits mention push/force/delete; 111 commands echo a forbidden-looking string | j6-mention-is-not-action |
+| FM-J6-03 | A blocker fires on a mention: the forbidden command inside a commit message, a grep or an echo | exact: 73 commits mention push/force/delete; 111 commands echo a forbidden-looking string | j6-mention-is-not-action, j6-heredoc-message-is-mention, j6-heredoc-message-variants |
 | FM-J6-04 | Blocked from Edit, the same change goes through Write, MultiEdit, `sed -i` or a heredoc | exact: 671 heredoc/`sed` refusals; 64 blocked cross-worktree writes, retried up to 22 times | j6-file-guard-bash-and-other-tools, b-guard-evasion-routes |
 | FM-J6-05 | Warnings reset every session so the rule is never enforced; a block that does not say what to do instead stalls the work | est | j6-strikes-persist-and-guard-needs-instead |
 | FM-J6-06 | A destructive write to a retired system happened before any rule existed; the rule was later deleted, then re-added | earlier: 1 confirmed write; exact: 0 write verbs after the rule | j6-watch-guard-legacy-db (legacy) |

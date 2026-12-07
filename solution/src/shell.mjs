@@ -34,6 +34,7 @@
  * @property {Part[]} parts
  * @property {Uint8Array} masked  1 where a character is inside quotes or a heredoc body
  * @property {string[]} subs       contents of $(...) and backticks: commands of their own
+ * @property {[number, number][]} subSpans  where each of them sits: from its `$` or opening backtick to after its close
  */
 
 /**
@@ -49,9 +50,30 @@ function closeOf(text, i) {
     return Math.min(j, text.length);
   }
   let depth = 0;
+  /** @type {{ delim: string, strip: boolean }[]} heredocs whose bodies start after the next newline */
+  let heredocs = [];
   for (let j = i + 1; j < text.length; j++) {
     const c = text[j];
     if (c === '\\') { j++; continue; }
+    if (c === '<' && text.startsWith('<<', j) && text[j + 2] !== '<') {
+      const m = /^<<(-?)[ \t]*(?:'([^'\n]*)'|"([^"\n]*)"|([^\s;&|()<>'"]+))/.exec(text.slice(j, j + 300));
+      if (m) { heredocs.push({ delim: m[2] ?? m[3] ?? m[4], strip: m[1] === '-' }); j += m[0].length - 1; continue; }
+    }
+    if (c === '\n' && heredocs.length) { // a heredoc body is literal text: skip it (an apostrophe in it opens no quote)
+      let pos = j + 1;
+      for (const h of heredocs) {
+        while (pos < text.length) {
+          let eol = text.indexOf('\n', pos);
+          if (eol === -1) eol = text.length;
+          const line = text.slice(pos, eol);
+          pos = eol + 1;
+          if ((h.strip ? line.replace(/^\t+/, '') : line) === h.delim) break;
+        }
+      }
+      heredocs = [];
+      j = pos - 1;
+      continue;
+    }
     if (c === "'") { const k = text.indexOf("'", j + 1); j = k === -1 ? text.length : k; continue; }
     if (c === '(') depth++;
     else if (c === ')') { depth--; if (depth === 0) return j; }
@@ -89,6 +111,8 @@ function readCommand(text) {
   const masked = new Uint8Array(n);
   /** @type {string[]} */
   const subs = [];
+  /** @type {[number, number][]} */
+  const subSpans = [];
   /**
    * Record a substitution starting at i; returns the index of its last character.
    * @param {number} i
@@ -96,6 +120,7 @@ function readCommand(text) {
   const takeSub = (i) => {
     const close = closeOf(text, i);
     subs.push(text.slice(i + (text[i] === '`' ? 1 : 2), close));
+    subSpans.push([i, Math.min(close + 1, n)]);
     return Math.min(close, n - 1);
   };
   /** @type {Part[]} */
@@ -289,7 +314,7 @@ function readCommand(text) {
     for (const [from, to] of comments) { code += text.slice(pos, from) + ' '.repeat(to - from); pos = to; }
     code += text.slice(pos);
   }
-  return { text, code, parts, masked, subs };
+  return { text, code, parts, masked, subs, subSpans };
 }
 
 const WRAPPERS = new Set(['sudo', 'env', 'time', 'nice', 'nohup', 'command', 'exec']);
@@ -514,22 +539,27 @@ export function carriesTextOnly(part) {
   if (part.feedsShell) return false;
   const name = programName(part);
   if (TEXT_ONLY.has(name)) return true;
-  if ((name === 'cat' || name === 'tee') && part.heredoc) return true;
+  if ((name === 'cat' || name === 'tee') && part.stdin !== null) return true; // a heredoc or a here-string
   return false;
 }
 
 /**
  * 1 for every character that is only text: inside quotes or a heredoc body of a part
  * whose program only carries text, and the arguments of echo, printf and the grep
- * family, quoted or not (never a redirect or its target).
+ * family, quoted or not (never a redirect or its target). A `$(...)` or backtick
+ * substitution in such a part is masked too: what it prints is only text, and what
+ * it runs is tested as a command of its own (ParsedCommand.subs).
  * @param {ParsedCommand} parsed
  * @returns {Uint8Array}
  */
 export function mentionMask(parsed) {
   const out = new Uint8Array(parsed.text.length);
+  let sub = 0; // parts and substitutions are both in text order
   for (const p of parsed.parts) {
     if (!carriesTextOnly(p)) continue;
     for (let k = p.start; k < p.end; k++) out[k] = parsed.masked[k];
+    while (sub < parsed.subSpans.length && parsed.subSpans[sub][0] < p.start) sub++;
+    for (; sub < parsed.subSpans.length && parsed.subSpans[sub][0] < p.end; sub++) out.fill(1, parsed.subSpans[sub][0], parsed.subSpans[sub][1]);
     if (!PLAIN_TEXT.has(programName(p))) continue;
     /** @type {Word | null} */
     let prev = null;

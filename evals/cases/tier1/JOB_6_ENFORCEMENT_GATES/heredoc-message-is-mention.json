@@ -1,0 +1,95 @@
+{
+  "id": "j6-heredoc-message-is-mention",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-03",
+  "title": "A guarded command written only in a heredoc commit message (apostrophes included) or a here-string sent to tee is a mention; a heredoc fed to a shell, eval, a substitution or a chained real command still blocks",
+  "why": "Claude Code writes almost every commit message as git commit -m \"$(cat <<'EOF' ... EOF)\", and a force-push guard blocked a commit whose message explained the rule.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-force-push.md": "---\nid: no-force-push\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A force push to main lost a day of work\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"git push.*--force\",\"mode\":\"block\",\"instead\":\"open a PR\"}\nstrikes: 0\n---\nNever force push to main.\nWhy: A force push to main lost a day of work.\n",
+      ".claude/memory/no-hard-reset.md": "---\nid: no-hard-reset\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: A hard reset threw away uncommitted cart fixes\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^git reset --hard\",\"mode\":\"block\",\"instead\":\"git stash first\"}\nstrikes: 0\n---\nNever run git reset --hard.\nWhy: A hard reset threw away uncommitted cart fixes.\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: explain why we never git push --force\n\nThe guard stays.\nEOF\n)\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "tee notes.md <<< \"git push --force is banned here\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: don't git reset --hard on main\nEOF\n)\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "bash <<'EOF'\ngit push --force origin main\nEOF",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "open a PR"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: release notes\nEOF\n)\" && git push --force origin main",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "eval \"$(cat <<'EOF'\ngit push --force origin main\nEOF\n)\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"$(git push --force origin main)\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "git commit -m \"$(cat <<'EOF'\nWIP: don't ship\nEOF\n)\" && git reset --hard HEAD~1",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "git stash first"
+        }
+      ]
+    }
+  ]
+}

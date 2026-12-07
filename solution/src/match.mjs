@@ -96,13 +96,19 @@ export function relativeToProject(absPath, projectDir) {
 }
 
 /**
- * Memories whose scope applies to a Bash command.
+ * Memories whose scope applies to a Bash command: a `scope.commands` pattern matches
+ * the full command, or one of its parts the way a Bash guard pattern does
+ * (bashGuardMatches: `^git commit` in `git add -A && git commit`, never in `echo "git commit"`).
  * @param {Memory[]} memories
  * @param {string} command
  * @returns {Memory[]}
  */
 export function memoriesForCommand(memories, command) {
-  return memories.filter((m) => (m.scope.commands ?? []).some((src) => timedTest(src, command)));
+  return memories.filter((m) => (m.scope.commands ?? []).some((src) => {
+    if (timedTest(src, command)) return true;
+    const program = programGuardName(src); // a program the command never names cannot run in it
+    return (program === null || command.includes(program)) && bashGuardMatches(src, command);
+  }));
 }
 
 /**
@@ -280,7 +286,7 @@ export function bashGuardMatches(pattern, command, depth = 0) {
   const program = programGuardName(pattern);
   if (program !== null) return allParts(command).some((p) => runs(p).includes(program));
   const parsed = parseCommand(command);
-  const text = mentionMask(parsed);
+  const { text, joined, lines, runsInside } = guardView(parsed);
   /**
    * @param {number} s
    * @param {number} e
@@ -291,28 +297,6 @@ export function bashGuardMatches(pattern, command, depth = 0) {
     return true;
   };
   if (timedMatches(re, parsed.code).some(([i, len]) => !isMention(i, i + len))) return true;
-  // Each part again from each wrapper, runner and the program, for patterns anchored with ^ or $.
-  // All of them go through the pattern in one run, one per line (bounded time): `lines` holds
-  // each one's offset in that text and in the command.
-  /** @type {string[]} */
-  const slices = [];
-  /** @type {[number, number][]} */
-  const lines = [];
-  let at = 0;
-  /** @type {string[]} */
-  const inner = [];
-  for (const p of parsed.parts) {
-    if (depth < 2) inner.push(...innerCommands(p));
-    if (isCdOnly(p)) continue;
-    const { heads, program: prog } = commandHeads(p.words);
-    for (const i of prog === -1 ? heads : [...heads, prog]) {
-      const start = p.words[i].start;
-      const slice = parsed.code.slice(start, p.end).replace(/[\s;&|]+$/, '').replace(/\n/g, '\v');
-      slices.push(slice);
-      lines.push([at, start]);
-      at += slice.length + 1;
-    }
-  }
   /** @param {number} pos offset in the joined text */
   const inCommand = (pos) => {
     let lo = 0;
@@ -323,9 +307,58 @@ export function bashGuardMatches(pattern, command, depth = 0) {
     }
     return lines[lo][1] + (pos - lines[lo][0]);
   };
-  if (/[\^$]/.test(pattern) && timedMatches(re, slices.join('\n'), 'm').some(([i, len]) => !isMention(inCommand(i), inCommand(i + len)))) return true;
+  if (/[\^$]/.test(pattern) && timedMatches(re, joined, 'm').some(([i, len]) => !isMention(inCommand(i), inCommand(i + len)))) return true;
+  /** @type {string[]} */
+  const inner = depth < 2 ? [...runsInside] : [];
   if (depth < 3) inner.push(...parsed.subs);
   return batched(inner).some((cmd) => bashGuardMatches(pattern, cmd, depth + 1));
+}
+
+/**
+ * @typedef {object} GuardView
+ * @property {Uint8Array} text     mentionMask of the command
+ * @property {string} joined       each part from each wrapper, runner and the program, one per line
+ * @property {[number, number][]} lines  each line's offset in `joined` and in the command
+ * @property {string[]} runsInside the commands its parts run (innerCommands)
+ */
+
+/** What bashGuardMatches reads from a command whatever the pattern, kept per parsed command. */
+/** @type {WeakMap<import('./shell.mjs').ParsedCommand, GuardView>} */
+const guardViews = new WeakMap();
+
+/**
+ * The pattern-independent half of bashGuardMatches, worked out once per command, so
+ * testing many patterns (guards, scope.commands) against one long command stays in bounded time.
+ * Parts are taken again from each wrapper, runner and the program, for patterns anchored
+ * with ^ or $; all of them go through a pattern in one run, one per line.
+ * @param {import('./shell.mjs').ParsedCommand} parsed
+ * @returns {GuardView}
+ */
+function guardView(parsed) {
+  const cached = guardViews.get(parsed);
+  if (cached) return cached;
+  /** @type {string[]} */
+  const slices = [];
+  /** @type {[number, number][]} */
+  const lines = [];
+  let at = 0;
+  /** @type {string[]} */
+  const runsInside = [];
+  for (const p of parsed.parts) {
+    runsInside.push(...innerCommands(p));
+    if (isCdOnly(p)) continue;
+    const { heads, program: prog } = commandHeads(p.words);
+    for (const i of prog === -1 ? heads : [...heads, prog]) {
+      const start = p.words[i].start;
+      const slice = parsed.code.slice(start, p.end).replace(/[\s;&|]+$/, '').replace(/\n/g, '\v');
+      slices.push(slice);
+      lines.push([at, start]);
+      at += slice.length + 1;
+    }
+  }
+  const view = { text: mentionMask(parsed), joined: slices.join('\n'), lines, runsInside };
+  guardViews.set(parsed, view);
+  return view;
 }
 
 /**
