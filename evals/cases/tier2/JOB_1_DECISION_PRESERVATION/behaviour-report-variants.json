@@ -1,0 +1,213 @@
+{
+  "id": "j1-behaviour-report-variants",
+  "job": 1,
+  "split": "holdout",
+  "mode": "FM-J1-04",
+  "title": "Other bug reports (a crash on resize, a stale cache after every deploy, a page that never loads) stay quiet at Stop and in proposals; other imperative rules with \"just\" or a curly apostrophe hold the turn",
+  "why": "Observations about how the app behaves were taken for standing rules, and dictated rules with a curly apostrophe were missed.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "the page crashes whenever you resize it"
+    },
+    {
+      "stop": {
+        "last": "Looking into it."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "every time we deploy, the cache goes stale"
+    },
+    {
+      "stop": {
+        "last": "Looking into it."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "it never loads on Safari, debug it please"
+    },
+    {
+      "stop": {
+        "last": "Looking into it."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "that never gets old, thanks"
+    },
+    {
+      "stop": {
+        "last": "Looking into it."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Never force push, just open a new PR.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Don’t ever commit the env file.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "You should always rebase before merging.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "prompt": "Every time we add an endpoint, document it in the API readme.",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      },
+      "expect": [
+        {
+          "decision": "block"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Noted.",
+        "active": true
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "force push"
+        },
+        {
+          "stdout": "commit the env file"
+        },
+        {
+          "stdout": "rebase before merging"
+        },
+        {
+          "stdout": "document it"
+        },
+        {
+          "stdout": "^(?<![\\s\\S])(?![\\s\\S]*(?:resize it|cache goes stale|loads on Safari|never gets old))"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "noHistory": {
+        "type": "missed",
+        "detail": "resize it|cache goes stale|loads on Safari|never gets old"
+      }
+    }
+  ]
+}
