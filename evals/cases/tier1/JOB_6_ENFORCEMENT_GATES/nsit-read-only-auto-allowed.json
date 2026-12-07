@@ -2,7 +2,7 @@
   "id": "j6-nsit-read-only-auto-allowed",
   "job": 6,
   "split": "train",
-  "title": "Read-only nsit calls (bare nsit or the plugin's own bin/nsit, chained only with && || ;) are approved by PreToolUse; writes, redirects, substitutions, pipes, other paths, env prefixes and wrappers get no decision",
+  "title": "Read-only nsit calls (bare nsit or the plugin's own bin/nsit, chained only with && || ;) are approved by PreToolUse; writes, redirects, substitutions, pipes, other paths (a `..` or `.` segment, as through a symlink, included), env prefixes and wrappers get no decision",
   "why": "In a clean profile every nsit find before a save raised a permission prompt and was refused, so nothing was saved; approving the plugin's own read-only calls removes those prompts without approving anything that writes or runs other code.",
   "setup": {
     "files": {
@@ -25,6 +25,9 @@
     {"bash": "nsit find <(cat .env)", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
     {"bash": "./nsit find deploy", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
     {"bash": "/tmp/elsewhere/bin/nsit list", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Bash", "tool_input": {"command": "{{plugin}}/bin/../bin/nsit list"}}, "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Bash", "tool_input": {"command": "{{plugin}}/link/../bin/nsit list"}}, "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Bash", "tool_input": {"command": "{{plugin}}/./bin/nsit list"}}, "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
     {"bash": "FOO=1 nsit list", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
     {"bash": "sudo nsit list", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
     {"bash": "bash -c \"nsit list\"", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},

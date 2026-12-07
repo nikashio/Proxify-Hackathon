@@ -1,0 +1,50 @@
+{
+  "id": "b-first-run-other-lockfiles-infer-nothing",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-V06",
+  "title": "A repo whose only lockfiles are Cargo.lock, Gemfile.lock, go.sum and composer.lock gets the example line and no starter rule: only the JavaScript and Python managers with sibling tools are inferred",
+  "why": "The contract and README listed bundler, cargo, go and composer as inferred, but those lockfiles never produced anything.",
+  "setup": {
+    "files": {
+      "Cargo.lock": "version = 3\n",
+      "Gemfile.lock": "GEM\n",
+      "go.sum": "example.com/mod v1.0.0 h1:x\n",
+      "composer.lock": "{}\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "sessionStart": {
+        "source": "startup"
+      },
+      "expect": [
+        {
+          "notice": "^memory: say a rule once \\(\"from now on we \\.\\.\\.\"\\) and it is kept for this project$"
+        },
+        {
+          "noNotice": "Cargo|Gemfile|go\\.sum|composer"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "no unsaved rules waiting"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "history": {
+        "type": "^first-run$",
+        "detail": "^nothing inferred"
+      }
+    }
+  ]
+}

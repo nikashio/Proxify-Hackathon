@@ -25,7 +25,7 @@
       { "stdout": "^  lesson candidate: earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test` failed and `pnpm test` worked$" }
     ] },
     { "cli": ["context", "--command", "gh pr create --fill", "--json"], "expect": [
-      { "stdoutJson": { "path": "command.learned.0", "matches": "^repeated failure: `gh pr create --fill` failed with the same error \\(error your account is not allowed to open pull requests here\\) in 2 earlier sessions" } }
+      { "stdoutJson": { "path": "command.learned.0", "matches": "^repeated failure: `gh pr --fill` failed with the same error in 2 earlier sessions, last on \\d{4}-\\d\\d-\\d\\d; Claude is told not to retry it unchanged$" } }
     ] },
     { "cli": ["status", "--json"], "expect": [{ "stdoutJson": { "path": "lessonCandidates", "equals": 1 } }] },
     { "cli": ["context", "--command", "git push --force origin main"], "expect": [{ "stdout": "strike 1;" }] },

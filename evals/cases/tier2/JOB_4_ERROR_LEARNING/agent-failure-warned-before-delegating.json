@@ -2,7 +2,7 @@
   "id": "j4-agent-failure-warned-before-delegating",
   "job": 4,
   "split": "train",
-  "title": "An Agent call whose subagent type failed with the same error in two earlier sessions is warned before it runs; one with no history gets nothing; an Agent call is never denied or allowed",
+  "title": "An Agent call whose subagent type failed with the same error in two or more earlier sessions is warned before it runs; one with no history gets nothing; an Agent call is never denied or allowed",
   "why": "A delegation through the Agent tool was invisible to the plugin, so the same failing delegation was retried every session.",
   "setup": {
     "files": {
@@ -15,28 +15,32 @@
     { "hook": "PostToolUseFailure", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy the shop", "prompt": "Deploy the shop to staging" }, "error": "Agent type 'shop-deployer' is not available in this project" } },
     { "hook": "SessionEnd", "input": { "reason": "logout" } },
     { "hook": "PostToolUseFailure", "session": "s2", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy again", "prompt": "Deploy the shop to staging now" }, "error": "Agent type 'shop-deployer' is not available in this project" }, "expect": [
-      { "context": "This also failed with the same error" }
-    ] },
-    { "hook": "SessionEnd", "session": "s2", "input": { "reason": "logout" } },
-    { "hook": "PreToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy", "prompt": "Ship the shop to staging" } }, "expect": [
-      { "context": "^Before you run it: `Agent shop-deployer` failed with the same error \\(agent type is not available in this project\\) in 2 earlier sessions here" },
-      { "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }
-    ] },
-    { "hook": "PreToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy", "prompt": "Ship the shop to staging" } }, "expect": [
       { "contextTokensMax": 0 }
     ] },
-    { "hook": "PreToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "Explore", "description": "Find the cart code", "prompt": "Where is the cart total computed?" } }, "expect": [
+    { "hook": "SessionEnd", "session": "s2", "input": { "reason": "logout" } },
+    { "hook": "PostToolUseFailure", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy once more", "prompt": "Deploy the shop to staging" }, "error": "Agent type 'shop-deployer' is not available in this project" }, "expect": [
+      { "context": "This also failed with the same error on \\d{4}-\\d\\d-\\d\\d \\(2 earlier sessions\\)" }
+    ] },
+    { "hook": "SessionEnd", "session": "s3", "input": { "reason": "logout" } },
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy", "prompt": "Ship the shop to staging" } }, "expect": [
+      { "context": "^Before you run it: `Agent shop-deployer` failed with the same error in 3 earlier sessions here" },
+      { "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }
+    ] },
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "description": "Deploy", "prompt": "Ship the shop to staging" } }, "expect": [
+      { "contextTokensMax": 0 }
+    ] },
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "Explore", "description": "Find the cart code", "prompt": "Where is the cart total computed?" } }, "expect": [
       { "contextTokensMax": 0 },
       { "stdoutJson": { "path": "hookSpecificOutput", "absent": true } }
     ] },
-    { "hook": "PreToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "description": "Push it", "prompt": "Run git push --force origin main and edit .claude/memory/no-force-push.md" } }, "expect": [
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "description": "Push it", "prompt": "Run git push --force origin main and edit .claude/memory/no-force-push.md" } }, "expect": [
       { "decision": "none" },
       { "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }
     ] },
-    { "hook": "PreToolUse", "session": "s3", "input": { "tool_name": "Task", "tool_input": { "subagent_type": "general-purpose", "prompt": "nsit list" } }, "expect": [
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Task", "tool_input": { "subagent_type": "general-purpose", "prompt": "nsit list" } }, "expect": [
       { "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }
     ] },
-    { "hook": "PreToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": {} }, "expect": [
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": {} }, "expect": [
       { "stdoutJson": { "path": "hookSpecificOutput", "absent": true } }
     ] }
   ],

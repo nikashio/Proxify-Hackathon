@@ -13,7 +13,7 @@ import { claudeMdGuards } from './rules-guard.mjs';
 import { untilMet, brokenAnchor, waitingBranch } from './check.mjs';
 import { readHistory } from './history.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
-import { readLessons, readFailures, earlierFailures, toolShape, lessonProposalText, failureProposalText, proposalState, day } from './learned.mjs';
+import { readLessons, readFailures, earlierFailures, repeatedFailure, toolShape, lessonProposalText, failureProposalText, proposalState, day } from './learned.mjs';
 import { contradicts } from './lint.mjs';
 import { redact } from './secrets.mjs';
 import { clip, durableSignal, extractUserPrompt, restates } from './text.mjs';
@@ -290,7 +290,7 @@ function commandReason(m, command, rels) {
  * @returns {string[]}
  */
 function learnedFor(projectDir, command, lessons) {
-  const shape = toolShape('Bash', { command }, projectDir);
+  const shape = toolShape('Bash', { command });
   if (!shape) return [];
   /** @type {{ line: string, proposal: string | null }[]} */
   const hits = [];
@@ -298,12 +298,8 @@ function learnedFor(projectDir, command, lessons) {
   if (lessons) {
     for (const c of fixes) hits.push({ line: `lesson candidate: earlier here (${day(c.t)}) \`${c.failed}\` failed and \`${c.worked}\` worked`, proposal: lessonProposalText(c) });
   }
-  /** @type {{ error: string, n: number, last: string } | null} */
-  let worst = null;
-  for (const [error, g] of fixes.length ? [] : earlierFailures(readFailures(projectDir), 'Bash', shape, '')) {
-    if (g.sessions.size >= 2 && (!worst || g.sessions.size > worst.n)) worst = { error, n: g.sessions.size, last: g.last };
-  }
-  if (worst) hits.push({ line: `repeated failure: \`${shape}\` failed with the same error (${worst.error}) in ${worst.n} earlier sessions, last on ${day(worst.last)}; Claude is told not to retry it unchanged`, proposal: failureProposalText(shape, worst.error) });
+  const worst = fixes.length ? null : repeatedFailure(earlierFailures(readFailures(projectDir), 'Bash', shape, ''));
+  if (worst) hits.push({ line: `repeated failure: \`${shape}\` failed with the same error in ${worst.n} earlier sessions, last on ${day(worst.last)}; Claude is told not to retry it unchanged`, proposal: failureProposalText(shape) });
   if (!hits.length) return [];
   const { settled } = proposalState(projectDir);
   return hits.filter((h) => !h.proposal || !settled.has(proposalId(h.proposal))).map((h) => h.line);
@@ -339,7 +335,8 @@ function explainCommand(projectDir, cwd, command) {
   const guardIds = new Set(guards.hits.map((g) => g.id));
   r.inject = scoped.live.filter((m) => !guardIds.has(m.id)).map((m) => injection(m, commandReason(m, command, rels)));
   r.skipped = dedupe([...r.skipped, ...scoped.skipped]);
-  r.learned = learnedFor(projectDir, command, memoriesForCommand(active, command).length === 0);
+  // only a memory that stays active at this call takes over from a lesson candidate
+  r.learned = learnedFor(projectDir, command, !memoriesForCommand(active, command).some((m) => !wouldDrop(m, projectDir)));
   return r;
 }
 

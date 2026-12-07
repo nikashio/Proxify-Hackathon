@@ -12,7 +12,7 @@ import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, simil
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
-import { commandShape, errorKey, toolShape, readLessons, recordLesson, readFailures, recordFailure, earlierFailures, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day } from './learned.mjs';
+import { commandShape, errorKey, toolShape, shapeSource, readLessons, recordLesson, readFailures, recordFailure, forgetFailures, hasLearned, earlierFailures, repeatedFailure, REPEAT_SESSIONS, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day } from './learned.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -506,14 +506,15 @@ function commandKey(command) {
 }
 
 /**
- * The first words of a command, redacted, for a notice.
+ * A command as a notice and the history name it: its shape (program, one subcommand, flag
+ * names; never a value or a free word), redacted once more, or `a command`.
  * @param {string} command
  * @param {string} projectDir
  * @returns {string}
  */
 function commandStart(command, projectDir) {
-  const first = commandParts(redact(head(command, 300), projectDir))[0] ?? [];
-  return clip(first.slice(0, 3).join(' '), 40) || 'a command';
+  const shape = commandShape(command);
+  return shape && redact(shape, projectDir) === shape ? shape : 'a command';
 }
 
 /**
@@ -728,13 +729,12 @@ const ALLOW_REASON = 'never-say-it-twice: read-only nsit command';
 /**
  * The warning before a call whose tool and shape failed with one error in two or more earlier sessions.
  * @param {string} shape
- * @param {string} error
  * @param {number} n
  * @param {string} last ISO time
  * @returns {string}
  */
-function failedBeforeLine(shape, error, n, last) {
-  return `Before you run it: \`${shape}\` failed with the same error (${error}) in ${n} earlier sessions here, last on ${day(last)}. Do not retry it unchanged; change the approach or tell the user.`;
+function failedBeforeLine(shape, n, last) {
+  return `Before you run it: \`${shape}\` failed with the same error in ${n} earlier sessions here, last on ${day(last)}. Do not retry it unchanged; change the approach or tell the user.`;
 }
 
 /**
@@ -752,8 +752,10 @@ function failedBeforeLine(shape, error, n, last) {
  * @returns {string[]}
  */
 function learnedRecall(input, ctx, j, getState, used, lessons) {
+  // nothing learned yet: no shape, no read (this runs on every Bash and Agent call)
+  if (!hasLearned(ctx.projectDir)) return [];
   const tool = input.tool_name ?? '';
-  const shape = toolShape(tool, input.tool_input ?? {}, ctx.projectDir);
+  const shape = toolShape(tool, input.tool_input ?? {});
   if (!shape) return [];
   const session = shortSession(input);
   /** @type {LearnedHit[]} */
@@ -774,17 +776,13 @@ function learnedRecall(input, ctx, j, getState, used, lessons) {
       });
     }
   }
-  /** @type {{ error: string, n: number, last: string } | null} */
-  let worst = null;
-  for (const [error, g] of fixes.length ? [] : earlierFailures(readFailures(ctx.projectDir), tool, shape, session)) {
-    if (g.sessions.size >= 2 && (!worst || g.sessions.size > worst.n)) worst = { error, n: g.sessions.size, last: g.last };
-  }
+  const worst = fixes.length ? null : repeatedFailure(earlierFailures(readFailures(ctx.projectDir), tool, shape, session));
   if (worst) {
     const w = worst;
     hits.push({
       key: learnedKey('failed', [tool, shape, w.error]),
-      line: failedBeforeLine(shape, w.error, w.n, w.last),
-      proposal: failureProposalText(shape, w.error),
+      line: failedBeforeLine(shape, w.n, w.last),
+      proposal: failureProposalText(shape),
       note: () => {
         j.log('steered', undefined, `failed in ${w.n} earlier sessions: ${shape}`);
         j.say(`warned: ${shape} failed the same way in ${w.n} earlier sessions`);
@@ -962,7 +960,8 @@ export async function onPreToolUse(input, ctx, j) {
   lines.push(...injected.lines);
   noteRecalled(j, injected, subject);
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    const covered = memoriesForCommand(active, ti.command).length > 0;
+    // a memory retired or marked stale at this very call no longer takes over from a lesson candidate
+    const covered = memoriesForCommand(active, ti.command).some(live);
     lines.push(...learnedRecall(input, ctx, j, () => state, lines.join('\n').length, !covered));
   }
   for (const g of guarded) {
@@ -1006,6 +1005,9 @@ export function onPostToolUse(input, ctx, j) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
+  // it works here now: its failures from any session are no longer a repeat
+  const shape = hasLearned(ctx.projectDir) ? commandShape(command) : null;
+  if (shape) forgetFailures(ctx.projectDir, 'Bash', shape);
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
   const safeCommand = redact(head(stripHeredocs(command), 500), ctx.projectDir);
   const failure = [...state.failures].reverse().find((f) => !f.used && similarCommands(f.command, safeCommand));
@@ -1059,35 +1061,36 @@ function queueLearned(ctx, j, text, sessions, what) {
  * @returns {void}
  */
 function writeLessonCandidate(input, ctx, j, failure, safeCommand) {
-  const failed = commandShape(failure.command, ctx.projectDir);
-  const worked = commandShape(safeCommand, ctx.projectDir);
+  const failed = commandShape(failure.command);
+  const worked = commandShape(safeCommand);
   if (!failed || !worked) return;
-  const c = recordLesson(ctx.projectDir, { failed, worked, error: failure.key ?? '' }, shortSession(input));
+  const c = recordLesson(ctx.projectDir, { failed, worked, error: failure.key ?? '' }, shortSession(input), `${failure.command}\n${safeCommand}`);
   if (c && c.sessions.length >= 2) queueLearned(ctx, j, lessonProposalText(c), c.sessions.length, 'a fix');
 }
 
 /**
  * Record a real failure's signature in failures.jsonl; when the same signature was recorded
- * in an earlier session, return the line saying so (once per session per signature) and
- * queue one proposal for it.
+ * in at least REPEAT_SESSIONS earlier sessions (each ended with it still failing), return the
+ * line saying so (once per session per signature) and queue one proposal for it.
  * @param {HookInput} input
  * @param {RunContext} ctx
  * @param {Journal} j
  * @param {import('./scratch.mjs').SessionState} state
- * @param {string} key  error key
+ * @param {string} key  error hash
  * @returns {string}
  */
 function failedAgain(input, ctx, j, state, key) {
   const tool = input.tool_name ?? '';
-  const shape = toolShape(tool, input.tool_input ?? {}, ctx.projectDir);
+  const ti = input.tool_input ?? {};
+  const shape = toolShape(tool, ti);
   if (!shape) return '';
   const session = shortSession(input);
   const earlier = earlierFailures(readFailures(ctx.projectDir), tool, shape, session).get(key);
-  recordFailure(ctx.projectDir, { t: new Date().toISOString(), session, tool, shape, error: key });
+  recordFailure(ctx.projectDir, { t: new Date().toISOString(), session, tool, shape, error: key }, shapeSource(ti));
   // a known fix for this shape is the better lesson: it is recalled before the call instead
-  if (!earlier || (tool === 'Bash' && readLessons(ctx.projectDir).some((c) => c.failed === shape))) return '';
+  if (!earlier || earlier.sessions.size < REPEAT_SESSIONS || (tool === 'Bash' && readLessons(ctx.projectDir).some((c) => c.failed === shape))) return '';
   const n = earlier.sessions.size;
-  const text = failureProposalText(shape, key);
+  const text = failureProposalText(shape);
   const shownAs = learnedKey('failed', [tool, shape, key]);
   const fresh = !wasShown(state, input, shownAs) && !(text && proposalState(ctx.projectDir).settled.has(proposalId(text)));
   if (fresh) {
@@ -1128,7 +1131,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
   const rawError = typeof input.error === 'string' ? input.error : '';
   const nonFailure = tool === 'Bash' && !!command && (neverRan(rawError) || comparisonOnly(command, rawError) || exploratoryFailure(command, rawError));
   // the error's plain words only: the key of a lesson candidate and of a failure signature
-  const key = nonFailure || neverRan(rawError) ? null : errorKey(rawError, ctx.projectDir, command);
+  const key = nonFailure || neverRan(rawError) ? null : await errorKey(rawError);
   if (tool === 'Bash' && command && !nonFailure) {
     // a denied or blocked call never ran; a diff that found differences, a search that found nothing
     // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
@@ -1140,7 +1143,9 @@ export async function onPostToolUseFailure(input, ctx, j) {
     : typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
   /** @type {string[]} */
   const lines = [];
-  const again = key ? failedAgain(input, ctx, j, state, key) : '';
+  // a program the shell could not find may be a mistyped word (or a pasted secret), never a name to keep
+  const unknownProgram = tool === 'Bash' && /\bcommand not found\b|^[^\n]*: not found\s*$/im.test(rawError);
+  const again = key && !unknownProgram ? failedAgain(input, ctx, j, state, key) : '';
   if (again) lines.push(again);
   if (subject && !nonFailure) {
     const { createHash } = await import('node:crypto'); // loaded here only: it adds 10 ms to every hook otherwise
@@ -1153,7 +1158,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
         const m = loadMemories(ctx.projectDir).find((x) => x.status === 'active'
           && (memoriesForCommand([x], command).length > 0 || (x.guard?.tool === 'Bash' && bashGuardMatches(x.guard.pattern, command))));
         if (m) line += ` Project memory: ${sentence(clip(m.rule, 200))}`;
-        j.log('steered', m ? [m.id] : undefined, `${tool} failed 3 times the same way: ${clip(subject, 90)}`);
+        j.log('steered', m ? [m.id] : undefined, `${tool} failed 3 times the same way: ${commandStart(command, ctx.projectDir)}`);
       } else {
         const rel = relativeToProject(subject, ctx.projectDir);
         j.log('steered', undefined, `${tool} failed 3 times the same way: ${clip(rel ?? path.basename(subject), 90)}`);

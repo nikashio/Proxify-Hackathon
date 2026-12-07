@@ -319,18 +319,19 @@ function errText(e) {
 }
 
 /**
- * Apply a function to every string in a JSON value.
+ * Apply a function to every string in a JSON value (with `keys`, to object keys too).
  * @param {JsonValue} value
  * @param {(s: string) => string} fn
+ * @param {boolean} [keys]
  * @returns {JsonValue}
  */
-function mapStrings(value, fn) {
+function mapStrings(value, fn, keys = false) {
   if (typeof value === 'string') return fn(value);
-  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn));
+  if (Array.isArray(value)) return value.map((v) => mapStrings(v, fn, keys));
   if (value && typeof value === 'object') {
     /** @type {JsonObject} */
     const out = {};
-    for (const [k, v] of Object.entries(value)) out[k] = mapStrings(v, fn);
+    for (const [k, v] of Object.entries(value)) out[keys ? fn(k) : k] = mapStrings(v, fn, keys);
     return out;
   }
   return value;
@@ -723,7 +724,7 @@ export function loadCases() {
         const obj = isObj(raw) ? raw : {};
         const id = typeof obj.id === 'string' ? obj.id : path.basename(file, '.json');
         const fakes = new FakeBook(id);
-        const c = mapStrings(raw, (s) => fakes.expand(s));
+        const c = mapStrings(raw, (s) => fakes.expand(s), true); // keys too: a fake secret in a file name
         const errors = [...validateCase(c), ...fakes.errors];
         if (seen.has(id)) errors.push(`duplicate case id ${id}`);
         seen.add(id);

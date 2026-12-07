@@ -15,8 +15,8 @@
     { "bash": "npm test -- --grep \"cart totals\"", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
     { "bash": "pnpm test -- --grep \"cart totals\"", "result": { "ok": "14 tests passed" }, "expect": [
       { "context": "Lesson check: `npm test -- --grep \"cart totals\"` failed" },
-      { "file": { "path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"npm test --grep\",\"worked\":\"pnpm test --grep\",\"error\":\"npm err missing script test\"" } },
-      { "file": { "path": ".claude/memory.local/lessons.jsonl", "notMatches": "cart totals" } }
+      { "file": { "path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"npm test --grep\",\"worked\":\"pnpm test --grep\",\"error\":\"[0-9a-f]{12}\"" } },
+      { "file": { "path": ".claude/memory.local/lessons.jsonl", "notMatches": "cart totals|missing|script" } }
     ] },
     { "sessionEnd": { "reason": "logout" } },
     { "bash": "npm test -- --grep checkout", "session": "s2", "result": { "ok": "3 tests passed" }, "expect": [

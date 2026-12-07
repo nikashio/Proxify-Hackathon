@@ -20,21 +20,21 @@
     { "bash": "npm test", "session": "s2", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
     { "bash": "pnpm test", "session": "s2", "result": { "ok": "14 tests passed" }, "expect": [{ "noNotice": "suggested" }] },
     { "cli": ["proposals", "--json"], "expect": [
-      { "stdout": "^\\[\\{\"id\":\"p-ba0331d\",\"text\":\"Run `pnpm test` instead of `npm test` here; `npm test` failed with: npm err missing script test\\.\",\"count\":1,[^\\]]*\"source\":\"seen in 2 sessions\"\\}\\]$" }
+      { "stdout": "^\\[\\{\"id\":\"p-2f06f86\",\"text\":\"Run `pnpm test` instead of `npm test` here\\.\",\"count\":1,[^\\]]*\"source\":\"seen in 2 sessions\"\\}\\]$" }
     ] },
-    { "cli": ["proposals"], "expect": [{ "stdout": "p-ba0331d .*\\(seen in 2 sessions\\)" }] },
+    { "cli": ["proposals"], "expect": [{ "stdout": "p-2f06f86 .*\\(seen in 2 sessions\\)" }] },
     { "sessionEnd": { "reason": "logout" }, "session": "s2" },
     { "sessionStart": { "source": "startup" }, "session": "s3", "expect": [
       { "context": "1 suggested rule is not saved \\(1 learned from failures in earlier sessions; `nsit proposals`\\)" },
       { "notice": "^memory: 1 suggested rule is waiting: /never-say-it-twice:review$" },
       { "noNotice": "unsaved" }
     ] },
-    { "cli": ["remember", "--proposal", "p-ba0331d", "--kind", "lesson", "--rule", "Run tests with pnpm test in this repo; npm test has no test script here.", "--why", "npm test failed with a missing script error in two sessions", "--who", "Dana"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--proposal", "p-2f06f86", "--kind", "lesson", "--rule", "Run tests with pnpm test in this repo; npm test has no test script here.", "--why", "npm test failed with a missing script error in two sessions", "--who", "Dana"], "expect": [{ "exit": 0 }] },
     { "bash": "npm test", "session": "s3", "result": { "ok": "" }, "expect": [{ "noContext": "Earlier here" }] },
     { "cli": ["proposals"], "expect": [{ "stdout": "no unsaved rules waiting" }] }
   ],
   "expect": [
-    { "history": { "type": "^accepted$", "ids": "^p-ba0331d$" } },
+    { "history": { "type": "^accepted$", "ids": "^p-2f06f86$" } },
     { "memory": { "kind": "^lesson$", "status": "^active$" } }
   ]
 }

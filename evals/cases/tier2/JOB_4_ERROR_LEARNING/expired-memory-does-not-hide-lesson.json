@@ -1,0 +1,85 @@
+{
+  "id": "j4-expired-memory-does-not-hide-lesson",
+  "job": 4,
+  "split": "train",
+  "title": "A command-scoped memory whose until date is met at this very call is retired there and no longer hides the lesson candidate for that command, in the hook and in nsit context",
+  "why": "A memory that just stopped being active still counted as covering npm test, so the known fix (pnpm test) was not recalled.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "npm test",
+      "result": {
+        "fail": "Exit code 1\nnpm ERR! missing script: test"
+      }
+    },
+    {
+      "bash": "pnpm test",
+      "result": {
+        "ok": "14 tests passed"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      }
+    },
+    {
+      "fs": {
+        "write": {
+          ".claude/memory/npm-test-freeze.md": "---\nid: npm-test-freeze\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-01-10\nwhy: The test database was being migrated\nscope: {\"commands\":[\"^npm test\"]}\nuntil: {\"date\":\"2026-01-31\"}\nstrikes: 0\n---\nRun npm test only against the old test database until the migration ends.\nWhy: The test database was being migrated.\n"
+        }
+      }
+    },
+    {
+      "cli": [
+        "context",
+        "--command",
+        "npm test"
+      ],
+      "expect": [
+        {
+          "stdout": "does not fire \\[npm-test-freeze\\]: would be retired"
+        },
+        {
+          "stdout": "lesson candidate: earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test` failed and `pnpm test` worked"
+        }
+      ]
+    },
+    {
+      "bash": "npm test",
+      "session": "s2",
+      "result": {
+        "ok": ""
+      },
+      "expect": [
+        {
+          "context": "^Earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test` failed and `pnpm test` worked\\.$"
+        },
+        {
+          "noContext": "old test database"
+        },
+        {
+          "notice": "retired \\[npm-test-freeze\\]"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory/npm-test-freeze.md",
+        "matches": "^status: retired$"
+      }
+    }
+  ]
+}

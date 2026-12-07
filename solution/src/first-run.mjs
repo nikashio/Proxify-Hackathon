@@ -21,16 +21,13 @@ export const FIRST_RUN_MARKER = 'first-run';
 /**
  * Lockfile name to the manager it commits the repository to, grouped by ecosystem.
  * `siblings` are the tools of the same family that would write a different lockfile
- * (the families of lint.mjs); an ecosystem without siblings gets no starter rule.
+ * (the families of lint.mjs). Only these two families: a lockfile of a tool without siblings
+ * (Gemfile.lock, Cargo.lock, go.sum, composer.lock) has nothing to choose against, so it gives nothing.
  * @type {{ siblings: string[], locks: Record<string, string> }[]}
  */
 const ECOSYSTEMS = [
   { siblings: ['npm', 'yarn', 'pnpm', 'bun'], locks: { 'pnpm-lock.yaml': 'pnpm', 'yarn.lock': 'yarn', 'bun.lock': 'bun', 'bun.lockb': 'bun', 'package-lock.json': 'npm' } },
   { siblings: ['pip', 'poetry', 'uv', 'pipenv'], locks: { 'poetry.lock': 'poetry', 'uv.lock': 'uv', 'Pipfile.lock': 'pipenv' } },
-  { siblings: [], locks: { 'Gemfile.lock': 'bundler' } },
-  { siblings: [], locks: { 'Cargo.lock': 'cargo' } },
-  { siblings: [], locks: { 'go.sum': 'go' } },
-  { siblings: [], locks: { 'composer.lock': 'composer' } },
 ];
 
 /**

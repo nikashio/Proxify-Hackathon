@@ -321,7 +321,9 @@ export function readOnlyNsit(command, pluginRoot) {
     if (p.depth || p.heredoc || p.stdin !== null || p.feedsShell || !SEQUENCE_SEPS.has(p.sep)) return false;
     if (p.words.some((w) => w.op || /[$`]/.test(w.text))) return false;
     const prog = p.words[0].text;
-    const own = prog === 'nsit' || (!!ownBin && path.isAbsolute(prog) && path.normalize(prog) === ownBin);
+    // the bare word, or the plugin's own bin/nsit spelled exactly: no `.` or `..` segment, no
+    // normalising (a `link/../` path compares equal lexically while running another binary)
+    const own = prog === 'nsit' || (!!ownBin && prog === ownBin && !prog.split('/').some((seg) => seg === '.' || seg === '..'));
     return own && READ_ONLY_NSIT.has(p.words[1]?.text ?? '');
   });
 }

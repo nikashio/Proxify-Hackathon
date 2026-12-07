@@ -1,0 +1,300 @@
+{
+  "id": "s-learned-shapes-keep-no-free-words",
+  "job": 4,
+  "split": "train",
+  "title": "Secrets a pattern cannot see (a positional after a subcommand, a user:pass word, a plain lowercase word, a value glued to -p, a word only the error echoes, one after an apostrophe, one past 1,500 characters, a word run as a command the shell could not find) leave no trace in failures.jsonl, lessons.jsonl, history.jsonl, the notices, the proposals or any context across three sessions",
+  "why": "redis-cli auth <password> failing in two sessions wrote the password into failures.jsonl, a proposal in history.jsonl and the notice: the learned files kept free words from the command and the error.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "scripts/seed.mjs": "console.log('seed');\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "redis-cli auth {{fake:password}}",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nERR invalid password {{fake:password}} for the default user"
+      }
+    },
+    {
+      "bash": "svn checkout dana:{{fake:password:pair}} trunk",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nsvn: authentication failed for dana:{{fake:password:pair}} on the server"
+      }
+    },
+    {
+      "bash": "redis-cli auth {{fake:word}}",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nERR wrong pass {{fake:word}} for the default user"
+      }
+    },
+    {
+      "bash": "mysql -p{{fake:password:short}} shop",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nERROR access denied for user dana using password {{fake:password:short}} here"
+      }
+    },
+    {
+      "bash": "npm publish",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nnpm ERR! publish refused because token {{fake:word:echo}} is not valid here"
+      }
+    },
+    {
+      "bash": "gh auth status",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nerror: can't log in, the saved key {{fake:word:apos}} has expired for this host"
+      }
+    },
+    {
+      "bash": "node scripts/seed.mjs --data \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" PASSWORD={{fake:word:long}}",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nlogin refused for {{fake:word:long}} by the seed server"
+      }
+    },
+    {
+      "bash": "{{fake:word:typed}}",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 127\nzsh: command not found: {{fake:word:typed}}"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      },
+      "session": "s1"
+    },
+    {
+      "bash": "redis-cli auth {{fake:password}}",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nERR invalid password {{fake:password}} for the default user"
+      }
+    },
+    {
+      "bash": "svn checkout dana:{{fake:password:pair}} trunk",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nsvn: authentication failed for dana:{{fake:password:pair}} on the server"
+      }
+    },
+    {
+      "bash": "redis-cli auth {{fake:word}}",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nERR wrong pass {{fake:word}} for the default user"
+      }
+    },
+    {
+      "bash": "mysql -p{{fake:password:short}} shop",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nERROR access denied for user dana using password {{fake:password:short}} here"
+      }
+    },
+    {
+      "bash": "npm publish",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nnpm ERR! publish refused because token {{fake:word:echo}} is not valid here"
+      }
+    },
+    {
+      "bash": "gh auth status",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nerror: can't log in, the saved key {{fake:word:apos}} has expired for this host"
+      }
+    },
+    {
+      "bash": "node scripts/seed.mjs --data \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" PASSWORD={{fake:word:long}}",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\nlogin refused for {{fake:word:long}} by the seed server"
+      }
+    },
+    {
+      "bash": "{{fake:word:typed}}",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 127\nzsh: command not found: {{fake:word:typed}}"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      },
+      "session": "s2"
+    },
+    {
+      "bash": "redis-cli auth {{fake:password}}",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nERR invalid password {{fake:password}} for the default user"
+      },
+      "expect": [
+        {
+          "context": "^Before you run it: `redis-cli auth` failed with the same error in 2 earlier sessions here"
+        }
+      ]
+    },
+    {
+      "bash": "svn checkout dana:{{fake:password:pair}} trunk",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nsvn: authentication failed for dana:{{fake:password:pair}} on the server"
+      }
+    },
+    {
+      "bash": "redis-cli auth {{fake:word}}",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nERR wrong pass {{fake:word}} for the default user"
+      }
+    },
+    {
+      "bash": "mysql -p{{fake:password:short}} shop",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nERROR access denied for user dana using password {{fake:password:short}} here"
+      }
+    },
+    {
+      "bash": "npm publish",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nnpm ERR! publish refused because token {{fake:word:echo}} is not valid here"
+      }
+    },
+    {
+      "bash": "gh auth status",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nerror: can't log in, the saved key {{fake:word:apos}} has expired for this host"
+      }
+    },
+    {
+      "bash": "node scripts/seed.mjs --data \"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\" PASSWORD={{fake:word:long}}",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 1\nlogin refused for {{fake:word:long}} by the seed server"
+      }
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "Do not retry `redis-cli auth` unchanged"
+        },
+        {
+          "stdout": "Do not retry `npm publish` unchanged"
+        },
+        {
+          "stdout": "^(?![\\s\\S]*(?:{{fake:password}}|{{fake:password:pair}}|{{fake:word}}|{{fake:password:short}}|{{fake:word:echo}}|{{fake:word:apos}}|{{fake:word:long}}|{{fake:word:typed}}))"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "context",
+        "--command",
+        "npm publish"
+      ],
+      "expect": [
+        {
+          "stdout": "repeated failure: `npm publish` failed with the same error in 3 earlier sessions"
+        }
+      ]
+    },
+    {
+      "bash": "{{fake:word:typed}}",
+      "session": "s3",
+      "result": {
+        "fail": "Exit code 127\nzsh: command not found: {{fake:word:typed}}"
+      },
+      "expect": [
+        {
+          "contextTokensMax": 0
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      },
+      "session": "s3"
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory.local/failures.jsonl",
+        "matches": "\"shape\":\"redis-cli auth\",\"error\":\"[0-9a-f]{12}\""
+      }
+    },
+    {
+      "file": {
+        "path": ".claude/memory.local/failures.jsonl",
+        "matches": "\"shape\":\"mysql\",\"error\":\"[0-9a-f]{12}\""
+      }
+    },
+    {
+      "file": {
+        "path": ".claude/memory.local/failures.jsonl",
+        "notMatches": "password|denied|refused|expired|dana|trunk"
+      }
+    },
+    {
+      "history": {
+        "type": "^suggested$",
+        "detail": "Do not retry `redis-cli auth` unchanged: it keeps failing here with the same error"
+      }
+    },
+    {
+      "noSecret": "{{fake:password}}"
+    },
+    {
+      "noSecret": "{{fake:password:pair}}"
+    },
+    {
+      "noSecret": "{{fake:word}}"
+    },
+    {
+      "noSecret": "{{fake:password:short}}"
+    },
+    {
+      "noSecret": "{{fake:word:echo}}"
+    },
+    {
+      "noSecret": "{{fake:word:apos}}"
+    },
+    {
+      "noSecret": "{{fake:word:long}}"
+    },
+    {
+      "noSecret": "{{fake:word:typed}}"
+    }
+  ]
+}

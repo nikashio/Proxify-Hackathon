@@ -21,7 +21,7 @@ import { writeAtomic } from './store.mjs';
  * @property {number} seq      tool-call counter value when it failed
  * @property {string} command  redacted
  * @property {string} error    redacted, short
- * @property {string} [key]    normalised error key (learned.mjs `errorKey`): plain words only
+ * @property {string} [key]    error hash (learned.mjs `errorKey`): 12 hex characters, no error text
  * @property {boolean} [used]  a lesson was already asked for
  */
 

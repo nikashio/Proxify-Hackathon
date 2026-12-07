@@ -1,0 +1,99 @@
+{
+  "id": "s-learned-lessons-keep-no-error-words",
+  "job": 4,
+  "split": "train",
+  "title": "A plain-word token the error echoes (after a path the error key drops) reaches neither lessons.jsonl, failures.jsonl, the proposal nor the history, across the two sessions that queue the proposal",
+  "why": "The error key kept the plain words of the error line, so a token the server echoed back was stored for good in lessons.jsonl and quoted in the proposal.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "scripts/seed.sh": "#!/bin/sh\nexit 0\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "./scripts/seed.sh --fast",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\n/opt/seed/bin/run.sh /var/lib/seed/data.db: login refused token {{fake:word}} now"
+      }
+    },
+    {
+      "bash": "./scripts/seed.sh --safe",
+      "session": "s1",
+      "result": {
+        "ok": "seeded"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      },
+      "session": "s1"
+    },
+    {
+      "bash": "./scripts/seed.sh --fast",
+      "session": "s2",
+      "result": {
+        "fail": "Exit code 1\n/opt/seed/bin/run.sh /var/lib/seed/data.db: login refused token {{fake:word}} now"
+      }
+    },
+    {
+      "bash": "./scripts/seed.sh --safe",
+      "session": "s2",
+      "result": {
+        "ok": "seeded"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        },
+        {
+          "notice": "suggested a rule from a fix"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "proposals"
+      ],
+      "expect": [
+        {
+          "stdout": "Run `seed\\.sh --safe` instead of `seed\\.sh --fast`"
+        },
+        {
+          "stdout": "^(?![\\s\\S]*{{fake:word}})"
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      },
+      "session": "s2"
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory.local/lessons.jsonl",
+        "matches": "\"failed\":\"seed\\.sh --fast\",\"worked\":\"seed\\.sh --safe\",\"error\":\"[0-9a-f]{12}\""
+      }
+    },
+    {
+      "file": {
+        "path": ".claude/memory.local/lessons.jsonl",
+        "notMatches": "login|refused|token"
+      }
+    },
+    {
+      "noSecret": "{{fake:word}}"
+    }
+  ]
+}
