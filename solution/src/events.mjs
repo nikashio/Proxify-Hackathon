@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes } from '.
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds } from './match.mjs';
 import { loadState, saveState, deleteState } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip } from './text.mjs';
+import { durableSignal, withoutReminders, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 
@@ -206,7 +206,8 @@ const USER_LIFT_INTENT = /\b(?:retire|remove|delete|drop|lift|disable|turn off|s
 
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
 export async function onUserPromptSubmit(input, ctx, j) {
-  const prompt = typeof input.prompt === 'string' ? input.prompt : '';
+  // the app's reminders (a forked side chat's notice, for one) are not the user's words
+  const prompt = withoutReminders(typeof input.prompt === 'string' ? input.prompt : '');
   const state = loadState(ctx.dataDir, input.session_id);
   const safePrompt = redact(head(prompt, 90), ctx.projectDir);
   state.pending = []; // a new turn starts

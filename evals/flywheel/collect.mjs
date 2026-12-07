@@ -17,7 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { redact } from '../../solution/src/secrets.mjs';
-import { durableSignal, similarCommands, commandParts, tokenSet, jaccard, clip } from '../../solution/src/text.mjs';
+import { durableSignal, machineSent, userWords, similarCommands, commandParts, tokenSet, jaccard, clip } from '../../solution/src/text.mjs';
 import { runsNsitRemember } from '../../solution/src/match.mjs';
 
 /**
@@ -74,7 +74,8 @@ import { runsNsitRemember } from '../../solution/src/match.mjs';
  * @property {number} refused
  * @property {number} unprompted   saves in a turn with no nudge, hold or lesson check
  * @property {number} chars        characters the hooks put into Claude's context
- * @property {number[]} ms         hook durations
+ * @property {number[]} ms         hook durations of hooks that finished
+ * @property {number} timeouts      hooks Claude Code cancelled at their timeout (not in ms: a frozen machine is not hook speed)
  * @property {number} errors
  */
 
@@ -198,7 +199,7 @@ function day(t) {
   const k = t.slice(0, 10);
   let d = days.get(k);
   if (!d) {
-    d = { sessions: new Set(), turns: 0, nudges: 0, nudgeSaved: 0, holds: 0, holdSaved: 0, recalled: 0, lessonAsked: 0, warned: 0, blocked: 0, steered: 0, saved: 0, refused: 0, unprompted: 0, chars: 0, ms: [], errors: 0 };
+    d = { sessions: new Set(), turns: 0, nudges: 0, nudgeSaved: 0, holds: 0, holdSaved: 0, recalled: 0, lessonAsked: 0, warned: 0, blocked: 0, steered: 0, saved: 0, refused: 0, unprompted: 0, chars: 0, ms: [], timeouts: 0, errors: 0 };
     days.set(k, d);
   }
   return d;
@@ -240,16 +241,18 @@ function readSession(file) {
     if (turn.held) { d.holds++; if (turn.heldSaved) d.holdSaved++; }
     if (turn.saved && !turn.nudge && !turn.held && !turn.lessonAsked) d.unprompted += turn.saved;
     const p = turn.prompt;
+    // the user's own words: a tool's or agent's message, or pasted text, states no rule of theirs
+    const own = machineSent(p) ? '' : userWords(p);
     if (USER_FLAG.test(p)) add('user-flag', p);
     if (turn.nudge && !turn.attempts) add('nudge-ignored', p, `${turn.nudge} nudge, no nsit remember`);
     if (turn.held && !turn.heldSaved) add('hold-wasted', p, 'Stop held the turn, nothing was recorded after it');
     if (turn.lessonAsked && !turn.attempts) add('lesson-ignored', turn.lessonText, 'lesson check asked, nothing recorded');
-    if (!turn.nudge && !turn.attempts && RULEISH.test(p)) {
-      const hit = p.split(/(?<=[.!?])\s+|\n+/).find((s) => RULEISH.test(s)) ?? p;
+    if (!turn.nudge && !turn.attempts && RULEISH.test(own)) {
+      const hit = own.split(/(?<=[.!?])\s+|\n+/).find((s) => RULEISH.test(s)) ?? own;
       add('silent-rule', hit, `plugin detector says: ${durableSignal(p.slice(0, 4000)) ?? 'nothing'}`);
     }
     if (CORRECTION.test(p.trim())) add('correction', p, turn.recalled ? 'a memory was recalled this turn' : 'no memory in play');
-    for (const s of p.split(/(?<=[.!?])\s+|\n+/)) {
+    for (const s of own.split(/(?<=[.!?])\s+|\n+/)) {
       if (!RULEISH.test(s)) continue;
       const set = tokenSet(s);
       if (set.size >= 5) sentences.push({ set, text: s, session, project, t: turn.t, where: `${file}:${turn.line}`, cwd, opener: idOf(p.slice(0, 200)) });
@@ -273,7 +276,8 @@ function readSession(file) {
     const a = o.attachment;
     if (a && typeof a === 'object' && typeof a.type === 'string' && a.type.startsWith('hook_')) {
       const ours = typeof a.command === 'string' && a.command.includes('hooks/hook.mjs');
-      if (ours && typeof a.durationMs === 'number' && t) day(t).ms.push(a.durationMs);
+      if (ours && t && (a.timedOut || a.type === 'hook_cancelled')) day(t).timeouts++;
+      else if (ours && typeof a.durationMs === 'number' && t) day(t).ms.push(a.durationMs);
       if (typeof a.stderr === 'string' && a.stderr.includes('never-say-it-twice hook error') && turn) {
         day(turn.t).errors++;
         add('hook-error', a.stderr, a.hookName, i + 1);
@@ -415,9 +419,9 @@ const pct = (n, of) => (of ? `${Math.round((100 * n) / of)}%` : '-');
 const quantile = (xs, q) => (xs.length ? [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(q * xs.length))] : 0);
 
 const out = [`# never-say-it-twice: real use since ${new Date(SINCE).toISOString().slice(0, 16)}Z`, '', `${sessionCount} sessions read. Generated ${new Date().toISOString().slice(0, 16)}Z.`, ''];
-out.push('## Per day', '', '| day | sessions | turns | nudges | saved after nudge | holds | saved after hold | recalls | lesson asks | warned | blocked | saved | unprompted saves | refused | tokens in | hook p95 ms | errors |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
+out.push('## Per day', '', '| day | sessions | turns | nudges | saved after nudge | holds | saved after hold | recalls | lesson asks | warned | blocked | saved | unprompted saves | refused | tokens in | hook p95 ms | hook timeouts | errors |', '|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|');
 for (const [k, d] of [...days].sort()) {
-  out.push(`| ${k} | ${d.sessions.size} | ${d.turns} | ${d.nudges} | ${pct(d.nudgeSaved, d.nudges)} | ${d.holds} | ${pct(d.holdSaved, d.holds)} | ${d.recalled} | ${d.lessonAsked} | ${d.warned} | ${d.blocked} | ${d.saved} | ${d.unprompted} | ${d.refused} | ${Math.round(d.chars / 4)} | ${quantile(d.ms, 0.95)} | ${d.errors} |`);
+  out.push(`| ${k} | ${d.sessions.size} | ${d.turns} | ${d.nudges} | ${pct(d.nudgeSaved, d.nudges)} | ${d.holds} | ${pct(d.holdSaved, d.holds)} | ${d.recalled} | ${d.lessonAsked} | ${d.warned} | ${d.blocked} | ${d.saved} | ${d.unprompted} | ${d.refused} | ${Math.round(d.chars / 4)} | ${quantile(d.ms, 0.95)} | ${d.timeouts} | ${d.errors} |`);
 }
 out.push('', '## Candidates', '', '| kind | found | to judge | bug | fine |', '|---|---|---|---|---|');
 for (const kind of ORDER) {

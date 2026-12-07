@@ -98,11 +98,17 @@ export function codeTokens(text) {
   return out;
 }
 
+/** A rule this long whose words mostly appear in another rule restates it (nearDuplicate (c)). */
+const CONTAINED_MIN_WORDS = 10;
+const CONTAINED_SHARE = 0.65;
+
 /**
  * Two rules say nearly the same thing (docs/CONTRACT.md, near-duplicates): the
  * same numbers, no differing code token at a shared position (the same tokens in
  * another order do not differ), and either word
- * overlap >= 0.6, or overlap >= 0.35 with at least one shared code token.
+ * overlap >= 0.6, or overlap >= 0.35 with at least one shared code token, or the
+ * shorter rule has at least 10 content words and 0.65 of them are in the longer one
+ * (the same rule restated with a clause added).
  * @param {string} a
  * @param {string} b
  * @returns {boolean}
@@ -119,7 +125,9 @@ export function nearDuplicate(a, b) {
   if (!sameSet) for (let i = 0; i < Math.min(ca.length, cb.length); i++) if (ca[i] !== cb[i]) return false;
   const j = jaccard(sa, sb);
   if (j >= 0.6) return true;
-  return j >= 0.35 && ca.some((t) => cb.includes(t));
+  if (j >= 0.35 && ca.some((t) => cb.includes(t))) return true;
+  const small = Math.min(sa.size, sb.size);
+  return small >= CONTAINED_MIN_WORDS && shared(sa, sb) / small >= CONTAINED_SHARE;
 }
 
 // ---- durable decision detector -------------------------------------------------
@@ -167,12 +175,16 @@ const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\
  * "not (from) the user", a scheduled task run, a background agent's task notification, an app
  * event or wake-up, a message from another session, an orchestrator's delegated task report or
  * context handoff, the brief a new session starts with, or a brief that casts the session in a
- * role ("You are building ...", "Act as ...", "From the orchestrator."). Its orders are for this run only.
+ * role ("You are building ...", "Act as ...", "From the orchestrator."), or a PR watcher's update
+ * ("Update on pull request #192 (...), which T3 Code is watching for you"). Its orders are for this run only.
  */
-const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Context handoff\b|Background \(from the session that started this one\)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:building|making|implementing|redesigning|reviewing|fixing|doing|running) )/i;
+const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Update on pull request #\d+\b[^\n]{0,200}\bwatching\b|Context handoff\b|Background \(from the session that started this one\)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:building|making|implementing|redesigning|reviewing|fixing|doing|running) )/i;
 
 /** Text the user pasted from somewhere else: someone else's words, not the user's rule. */
 const PASTED = /<pasted_content\b[^>]*>[\s\S]*?<\/pasted_content>/gi;
+
+/** A note the app adds to the prompt (a forked side chat's notice, for one): never the user's words. */
+const SYSTEM_REMINDER = /<system-reminder>[\s\S]*?<\/system-reminder>/gi;
 
 /** Above this many characters a prompt is a brief or a paste: at most a weak signal, never a Stop hold. */
 const LONG_PROMPT = 2000;
@@ -202,11 +214,39 @@ function isQuestion(sentence) {
  * @param {string} prompt
  * @returns {'strong' | 'weak' | null}
  */
+/**
+ * Another tool or agent sent this prompt (MACHINE_SENT): its words are not the user's.
+ * @param {string} prompt
+ * @returns {boolean}
+ */
+export function machineSent(prompt) {
+  return MACHINE_SENT.test(prompt || '');
+}
+
+/**
+ * The prompt without the app's system reminders.
+ * @param {string} prompt
+ * @returns {string}
+ */
+export function withoutReminders(prompt) {
+  return (prompt || '').replace(SYSTEM_REMINDER, ' ').trim();
+}
+
+/**
+ * The words the user typed: the prompt without the app's system reminders and
+ * without pasted text.
+ * @param {string} prompt
+ * @returns {string}
+ */
+export function userWords(prompt) {
+  return withoutReminders(prompt).replace(PASTED, ' ').trim();
+}
+
 export function durableSignal(prompt) {
   const raw = (prompt || '').trim();
-  if (!raw || MACHINE_SENT.test(raw)) return null;
-  const p = raw.replace(PASTED, ' ').trim();
-  if (!p) return null;
+  if (!raw || machineSent(raw)) return null;
+  const p = userWords(raw);
+  if (!p || machineSent(p)) return null;
   const signal = signalOf(p);
   return signal === 'strong' && p.length > LONG_PROMPT ? 'weak' : signal;
 }
