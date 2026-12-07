@@ -312,7 +312,8 @@ function cmdRemember(args, ctx) {
   const verify = verifyRaw && verifyRaw !== 'true' ? verifyRaw.trim() : '';
 
   // secrets: never echo the value
-  for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? ''], ['verify', verify]])) {
+  for (const [name, value] of /** @type {[string, string][]} */ ([['rule', rule], ['why', why], ['who', who], ['source', source ?? ''], ['anchors', anchors.join(' ')], ['until', flag(args, 'until') ?? ''], ['guard', flag(args, 'guard') ?? ''], ['verify', verify],
+    ...paths.map((v) => ['paths', v]), ...commands.map((v) => ['commands', v]), ...prompts.map((v) => ['prompts', v])])) {
     const hits = findSecrets(value, ctx.projectDir);
     if (hits.length) return refuse(`--${name} holds a secret (${hits[0].kind}). Record where it lives (for example the env variable name), never the value.`, `secret (${hits[0].kind}) in --${name}`);
   }
