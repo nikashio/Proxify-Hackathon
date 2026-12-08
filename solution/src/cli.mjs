@@ -10,7 +10,8 @@ import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, looksLikeProgress, clip } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
 import { safeRegExp, bashGuardMatches } from './match.mjs';
-import { runCheck, waitingBranch, untilMet, branchBase } from './check.mjs';
+import { runCheck, waitingBranch, untilMet, branchBase, brokenAnchor } from './check.mjs';
+import { brokenDep } from './deps.mjs';
 import { lint, find, conflictsFor, replacementConflict, contradicts } from './lint.mjs';
 import { inferWatchGuard } from './rules-guard.mjs';
 import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
@@ -382,6 +383,27 @@ function cmdRemember(args, ctx) {
     if (base) until.base = base;
     const met = untilMet(until, ctx.projectDir);
     if (met) return refuse(`the end condition is already met (${met.replace(/^until met: /, '')}), so the memory would retire at once. Leave out --until, or give one that is not met yet.`, 'until already met');
+  }
+
+  // anchors: a path given from a subfolder is stored project-relative; one that is broken already is refused
+  for (let i = 0; sub && i < anchors.length; i++) {
+    if (anchors[i].startsWith('dep:')) continue;
+    const hash = anchors[i].indexOf('#');
+    const rel = hash === -1 ? anchors[i] : anchors[i].slice(0, hash);
+    if (fs.existsSync(path.join(ctx.projectDir, rel))) continue;
+    const found = existingPath(ctx.projectDir, rel, sub);
+    if (found) anchors[i] = found + (hash === -1 ? '' : anchors[i].slice(hash));
+  }
+  for (const anchor of anchors) {
+    if (!brokenAnchor([anchor], ctx.projectDir)) continue;
+    const isDep = anchor.startsWith('dep:');
+    const hash = anchor.indexOf('#');
+    const rel = hash === -1 ? anchor : anchor.slice(0, hash);
+    const what = isDep ? (brokenDep(anchor, ctx.projectDir) ?? '').replace(/^anchor \S+ is broken: /, '')
+      : rel && fs.existsSync(path.join(ctx.projectDir, rel)) ? `${rel} does not contain ${anchor.slice(hash + 1)}`
+        : `no file ${rel || '(empty path)'} in this project`;
+    const hint = !isDep && hash === -1 && !/[/.]/.test(anchor) ? ' A symbol needs its file: path#symbol.' : '';
+    return refuse(`--anchors ${anchor} is already broken (${what}), so the memory would be marked stale at once. An anchor is a project-relative path, path#symbol or dep:<package>@<major>.${hint} Fix it or leave out --anchors.`, 'anchor already broken');
   }
 
   const guardRaw = flag(args, 'guard');
@@ -832,7 +854,7 @@ const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', an
 /** @type {Record<string, Subcommand>} */
 export const subcommands = {
   remember: {
-    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors a,b] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--proposal ID] [--json]',
+    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors path,path#symbol,dep:pkg@major] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--proposal ID] [--json]',
     booleans: ['private', 'json'],
     values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'verify', 'supersedes', 'proposal'],
     aliases: { ...LIST_ALIASES, reason: 'why' },

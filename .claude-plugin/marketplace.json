@@ -1,5 +1,6 @@
 {
   "name": "never-say-it-twice",
+  "description": "Never say it twice: project memory for Claude Code that keeps decisions, scopes and retires rules, learns from failures and enforces the rules that keep getting broken.",
   "owner": { "name": "nikashio" },
   "plugins": [
     {

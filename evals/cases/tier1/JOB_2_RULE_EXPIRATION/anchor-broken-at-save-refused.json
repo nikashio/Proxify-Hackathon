@@ -1,0 +1,78 @@
+{
+  "id": "j2-anchor-broken-at-save-refused",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-02",
+  "title": "An anchor that is broken when the memory is saved is refused: a bare symbol with no file, a file that is not there, a symbol the file does not hold, a dep: no manifest declares; the right form saves, and from a subfolder the path is stored project-relative",
+  "why": "In a real session Claude read only `nsit --help` and passed `--anchors validate_cart`. It was saved active and marked stale at the next session start, with no rename tracing.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"dependencies\": { \"prisma\": \"^7.1.0\" } }\n",
+      "services/payments/billing.py": "def validate_cart(cart):\n    return bool(cart)\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": ["remember", "--kind", "rule", "--rule", "Always validate orders with validate_cart before charging.", "--why", "Skipping it allowed negative quantities", "--who", "Dana", "--scope", "global", "--anchors", "validate_cart"],
+      "expect": [
+        { "exit": 3 },
+        { "stderr": "--anchors validate_cart is already broken \\(no file validate_cart in this project\\)" },
+        { "stderr": "path, path#symbol or dep:<package>@<major>\\. A symbol needs its file: path#symbol\\." }
+      ]
+    },
+    {
+      "cli": ["remember", "--kind", "rule", "--rule", "Always validate orders with validate_cart before charging.", "--why", "Skipping it allowed negative quantities", "--who", "Dana", "--scope", "global", "--anchors", "services/payments/invoicing.py#validate_cart"],
+      "expect": [
+        { "exit": 3 },
+        { "stderr": "already broken \\(no file services/payments/invoicing\\.py in this project\\)" },
+        { "stderr": "^(?![\\s\\S]*A symbol needs its file)" }
+      ]
+    },
+    {
+      "cli": ["remember", "--kind", "rule", "--rule", "Always validate orders with validate_cart before charging.", "--why", "Skipping it allowed negative quantities", "--who", "Dana", "--scope", "global", "--anchors", "services/payments/billing.py#verify_basket"],
+      "expect": [
+        { "exit": 3 },
+        { "stderr": "already broken \\(services/payments/billing\\.py does not contain verify_basket\\)" }
+      ]
+    },
+    {
+      "cli": ["remember", "--kind", "rule", "--rule", "Use findUniqueOrThrow for lookups by id.", "--why", "A null slipped through", "--who", "Dana", "--scope", "global", "--anchors", "dep:prisma@6"],
+      "expect": [
+        { "exit": 3 },
+        { "stderr": "--anchors dep:prisma@6 is already broken \\(package\\.json has prisma \\^7\\.1\\.0\\)" }
+      ]
+    },
+    {
+      "cli": ["list"],
+      "expect": [
+        { "memoryCount": { "equals": 0 } }
+      ]
+    },
+    {
+      "cli": ["remember", "--kind", "rule", "--rule", "Use findUniqueOrThrow for lookups by id.", "--why", "A null slipped through", "--who", "Dana", "--scope", "global", "--anchors", "dep:prisma@7"],
+      "expect": [
+        { "exit": 0 }
+      ]
+    },
+    {
+      "cwd": "services/payments",
+      "cli": ["remember", "--kind", "rule", "--rule", "Always validate orders with validate_cart before charging.", "--why", "Skipping it allowed negative quantities", "--who", "Dana", "--scope", "global", "--anchors", "billing.py#validate_cart"],
+      "expect": [
+        { "exit": 0 }
+      ]
+    },
+    {
+      "cli": ["check"],
+      "expect": [
+        { "exit": 0 },
+        { "stdout": "^(?![\\s\\S]*stale)" }
+      ]
+    }
+  ],
+  "expect": [
+    { "memory": { "body": "validate orders with validate_cart", "status": "^active$", "anchors": "services/payments/billing\\.py#validate_cart" } },
+    { "memory": { "body": "findUniqueOrThrow", "status": "^active$" } },
+    { "history": { "type": "^refused$", "detail": "anchor already broken" } }
+  ]
+}

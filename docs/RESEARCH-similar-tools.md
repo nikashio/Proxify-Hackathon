@@ -264,4 +264,4 @@ Rank = (effect on how often rules get saved and how useful recall is) x (fit wit
 - https://github.com/langchain-ai/langmem
 - https://github.com/WujiangXu/A-mem
 - https://github.com/topoteretes/cognee
-- Local code checked under /Users/nikashio/.t3/worktrees/Hackathon/t3-167ea735-f4e54129957c6a9a/solution: src/events.mjs, src/cli.mjs, src/text.mjs, src/store.mjs, src/types.mjs, src/history.mjs, src/shell.mjs, src/rules-guard.mjs, hooks/hooks.json, skills/memory/SKILL.md. Also checked in the repo root (/Users/nikashio/.t3/worktrees/Hackathon/t3-167ea735-f4e54129957c6a9a): README.md and evals/results/*.json.
+- Local code checked under `solution/`: src/events.mjs, src/cli.mjs, src/text.mjs, src/store.mjs, src/types.mjs, src/history.mjs, src/shell.mjs, src/rules-guard.mjs, hooks/hooks.json, skills/memory/SKILL.md. Also checked in the repo root (/Users/nikashio/.t3/worktrees/Hackathon/t3-167ea735-f4e54129957c6a9a): README.md and evals/results/*.json.

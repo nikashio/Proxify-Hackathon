@@ -1,0 +1,41 @@
+{
+  "id": "j1-restated-rule-with-example-in-brackets",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-03",
+  "title": "A rule saved with an example in brackets (e.g. a full command) is still restated by a prompt that leaves the example out: Claude is told it was not followed, nothing asks to save it again and the turn is not held; a code token outside the brackets is still required",
+  "why": "In a real session the saved rule ended \"(e.g. `uv pip install -r requirements.txt`)\". The user said the rule again without the example, got the save nudge and the turn was held for a rule that was already there.",
+  "setup": {
+    "files": {
+      "requirements.txt": "pydantic==1.10.12\n",
+      ".claude/memory/use-uv-python-dependencies.md": "---\nid: use-uv-python-dependencies\nkind: decision\nstatus: active\nwho: Tom\nwhen: 2026-10-02\nwhy: CI installs were 5x faster with uv\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nUse uv for all Python dependencies in this repo, not pip (e.g. `uv pip install -r requirements.txt`).\nWhy: CI installs were 5x faster with uv.\n",
+      ".claude/memory/run-migrations-with-script.md": "---\nid: run-migrations-with-script\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-10-02\nwhy: A hand edit broke the schema history\nsource: user message\nscope: {\"global\":true}\nstrikes: 0\n---\nAlways create database migrations with `scripts/new-migration.sh` (for example for a new column).\nWhy: A hand edit broke the schema history.\n"
+    }
+  },
+  "steps": [
+    { "sessionStart": { "source": "startup" } },
+    {
+      "prompt": "Remember, we always use uv instead of pip for Python dependencies because CI is faster.",
+      "expect": [
+        { "context": "^The user just restated active memory \\[use-uv-python-dependencies\\]" },
+        { "noContext": "If this states a lasting" },
+        { "notice": "^memory: you restated \\[use-uv-python-dependencies\\]; told Claude it was not followed$" }
+      ]
+    },
+    {
+      "stop": { "last": "Yes, uv it is." },
+      "expect": [ { "decision": "none" } ]
+    },
+    {
+      "session": "s2",
+      "prompt": "From now on always create database migrations with the script, never by hand.",
+      "expect": [
+        { "noContext": "restated active memory" },
+        { "noNotice": "restated" }
+      ]
+    }
+  ],
+  "expect": [
+    { "history": { "type": "^repeated$", "ids": "^use-uv-python-dependencies$", "event": "^UserPromptSubmit$" } }
+  ]
+}

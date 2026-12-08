@@ -136,6 +136,8 @@ const NEGATION = /\b(?:never|not|no|don'?t|doesn'?t|shouldn'?t|mustn'?t|won'?t|c
 const NEGATION_TOKENS = new Set(['never', 'avoid', 'stop', 'without', 'instead', 'don', 'doesn', 'dont', 'doesnt', 'shouldn', 'mustn', 'won', 'cannot', 'isn']);
 /** Negations that are conversation, not part of the rule: "No, ...", "don't forget", "don't worry". */
 const CHATTER = /^\s*(?:no|nope|nah)\s*[,.!:]\s*|\b(?:don'?t|do not)\s+(?:worry|forget)\b|\bno (?:problem|worries)\b|\bnot sure\b/gi;
+/** An example in brackets ("(e.g. `uv pip install -r requirements.txt`)") illustrates a rule and is not part of it. */
+const EXAMPLE = /\s*\((?:e\.?g\.?|for example|for instance|such as)[,:]?\s[^)]*\)/gi;
 /** Where a rule's first clause ends: its reason or detail usually follows. */
 const CLAUSE_END = /[:;.!?](?:\s|$)|\s(?:because|since|so that|otherwise)\s|\s[-–—]\s/i;
 
@@ -190,6 +192,7 @@ function contained(rule, typed) {
  * @returns {boolean}
  */
 export function restates(rule, text) {
+  rule = rule.replace(EXAMPLE, '');
   const raw = userWords(text);
   if (!raw || raw.length > LONG_PROMPT) return false;
   const lower = raw.toLowerCase();
