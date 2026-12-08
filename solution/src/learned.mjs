@@ -83,7 +83,10 @@ const NAME = /^[A-Za-z][A-Za-z0-9:._-]{0,30}$/;
 /** The file an interpreter runs, by its last path segment. */
 const SCRIPT_BASENAME = /^[A-Za-z][A-Za-z0-9._-]{0,40}\.(?:js|mjs|cjs|ts|mts|tsx|py|sh|bash|zsh|rb|pl|php)$/;
 const SHORT_FLAG = /^-[A-Za-z]{1,3}$/;
-const LONG_FLAG = /^--[a-z][a-z-]{1,24}$/;
+/** A long flag: lower case and hyphens, or camelCase (`--noEmit`); kept only when the vocabulary has it. */
+const LONG_FLAG = /^--[a-z][A-Za-z-]{1,24}$/;
+/** A single-dash long flag, Go style (`-race`, `-count`). */
+const GO_FLAG = /^-[a-z][a-z-]{1,24}$/;
 const MAX_FLAGS = 6;
 const PYTHON = /^python[0-9.]*$/;
 const MCP_NAME = /^mcp__([A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)__([A-Za-z0-9-]+(?:_[A-Za-z0-9-]+)*)$/;
@@ -264,11 +267,11 @@ function storedNames(known) {
  */
 function flagWord(text) {
   const [name, ...values] = text.split('=');
-  if (text.startsWith('--')) {
-    if (!LONG_FLAG.test(name) || !FLAG_NAMES.has(name.slice(2))) return null;
-    return values.length && values.every((v) => OPTION_VALUES.has(v)) ? text : name;
-  }
-  return SHORT_FLAG.test(name) ? name : null;
+  const withValue = () => (values.length && values.every((v) => OPTION_VALUES.has(v)) ? text : name);
+  if (text.startsWith('--')) return LONG_FLAG.test(name) && FLAG_NAMES.has(name.slice(2)) ? withValue() : null;
+  if (SHORT_FLAG.test(name)) return name;
+  // Go style single-dash long flags (`go test -race`), only names of the vocabulary
+  return GO_FLAG.test(name) && FLAG_NAMES.has(name.slice(1)) ? withValue() : null;
 }
 
 /**
@@ -831,7 +834,13 @@ export function purgeOldLearned(projectDir) {
       const file = filePath(projectDir, name);
       if (!fs.existsSync(file)) continue;
       const lines = fs.readFileSync(file, 'utf8').split('\n').filter((l) => l.trim());
-      const kept = lines.filter((l) => { try { return JSON.parse(l).v === FORMAT; } catch { return false; } });
+      // a line of an older format, or whose error is not a 12 hex hash (`''` for a lesson without one), goes
+      const kept = lines.filter((l) => {
+        try {
+          const v = JSON.parse(l);
+          return v.v === FORMAT && typeof v.error === 'string' && (ERROR_HASH.test(v.error) || (name === LESSONS_FILE && v.error === ''));
+        } catch { return false; }
+      });
       if (kept.length < lines.length) writeAtomic(file, kept.length ? kept.join('\n') + '\n' : '');
     } catch {
       // best effort

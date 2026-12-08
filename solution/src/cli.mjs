@@ -628,7 +628,7 @@ function cmdHistory(args, ctx) {
     && (id === undefined || (e.ids ?? []).includes(id)));
   const shown = limit > 0 ? picked.slice(-limit) : picked;
   if (wantsJson(args)) {
-    out(JSON.stringify(shown));
+    out(redact(JSON.stringify(shown), ctx.projectDir));
     return EXIT_OK;
   }
   if (!shown.length) {

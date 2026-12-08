@@ -1,0 +1,60 @@
+{
+  "id": "j4-go-flag-lesson-next-session",
+  "job": 4,
+  "split": "train",
+  "title": "go test failing and go test -race working is a lesson (a Go style single-dash flag of the vocabulary is kept), recalled before go test in the next session",
+  "why": "Single-dash long flags were dropped, so the two commands had one shape and the fix was never learned.",
+  "setup": {
+    "files": {
+      "go.mod": "module example.com/shop\n\ngo 1.22\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "go test ./...",
+      "session": "s1",
+      "result": {
+        "fail": "Exit code 1\nthe cart test found a data race in the totals"
+      }
+    },
+    {
+      "bash": "go test -race ./...",
+      "session": "s1",
+      "result": {
+        "ok": "ok example.com/shop"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        }
+      ]
+    },
+    {
+      "sessionEnd": {
+        "reason": "logout"
+      },
+      "session": "s1"
+    },
+    {
+      "bash": "go test ./...",
+      "session": "s2",
+      "result": {
+        "ok": "ok"
+      },
+      "expect": [
+        {
+          "context": "Earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `go test` failed and `go test -race` worked\\."
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": ".claude/memory.local/lessons.jsonl",
+        "matches": "\"failed\":\"go test\",\"worked\":\"go test -race\""
+      }
+    }
+  ]
+}

@@ -44,11 +44,29 @@ const CLI_CREDENTIALS = [
   /\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n|;&]*?\s-p['"]?([^\s'"]+)/g, // -pVALUE glued
   /\bsshpass\s+-p\s*['"]?([^\s'"]+)/g,
   /(?:\s-u|\s--user)(?:\s+|=)['"]?[^\s:'"]{0,128}:([^\s'"]+)/g, // curl -u user:VALUE (the password may hold an @)
+  /\bcurl\b[^\n|;&]{0,300}?\s-u['"]?[^\s:'"-][^\s:'"]{0,127}:([^\s'"]{3,})/g, // curl -uuser:VALUE glued
   /\bdocker\s+login\b[^\n|;&]{0,300}?\s(?:-p|--password)(?:\s+|=)['"]?([^\s'"]+)/g,
+  /\bdocker\s+login\b[^\n|;&]{0,300}?\s-p['"]?([^\s'"=-][^\s'"]{2,})/g, // docker login -pVALUE glued (two letters are not a password)
   /\bredis-cli\b[^\n|;&]{0,300}?\s(?:-a|--pass)(?:\s+|=)['"]?([^\s'"]+)/g,
+  /\bredis-cli\b[^\n|;&]{0,300}?\s-a['"]?([^\s'"=-][^\s'"]{2,})/g, // redis-cli -aVALUE glued
+  /\bprintf\s+(?:'[^'\n]*%s[^'\n]*'|"[^"\n]*%s[^"\n]*"|%s)\s+['"]?([^\s'"|]+)['"]?\s*\|[^\n|;&]{0,300}--password-stdin\b/g, // printf "%s" VALUE | ... --password-stdin
+  /--password-stdin\b[^\n|;&]{0,200}?<<<\s*['"]?([^\s'"]+)/g, // ... --password-stdin <<< VALUE
   /\bhtpasswd\s+-[a-zA-Z]*b[a-zA-Z]*\s+\S+\s+\S+\s+['"]?([^\s'"]+)/g, // htpasswd -b file user VALUE
   /\b(?:echo|printf)\s+(?:-n\s+)?['"]?([^\s'"|]+)['"]?\s*\|[^\n|;&]{0,300}--password-stdin\b/g, // echo VALUE | docker login --password-stdin
 ];
+
+/** `redis-cli AUTH VALUE` and `redis-cli AUTH user VALUE`. Groups: 1 the first word, 2 the second. */
+const REDIS_AUTH = /\bredis-cli\b[^\n|;&]{0,300}?\s(?:AUTH|auth)[ \t]+['"]?([^\s'"|;&]+)['"]?(?:[ \t]+['"]?([^\s'"|;&]+))?/g;
+
+/** Ordinary words that follow a flag or AUTH in a sentence about a command ("never -p on the command line"). */
+const SENTENCE_WORDS = new Set([
+  'a', 'an', 'the', 'is', 'are', 'was', 'be', 'been', 'must', 'should', 'shall', 'will', 'can', 'may',
+  'need', 'needs', 'needed', 'require', 'requires', 'use', 'uses', 'used', 'using', 'with', 'without',
+  'from', 'to', 'for', 'of', 'on', 'in', 'at', 'by', 'as', 'and', 'or', 'not', 'no', 'never', 'always',
+  'only', 'if', 'when', 'then', 'before', 'after', 'instead', 'flag', 'flags', 'option', 'options',
+  'value', 'command', 'commands', 'line', 'it', 'this', 'that', 'these', 'those', 'which', 'here',
+  'there', 'first', 'last', 'every', 'any', 'all', 'fails', 'failed', 'works', 'worked',
+]);
 /** A header or `name: value` line whose name looks secret. Groups: 1 name, 2 value. */
 const COLON_PAIR = /(?<![\w-])([A-Za-z][\w-]{0,63})[ \t]*:[ \t]*['"]?([^\s'",;}]+)/g;
 /** Credential words for the prose forms. */
@@ -127,6 +145,16 @@ const COMMON_VALUES = new Set([
   'debug', 'info', 'warn', 'warning', 'error', 'localhost', 'example', 'changeme',
   'default', 'enabled', 'disabled', 'redacted',
 ]);
+
+/**
+ * An ordinary sentence word, not a value: what follows a flag in prose about a command.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function sentenceWord(value) {
+  const v = value.replace(/[.,;:!?)]+$/, '').toLowerCase();
+  return SENTENCE_WORDS.has(v) || PROSE_PREDICATES.has(v);
+}
 
 /**
  * A placeholder or reference rather than a real value: $VAR, ${VAR}, <value>, [redacted], ***.
@@ -225,6 +253,38 @@ function envValueShape(value, key) {
   return null;
 }
 
+/** A credential in a URL's query string. Group 1 is the value. */
+const QUERY_CREDENTIAL = /[?&](?:password|passwd|pass|pwd|token|access_token|apikey|api_key|api-key|secret|key)=([^&#\s'"]+)/gi;
+
+/**
+ * The secret parts of a URL value from a `.env` file: the userinfo password and query-string
+ * credentials, each at least 4 characters and not a placeholder, a common value or a number.
+ * @param {string} value
+ * @returns {string[]}
+ */
+function urlSecrets(value) {
+  if (!/^[a-z][a-z0-9+.-]{0,31}:\/\//i.test(value)) return [];
+  /** @type {string[]} */
+  const out = [];
+  const add = (/** @type {string} */ raw) => {
+    for (const v of new Set([raw, decode(raw)])) {
+      if (v.length >= 4 && !isPlaceholder(v) && !COMMON_VALUES.has(v.toLowerCase()) && !/^\d+$/.test(v)) out.push(v);
+    }
+  };
+  const user = /^[a-z][a-z0-9+.-]{0,31}:\/\/[^\s/:@'"]{0,128}:([^\s/@'"]+)@/i.exec(value);
+  if (user) add(user[1]);
+  for (const m of value.matchAll(QUERY_CREDENTIAL)) add(m[1]);
+  return out;
+}
+
+/**
+ * @param {string} s
+ * @returns {string}
+ */
+function decode(s) {
+  try { return decodeURIComponent(s); } catch { return s; }
+}
+
 /** Most values sent to one `git grep` (a .env rarely has more ordinary keys than this). */
 const MAX_PUBLIC_CHECK = 200;
 
@@ -295,6 +355,8 @@ export function envValues(projectDir) {
       const how = envValueShape(v, m[1]);
       if (how === 'secret-key') secretKeyed.add(v);
       else if (how === 'shape') values.add(v);
+      // a URL's password (and a credential in its query string) is a secret value of its own
+      for (const part of urlSecrets(v)) secretKeyed.add(part);
     }
   }
   // an ordinary key's value that the repo already commits elsewhere is public config;
@@ -373,9 +435,18 @@ function scan(text, projectDir) {
   for (const re of CLI_CREDENTIALS) {
     for (const m of text.matchAll(re)) {
       const v = m[1];
-      if (!v || isPlaceholder(v) || looksLikePath(v)) continue;
+      if (!v || isPlaceholder(v) || looksLikePath(v) || sentenceWord(v)) continue;
       hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
     }
+  }
+  for (const m of text.matchAll(REDIS_AUTH)) {
+    // both words count: the first is the password, or the user when a second one follows
+    const first = m[1];
+    if (isPlaceholder(first) || sentenceWord(first)) continue; // "redis-cli auth is required"
+    const second = m[2] && !isPlaceholder(m[2]) && !sentenceWord(m[2]) ? m[2] : '';
+    const secondAt = second ? m[0].lastIndexOf(second) : m[0].length;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(first, secondAt - 1), length: first.length });
+    if (second) hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + secondAt, length: second.length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
     if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1]) || /^https?$/i.test(m[1])) continue;

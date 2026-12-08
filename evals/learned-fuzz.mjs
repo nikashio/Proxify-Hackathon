@@ -126,7 +126,7 @@ function makeSecrets() {
  * One position of one template. `S` marks where the secret goes.
  * @typedef {object} Template
  * @property {string} id
- * @property {'bash' | 'mcp' | 'agent'} kind
+ * @property {'bash' | 'mcp' | 'agent' | 'prompt'} kind
  * @property {string} text   the command (bash), the tool name (mcp) or the subagent_type (agent)
  * @property {string} [error] error text; the default is a plain error without the secret
  */
@@ -208,6 +208,8 @@ const TEMPLATES = [
   { id: 'agent-type', kind: 'agent', text: 'S' },
   { id: 'agent-type-ns', kind: 'agent', text: 'shop:S' },
   // the error text
+  // a prompt naming the password of a connection URL in the project's .env, then Stop
+  { id: 'prompt-env-url-password', kind: 'prompt', text: 'From now on use S for staging db access.' },
   { id: 'error-first', kind: 'bash', text: 'npm test', error: 'Error: invalid token S for this request' },
   { id: 'error-later', kind: 'bash', text: 'npm test', error: 'request failed with an error\nInvalid key: S was rejected' },
   { id: 'error-apostrophe', kind: 'bash', text: 'curl https://api.example.com/items', error: "Error: can't use S here, it's not allowed" },
@@ -410,6 +412,9 @@ async function playBatch(plugin, batch, index) {
   const withMemory = index % 2 === 1;
   makeProject(repeatDir, withMemory);
   makeProject(pairDir, withMemory);
+  // the prompt template's secret is the password of a URL in .env (encoded, as a URL holds it)
+  const env = batch.filter((p) => p.template.kind === 'prompt').map((p) => `DB_URL_${p.n}=postgres://app` + `:${encodeURIComponent(p.secret.value)}` + '@db.local:5432/app\n').join('');
+  if (env) for (const dir of [repeatDir, pairDir]) fs.writeFileSync(path.join(dir, '.env'), env);
   fs.mkdirSync(world.dataDir, { recursive: true });
   process.env.CLAUDE_PLUGIN_DATA = world.dataDir;
   process.env.CLAUDE_PLUGIN_ROOT = PLUGIN_ROOT;
@@ -421,6 +426,15 @@ async function playBatch(plugin, batch, index) {
       const sid = `s${round}-${index}`;
       for (const dir of [repeatDir, pairDir]) await fire(plugin, world, dir, 'SessionStart', { session_id: sid, source: 'startup' });
       for (const p of batch) {
+        if (p.template.kind === 'prompt') {
+          // a rule typed with the secret in it, the Stop that holds it, and the Stop that logs it as missed
+          const before = world.notices.length;
+          await fire(plugin, world, pairDir, 'UserPromptSubmit', { session_id: sid, prompt: p.template.text.split('S').join(p.secret.value) });
+          await fire(plugin, world, pairDir, 'Stop', { session_id: sid, stop_hook_active: false, last_assistant_message: 'Noted.' });
+          await fire(plugin, world, pairDir, 'Stop', { session_id: sid, stop_hook_active: true, last_assistant_message: 'Noted.' });
+          for (const n of world.notices.slice(before)) texts.push({ where: 'a notice', text: n, pair: p });
+          continue;
+        }
         const c = calls(p.template, p.secret.value);
         const before = world.notices.length;
         // a repeated failure: once per session, three times in the last one

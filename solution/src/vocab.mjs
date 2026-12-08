@@ -29,7 +29,7 @@ dependency template rollback rollouts output state workspace providers refresh f
 workflow workflows api gist browse codespace secret secrets search checks s3 ec2 iam lambda ecs ecr sts
 cloudformation ssm functions app apps projects project account group vm webapp storage functionapp aks acr
 keyvault launch machines releases tail kv d1 r2 db dump format-check typecheck type-check e2e unit integration
-coverage preview storybook analyze serve-static start-dev test-watch lint-fix fmt-check ci-test smoke
+coverage preview storybook nextest deny ef analyze serve-static start-dev test-watch lint-fix fmt-check ci-test smoke
 `);
 
 /** Programs, binaries and modules a runner runs (npx, poetry run, bundle exec, python -m) that are well known. */
@@ -41,6 +41,7 @@ build ipython jupyter streamlit prisma drizzle-kit knex sequelize typeorm turbo 
 stylelint storybook expo react-native ng serve http-server concurrently cross-env dotenv rimraf husky lint-staged
 semantic-release standard xo tailwindcss postcss esbuild rollup parcel swc babel wrangler vercel netlify firebase
 supabase cdk serverless sls pulumi cucumber behave locust sqlfluff dbt unittest venv http.server pydoc json.tool
+pyright basedpyright bandit golangci-lint sqlx diesel buf sqlc cmake ctest
 `);
 
 /** Programs whose shape is kept without looking for them on PATH. */
@@ -56,6 +57,7 @@ code vim nano less head tail wc sort uniq tee kill pkill ps top lsof which brew 
 volta fnm asdf mise direnv shellcheck shfmt swift swiftc xcodebuild xcrun pod flutter dart elixir mix iex erl
 rebar3 ghc cabal stack lua luarocks Rscript julia clang gcc g++ openssl gpg base64 shasum nc dig nslookup ping
 systemctl journalctl launchctl crontab tmux watch du df uname bash sh zsh fish dash ksh pwsh
+golangci-lint pyright basedpyright ctest pre-commit sqlx diesel buf sqlc bandit
 `);
 
 /** Programs that do many unrelated things: a failure signature needs more than their name (a subcommand, a verified script or target). */
@@ -88,7 +90,7 @@ inspect-brk require loader experimental-vm-modules runtime reporter reporters ui
 repeat-each trace video screenshot timeout seed config-file manifest-path lib bins examples tests benches jobs
 keep-going no-run nocapture show-output test-threads ignored exact include-ignored race cover covermode
 coverprofile count short failfast mod trimpath diff select ignore statistics show-source show-fixes unsafe-fixes
-preview exit-zero cov cov-report maxfail lf ff last-failed failed-first capture tb durations no-header
+preview exit-zero all-targets no-root all-files no-restore output-on-failure noEmit cov cov-report maxfail lf ff last-failed failed-first capture tb durations no-header
 disable-warnings strict-markers pdb exitfirst rootdir junitxml html log-level fix-dry-run cache-location ext
 no-eslintrc report-unused-disable-directives write list-different ignore-path no-error-on-unmatched-pattern pretty
 incremental composite declaration skip-lib-check no-emit sourcemap minify bundle outdir outfile watch-all

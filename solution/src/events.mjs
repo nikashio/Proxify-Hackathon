@@ -209,7 +209,10 @@ export async function onSessionStart(input, ctx, j) {
   removeStaleSessions(ctx.dataDir, input.session_id, staleScratchMs());
   purgeOldLearned(ctx.projectDir);
   const { runCheck, brokenAnchor, waitingBranch } = await loadCheck();
-  if (input.source === 'compact' || input.source === 'clear') {
+  if (input.source === 'clear') {
+    // a cleared conversation starts over: its scratch (shown list, recent failures, counts) goes
+    deleteState(ctx.dataDir, input.session_id);
+  } else if (input.source === 'compact') {
     const state = loadState(ctx.dataDir, input.session_id);
     if (state.injected.length) {
       state.injected = [];
@@ -1155,7 +1158,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
   state.seq += 1;
   const tool = input.tool_name ?? '';
   // a secret the command carries is removed from the error too, where it may be echoed back ("Invalid key <value>")
-  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir, head(command, 500)), 60);
+  const error = clip(redact(head(typeof input.error === 'string' ? input.error : '', 60), ctx.projectDir, command.slice(0, 8192)), 60);
   if (tool === 'Bash' && command) announceCli(ctx, state, command, j);
   if (tool === 'Bash' && command && runsNsitRemember(command)) {
     // a refused nsit remember (duplicate, conflict) still counts as handled at Stop
