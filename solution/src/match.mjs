@@ -1164,8 +1164,8 @@ export function runsItsInstead(guard, command) {
  * it replaces did not (an edit of a line that already breaks the rule adds nothing).
  * @param {Memory[]} memories
  * @param {string} toolName
- * @param {{ command?: string, rel?: string | null, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ownNsit?: boolean, text?: string, oldText?: string }} subject
- *   `ownNsit`: the command is nothing but this plugin's own CLI; `projectDir` (and `cwd` for a Bash command) lets a guard read the script files a command runs and follow the disk's letter case
+ * @param {{ command?: string, rel?: string | null, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ownNsit?: boolean, text?: string, oldText?: string, ignoreContent?: boolean }} subject
+ *   `ownNsit`: the command is nothing but this plugin's own CLI; `projectDir` (and `cwd` for a Bash command) lets a guard read the script files a command runs and follow the disk's letter case; `ignoreContent`: match file guards by path alone (for path-only `nsit context --path`)
  * @returns {Memory[]}
  */
 export function firingGuards(memories, toolName, subject) {
@@ -1188,7 +1188,7 @@ export function firingGuards(memories, toolName, subject) {
     }
     /** @param {string} rel */
     const applies = (rel) => timedTest(g.pattern, rel, fold ? 'i' : '') && (!subject.exists || subject.exists(rel) || !editOnlyBan(m.rule));
-    if (isFileTool) return subject.rel != null && applies(subject.rel) && (!g.content || addsMatch(g.content, subject.text ?? '', subject.oldText ?? ''));
+    if (isFileTool) return subject.rel != null && applies(subject.rel) && (!g.content || !!subject.ignoreContent || addsMatch(g.content, subject.text ?? '', subject.oldText ?? ''));
     // a shell write shows only its command: the text it writes is somewhere in it
     if (toolName === 'Bash') return (subject.writes ?? []).some(applies) && (!g.content || timedTest(g.content, subject.command ?? ''));
     return false;

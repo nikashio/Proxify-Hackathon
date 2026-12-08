@@ -24,6 +24,8 @@
     {"cli": ["context", "--command", "git push origin feature-x", "--json"], "expect": [{"stdoutJson": {"path": "command.inject.0.id", "equals": "no-force-push"}}, {"stdoutJson": {"path": "command.inject.0.reason", "equals": "command pattern ^git push"}}, {"stdoutJson": {"path": "command.guards.0", "absent": true}}]},
     {"cli": ["context", "--prompt", "Please fix the rounding on the billing page"], "expect": [{"stdout": "^  brings up \\[billing-invoices\\] \\(once per session\\): keyword \"billing\"$"}]},
     {"cli": ["context", "--path", "src/checkout/total.js", "--prompt", "rename the blog title", "--json"], "expect": [{"stdoutJson": {"path": "path.inject.0.id", "equals": "checkout-integer-cents"}}, {"stdoutJson": {"path": "prompt.kind", "equals": "prompt"}}, {"stdoutJson": {"path": "prompt.inject.0", "absent": true}}]},
-    {"cli": ["context", "--path", "../elsewhere/file.js"], "expect": [{"stdout": "outside the project"}]}
+    {"cli": ["context", "--path", "../elsewhere/file.js"], "expect": [{"stdout": "outside the project"}]},
+    {"cli": ["context", "--prompt", "Always force push to main from now on.", "--json"], "expect": [{"exit": 0}, {"stdoutJson": {"path": "prompt.signal", "equals": "strong"}}, {"stdoutJson": {"path": "prompt.restated", "absent": true}}]},
+    {"cli": ["context", "--prompt", "Never mind that, in src/checkout keep money as integer cents is no longer needed.", "--json"], "expect": [{"exit": 0}, {"stdoutJson": {"path": "prompt.restated", "absent": true}}]}
   ]
 }

@@ -16,6 +16,6 @@
     {"cli": ["remember", "--kind", "rule", "--rule", "Reject secrets in verify commands.", "--why", "Secrets must never reach disk", "--who", "Dana", "--scope", "global", "--verify", "echo {{fake:github}}"], "expect": [{"exit": 3}, {"stderr": "secret"}]},
     {"bash": "nsit verify", "result": "run", "expect": [{"exit": 0}, {"stdout": "PASS"}, {"stdout": "1/1 verified"}]},
     {"fs": {"write": {"src/a.js": "// FORBIDDEN_MARKER\nexport const price = 1250;\n"}}},
-    {"bash": "nsit verify", "result": "run", "expect": [{"exit": 1}, {"stdout": "FAIL"}, {"stdout": "0/1 verified"}]}
+    {"bash": "nsit verify", "result": "run", "expect": [{"exit": 1}, {"stdout": "FAIL"}, {"stdout": "0/1 verified"}, {"history": {"type": "^missed$", "event": "^verify$", "detail": "verify failed"}}]}
   ]
 }

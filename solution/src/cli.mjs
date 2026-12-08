@@ -797,7 +797,6 @@ function cmdPrune(args, ctx) {
   const candidates = [];
   /** @type {{ id: string, reason: string }[]} */
   const kept = [];
-  const j = new Journal(ctx.projectDir, 'cli', 'cli', 'prune');
   for (const m of active) {
     const recalls = recallCounts.get(m.id) ?? 0;
     if (recalls > 0) continue;
@@ -817,7 +816,7 @@ function cmdPrune(args, ctx) {
     if (apply) {
       const reason = `unused: 0 recalls across ${sessions.size} session${sessions.size === 1 ? '' : 's'} (${ageDays}d)`;
       updateMemory(m, (x) => { x.status = 'retired'; x.retiredReason = reason; });
-      j.log('retired', [m.id], reason);
+      record('retired', [m.id], reason);
       retired = true;
     }
     candidates.push({ id: m.id, when: m.when, ageDays, sessionsSince: sessions.size, recalls, rule: redact(m.rule, ctx.projectDir), retired });
@@ -849,7 +848,6 @@ function cmdVerify(args, ctx) {
 
   /** @type {{ id: string, verify: string, pass: boolean, exit: number, output: string }[]} */
   const results = [];
-  const j = new Journal(ctx.projectDir, 'cli', 'cli', 'verify');
   for (const m of list) {
     const cmd = m.verify ?? '';
     const r = spawnSync('sh', ['-c', cmd], { cwd: ctx.projectDir, encoding: 'utf8', timeout: 15000 });
@@ -857,7 +855,7 @@ function cmdVerify(args, ctx) {
     const rawOut = `${r.stdout || ''}\n${r.stderr || ''}`.trim().split(/\r?\n/).find((l) => l.trim()) ?? '';
     const output = redact(clip(rawOut, 160), ctx.projectDir);
     results.push({ id: m.id, verify: redact(cmd, ctx.projectDir), pass, exit: r.status ?? 1, output });
-    if (!pass) j.log('missed', [m.id], `verify failed: ${clip(redact(cmd, ctx.projectDir), 80)}`);
+    if (!pass) record('missed', [m.id], `verify failed: ${clip(redact(cmd, ctx.projectDir), 80)}`);
   }
 
   const failed = results.filter((r) => !r.pass);

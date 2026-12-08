@@ -19,6 +19,6 @@
     {"sessionStart": {"source": "startup"}, "session": "s2"},
     {"edit": {"file": "src/checkout/total.js", "old": "1", "new": "2"}, "session": "s2", "expect": [{"context": "integer cents"}]},
     {"bash": "nsit prune --days 1 --sessions 2", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"stdout": "forgotten-legacy-module"}, {"stdout": "^(?![\\s\\S]*checkout-cents)"}, {"memory": {"id": "^forgotten-legacy-module$", "status": "^active$"}}]},
-    {"bash": "nsit prune --days 1 --sessions 2 --apply", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"stdout": "RETIRED forgotten-legacy-module"}, {"memory": {"id": "^forgotten-legacy-module$", "status": "^retired$"}}, {"memory": {"id": "^checkout-cents$", "status": "^active$"}}]}
+    {"bash": "nsit prune --days 1 --sessions 2 --apply", "session": "s2", "result": "run", "expect": [{"exit": 0}, {"stdout": "RETIRED forgotten-legacy-module"}, {"memory": {"id": "^forgotten-legacy-module$", "status": "^retired$"}}, {"memory": {"id": "^checkout-cents$", "status": "^active$"}}, {"history": {"type": "^retired$", "event": "^prune$", "ids": "forgotten-legacy-module"}}]}
   ]
 }

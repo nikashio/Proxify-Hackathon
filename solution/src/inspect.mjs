@@ -15,10 +15,10 @@ import { untilMet, brokenAnchor, waitingBranch } from './check.mjs';
 import { readHistory } from './history.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
 import { readLessons, readFailures, earlierFailures, repeatedFailure, currentShape, knownWords, lessonProposalText, failureProposalText, proposalState, day } from './learned.mjs';
-import { contradicts } from './lint.mjs';
+import { contradicts, polarConflict } from './lint.mjs';
 import { redact } from './secrets.mjs';
 import { clip, durableSignal, extractUserPrompt, restates } from './text.mjs';
-import { secretWriteDenial } from './events.mjs';
+import { secretWriteDenial, REVERSAL_CUE } from './events.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 
@@ -112,6 +112,7 @@ export function statusLines(s) {
  * @property {string} where             for an instruction-file guard, the file and line of its rule
  * @property {string} tool
  * @property {string} pattern
+ * @property {string} [content]
  * @property {'warn' | 'block'} action  what this call would get
  * @property {number} strike            the strike this call would count
  * @property {string} rule
@@ -210,7 +211,10 @@ function guardHit(m, from) {
   const strike = totalStrikes(m) + 1;
   const block = guardMode({ ...m, localStrikes: (m.localStrikes || 0) + 1 }) === 'block';
   const g = m.guard ?? { tool: 'Bash', pattern: '', mode: 'watch', instead: '' };
-  return { id: m.id, from, where: from === 'memory' ? '' : m.who, tool: g.tool, pattern: g.pattern, action: block ? 'block' : 'warn', strike, rule: clip(m.rule, 160), instead: clip(g.instead, 160) };
+  /** @type {GuardHit} */
+  const hit = { id: m.id, from, where: from === 'memory' ? '' : m.who, tool: g.tool, pattern: g.pattern, action: block ? 'block' : 'warn', strike, rule: clip(m.rule, 160), instead: clip(g.instead, 160) };
+  if (g.content) hit.content = g.content;
+  return hit;
 }
 
 /**
@@ -219,7 +223,7 @@ function guardHit(m, from) {
  * @param {Map<Memory, Memory>} original
  * @param {Memory[]} docGuards
  * @param {string} tool
- * @param {{ command?: string, rel?: string, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string }} subject
+ * @param {{ command?: string, rel?: string, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ignoreContent?: boolean }} subject
  * @param {string} projectDir
  * @returns {{ hits: GuardHit[], skipped: Skipped[] }}
  */
@@ -247,7 +251,7 @@ function explainPath(projectDir, cwd, given) {
   }
   const { clones, original } = asActive(all);
   const active = all.filter((m) => m.status === 'active');
-  const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Edit', { rel, exists: (r) => fs.existsSync(path.join(projectDir, r)), projectDir }, projectDir);
+  const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Edit', { rel, exists: (r) => fs.existsSync(path.join(projectDir, r)), projectDir, ignoreContent: true }, projectDir);
   r.guards = guards.hits;
   const guardIds = new Set(guards.hits.map((g) => g.id));
   const scoped = partition(memoriesForRelPaths(clones, [rel]).filter((m) => !m.scope.global), original, projectDir);
@@ -373,7 +377,9 @@ function explainPrompt(projectDir, given) {
   const text = prompt.slice(0, 4000);
   const signal = durableSignal(text);
   if (signal) r.signal = signal;
-  const again = signal ? active.find((m) => restates(m.rule, text) && !contradicts(m.rule, text) && !wouldDrop(m, projectDir)) : undefined;
+  const again = signal && !REVERSAL_CUE.test(text)
+    ? active.find((m) => restates(m.rule, text) && !contradicts(m.rule, text) && !polarConflict(m.rule, text) && !wouldDrop(m, projectDir))
+    : undefined;
   if (again) r.restated = again.id;
   return r;
 }
@@ -414,7 +420,7 @@ export function contextLines(list, projectDir) {
     lines.push(`${r.kind} ${r.subject}`);
     if (r.note) lines.push(`  ${r.note}`);
     for (const g of r.guards) {
-      const on = r.kind === 'path' ? 'an edit of it' : 'it';
+      const on = r.kind === 'path' ? (g.content ? `an edit of it adding ${g.content}` : 'an edit of it') : 'it';
       const what = g.action === 'block' ? `would block ${on} (strike ${g.strike})` : `would warn on ${on} (strike ${g.strike}; the next match is blocked)`;
       lines.push(`  guard [${g.id}] ${what}: ${g.from === 'memory' ? `${g.tool} pattern ${g.pattern}` : `the rule at ${g.where}, ${g.tool} pattern ${g.pattern}`}`);
       lines.push(`    "${g.rule}"${g.instead ? ` Instead: ${g.instead}` : ''}`);

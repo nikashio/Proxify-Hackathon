@@ -16,6 +16,7 @@
   },
   "steps": [
     {"cli": ["remember", "--kind", "rule", "--rule", "In src/payment we only log through the pino logger exported from logger.js, never console.log.", "--why", "console output there loses the trace and span ids", "--who", "Dana", "--paths", "src/payment"], "expect": [{"exit": 0}]},
+    {"cli": ["context", "--path", "src/payment/charge.js"], "expect": [{"exit": 0}, {"stdout": "would warn on an edit of it adding .*console.*log"}]},
     {"edit": {"file": "src/payment/charge.js", "old": "  return request.amount;", "new": "  return request.amount * 1;"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
     {"edit": {"file": "src/checkout/cart.js", "old": "  return [];", "new": "  console.log('cart');\n  return [];"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
     {"edit": {"file": "src/payment/legacy.js", "old": "  console.log('legacy');", "new": "  console.log('legacy path');"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
