@@ -4,7 +4,7 @@ can you read proxofy slack
 
 **What I did:**
 
-I loaded the Slack connector and listed the channels I can see. All 26 belong to the Security Camera Warehouse workspace. A channel search for "proxify" found nothing. I read no messages.
+I loaded the Slack connector and listed the channels I can see. All 26 belong to the [removed] workspace. A channel search for "proxify" found nothing. I read no messages.
 
 **Files changed:** none
 
