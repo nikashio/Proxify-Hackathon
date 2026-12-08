@@ -28,7 +28,7 @@ import { writeAtomic } from './store.mjs';
 
 /**
  * @typedef {object} PendingFlag
- * @property {'decision' | 'lesson'} kind
+ * @property {'decision'} kind
  * @property {string} detail   redacted, short
  */
 

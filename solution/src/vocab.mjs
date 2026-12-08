@@ -22,10 +22,10 @@ why link unlink pack version help info validate verify sign task do open close e
 cherry-pick bisect blame branch remote worktree submodule grep am inspect kill cp top stats system builder buildx
 context manifest save load rmi port-forward rollout scale expose patch label explain wait proxy events cluster-info
 use-context pods pod services service svc deployments deployment nodes node namespaces namespace ns configmaps
-ingress jobs job cronjobs clippy doc vet mod tidy work env tool download vendor restore assemble compile package
-verify site all default shell console runner routes credentials assets lock self pip venv python tree freeze wheel
-cache dedupe whoami fund doctor dlx why workspace workspaces upgrade-interactive binstubs repo history
-dependency template rollback rollouts output state workspace providers refresh fix metadata pr issue issues run-script
+ingress jobs job cronjobs clippy vet mod tidy work env tool download vendor assemble compile package
+site all default shell console runner routes credentials assets lock self pip venv python freeze wheel
+cache dedupe whoami fund doctor dlx workspace workspaces upgrade-interactive binstubs repo history
+dependency template rollback rollouts output state providers refresh fix metadata pr issue issues run-script
 workflow workflows api gist browse codespace secret secrets search checks s3 ec2 iam lambda ecs ecr sts
 cloudformation ssm functions app apps projects project account group vm webapp storage functionapp aks acr
 keyvault launch machines releases tail kv d1 r2 db dump format-check typecheck type-check e2e unit integration

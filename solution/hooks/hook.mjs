@@ -6,7 +6,7 @@
 
 import { handlers } from '../src/events.mjs';
 import { runContext } from '../src/context.mjs';
-import { appendHistory } from '../src/history.mjs';
+import { appendHistory, shortSession } from '../src/history.mjs';
 
 /** @typedef {import('../src/types.mjs').HookInput} HookInput */
 /** @typedef {import('../src/types.mjs').RunContext} RunContext */
@@ -52,7 +52,7 @@ main().catch((err) => {
   try {
     if (current) {
       const { input, ctx } = current;
-      const session = typeof input.session_id === 'string' && input.session_id ? input.session_id.slice(0, 8) : 'unknown';
+      const session = shortSession(input);
       // the message may quote input (a command, a path): only the error's class is kept
       const kind = err instanceof Error && /^[A-Z][A-Za-z]{2,30}$/.test(err.name) ? err.name : 'Error';
       appendHistory(ctx.projectDir, [{ t: new Date().toISOString(), session, via: 'hook', event: input.hook_event_name, type: 'error', detail: `hook crashed (${kind})` }]);

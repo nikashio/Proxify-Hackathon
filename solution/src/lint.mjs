@@ -4,7 +4,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories } from './store.mjs';
-import { tokenSet, jaccard, shared, nearDuplicate, sameTopic } from './text.mjs';
+import { tokenSet, jaccard, shared, nearDuplicate, sameTopic, escapeRegExp } from './text.mjs';
+import { SKIP_DIRS as WALK_SKIP_DIRS, ruleMarkdownFiles } from './walk.mjs';
+
+/** @typedef {import('./types.mjs').Memory} Memory */
 
 /**
  * @typedef {object} InstructionLine
@@ -21,7 +24,7 @@ import { tokenSet, jaccard, shared, nearDuplicate, sameTopic } from './text.mjs'
  * @property {string} [scope]    for a memory: "global" or "scoped"
  */
 
-const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', 'vendor', '.next', 'coverage', 'target', '.venv', 'venv', '__pycache__', '.cache']);
+const SKIP_DIRS = new Set([...WALK_SKIP_DIRS, 'coverage', '.cache']);
 const MAX_DEPTH = 6;
 
 /**
@@ -64,28 +67,17 @@ function instructionPaths(projectDir) {
     }
   };
   walk(projectDir, 0);
-  const rulesDir = path.join(projectDir, '.claude', 'rules');
-  /** @param {string} dir */
-  const walkRules = (dir) => {
-    /** @type {fs.Dirent[]} */
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) walkRules(full);
-      else if (e.isFile() && e.name.endsWith('.md')) out.push(full);
-    }
-  };
-  walkRules(rulesDir);
+  out.push(...ruleMarkdownFiles(projectDir));
   return [...new Set(out)].sort();
 }
 
 /**
  * Instruction files plus non-retired memory files.
  * @param {string} projectDir
+ * @param {Memory[]} [memories]  pre-loaded store (avoids re-reading)
  * @returns {InstructionFile[]}
  */
-export function instructionFiles(projectDir) {
+function instructionFiles(projectDir, memories) {
   /** @type {InstructionFile[]} */
   const files = [];
   for (const abs of instructionPaths(projectDir)) {
@@ -93,7 +85,7 @@ export function instructionFiles(projectDir) {
       files.push({ file: rel(projectDir, abs), lines: fs.readFileSync(abs, 'utf8').split(/\r?\n/), memory: false });
     } catch { /* unreadable */ }
   }
-  for (const m of loadMemories(projectDir)) {
+  for (const m of memories ?? loadMemories(projectDir)) {
     if (m.status === 'retired') continue;
     try {
       files.push({ file: rel(projectDir, m.file), lines: fs.readFileSync(m.file, 'utf8').split(/\r?\n/), memory: true, scope: m.scope.global ? 'global' : 'scoped' });
@@ -107,7 +99,7 @@ export function instructionFiles(projectDir) {
  * @param {InstructionFile} f
  * @returns {InstructionLine[]}
  */
-export function instructionLines(f) {
+function instructionLines(f) {
   /** @type {InstructionLine[]} */
   const out = [];
   let inFence = false;
@@ -273,7 +265,7 @@ function diffPair(useWords, avoidWords) {
  * @param {string} rule
  * @returns {Replacement[]}
  */
-export function replacements(rule) {
+function replacements(rule) {
   /** @type {Replacement[]} */
   const out = [];
   for (const clause of rule.split(/[.;:!?\n]+/)) {
@@ -309,14 +301,6 @@ export function replacements(rule) {
 }
 
 /**
- * @param {string} s
- * @returns {string}
- */
-function esc(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
  * Does an instruction line tell the reader to use `tool` (in backticks, or "use/run/with tool"),
  * without negating it?
  * @param {string} text
@@ -324,7 +308,7 @@ function esc(s) {
  * @returns {boolean}
  */
 function tellsToUse(text, tool) {
-  const t = esc(tool);
+  const t = escapeRegExp(tool);
   const uvPip = tool === 'pip' ? String.raw`(?<!\buv\s)` : '';
   const word = new RegExp(`${uvPip}(?<![\\w@./-])${t}${TOOL_END}`, 'i');
   const inTicks = (text.match(/`[^`]+`/g) ?? []).some((span) => word.test(span));
@@ -332,6 +316,19 @@ function tellsToUse(text, tool) {
   const m = phrase.exec(text) ?? (inTicks ? word.exec(text) : null);
   if (!m) return false;
   return !NEGATION_BEFORE.test(text.slice(0, m.index)) && !SCENARIO_BEFORE.test(text.slice(0, m.index)) && !reportsTrouble(text, m.index + m[0].length);
+}
+
+/**
+ * Does `line` prescribe an avoided tool from `reps` without naming its replacement?
+ * @param {{ use: string, avoid: string }[]} reps
+ * @param {string} line
+ * @returns {boolean}
+ */
+function conflictsWithReps(reps, line) {
+  return reps.some((r) => {
+    const usesNew = new RegExp(`(?<![\\w@./-])${escapeRegExp(r.use)}(?![\\w@/-])`, 'i').test(line);
+    return !usesNew && tellsToUse(line, r.avoid);
+  });
 }
 
 /**
@@ -348,11 +345,7 @@ export function conflictsFor(projectDir, rule) {
   for (const f of instructionFiles(projectDir)) {
     if (f.memory) continue;
     for (const l of instructionLines(f)) {
-      const conflict = reps.some((r) => {
-        const usesNew = new RegExp(`(?<![\\w@./-])${esc(r.use)}(?![\\w@/-])`, 'i').test(l.text);
-        return !usesNew && tellsToUse(l.text, r.avoid);
-      });
-      if (conflict) hits.push(l);
+      if (conflictsWithReps(reps, l.text)) hits.push(l);
     }
   }
   return hits;
@@ -366,10 +359,7 @@ export function conflictsFor(projectDir, rule) {
  * @returns {boolean}
  */
 export function replacementConflict(rule, line) {
-  return replacements(rule).some((r) => {
-    const usesNew = new RegExp(`(?<![\\w@./-])${esc(r.use)}(?![\\w@/-])`, 'i').test(line);
-    return !usesNew && tellsToUse(line, r.avoid);
-  });
+  return conflictsWithReps(replacements(rule), line);
 }
 
 /**
@@ -401,7 +391,7 @@ export function contradicts(rule, text) {
   if (reps.some((r) => said.some((p) => p.use === r.avoid || p.avoid === r.use))) return true;
   const avoided = avoidedTools(text);
   if (reps.some((r) => avoided.has(r.use))) return true;
-  return replacementConflict(rule, text) || replacementConflict(text, rule);
+  return conflictsWithReps(reps, text) || conflictsWithReps(said, rule);
 }
 
 /** @typedef {InstructionLine & { scope?: string }} ScopedLine */
@@ -428,14 +418,17 @@ function exempt(a, b) {
  * @returns {string[]}
  */
 export function lint(projectDir) {
-  const files = instructionFiles(projectDir);
+  const allMemories = loadMemories(projectDir);
+  const files = instructionFiles(projectDir, allMemories);
   /** @type {string[]} */
   const findings = [];
   for (const f of files) {
     const count = f.lines[f.lines.length - 1] === '' ? f.lines.length - 1 : f.lines.length;
     if (!f.memory && count > 200) findings.push(`${f.file}: too-long: ${count} lines (over 200); split it or move scoped rules into memories`);
   }
-  const lines = files.flatMap((f) => instructionLines(f).map((l) => ({ ...l, scope: f.scope }))).map((l) => ({ ...l, body: stripBullet(l.text), set: tokenSet(stripBullet(l.text)) }));
+  const parsed = files.map((f) => ({ f, items: instructionLines(f) }));
+  const lines = parsed.flatMap(({ f, items }) => items.map((l) => ({ ...l, scope: f.scope, body: stripBullet(l.text) })));
+  const docLines = parsed.filter(({ f }) => !f.memory).flatMap(({ items }) => items);
   const where = (/** @type {InstructionLine} */ l) => `${l.file}:${l.line}`;
 
   // duplicates
@@ -467,7 +460,7 @@ export function lint(projectDir) {
   }
 
   // two active memories that replace each other's tool (a global and a narrower one is an override)
-  const active = loadMemories(projectDir).filter((m) => m.status === 'active');
+  const active = allMemories.filter((m) => m.status === 'active');
   for (let i = 0; i < active.length; i++) {
     for (let j = 0; j < i; j++) {
       const a = active[j];
@@ -493,10 +486,13 @@ export function lint(projectDir) {
   }
 
   // active memories that replace a tool an instruction line still prescribes
-  for (const m of loadMemories(projectDir)) {
-    if (m.status !== 'active') continue;
-    for (const l of conflictsFor(projectDir, m.rule)) {
-      findings.push(`${where(l)}: contradiction: conflicts with memory ${m.id} ("${m.rule.replace(/\s+/g, ' ').slice(0, 80)}"); replace this line`);
+  for (const m of active) {
+    const reps = replacements(m.rule);
+    if (!reps.length) continue;
+    for (const l of docLines) {
+      if (conflictsWithReps(reps, l.text)) {
+        findings.push(`${where(l)}: contradiction: conflicts with memory ${m.id} ("${m.rule.replace(/\s+/g, ' ').slice(0, 80)}"); replace this line`);
+      }
     }
   }
 

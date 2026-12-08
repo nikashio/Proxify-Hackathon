@@ -20,22 +20,22 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { tierPath, ensureLocalExcluded, writeAtomic } from './store.mjs';
+import { localFile, ensureLocalExcluded, writeAtomic } from './store.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { parseCommand, commandHeads } from './shell.mjs';
-import { stripHeredocs } from './text.mjs';
+import { stripHeredocs, fnv1a } from './text.mjs';
 import { readHistory } from './history.mjs';
 import { proposalId } from './proposals.mjs';
 import { SUBCOMMANDS, KNOWN_BINS, KNOWN_PROGRAMS, MULTI_PURPOSE, INTERPRETERS, FLAG_NAMES, OPTION_VALUES, BUILTIN_AGENTS, MCP_SERVERS, MCP_WORDS } from './vocab.mjs';
 
-export const LESSONS_FILE = 'lessons.jsonl';
-export const FAILURES_FILE = 'failures.jsonl';
+const LESSONS_FILE = 'lessons.jsonl';
+const FAILURES_FILE = 'failures.jsonl';
 /** A candidate or a failure not seen for this long no longer counts and is dropped on the next write. */
-export const LEARNED_MAX_DAYS = 30;
+const LEARNED_MAX_DAYS = 30;
 /** Lesson candidates kept, newest first. */
 const MAX_LESSONS = 100;
 /** Above this size failures.jsonl keeps only its newest half. */
-export const FAILURES_MAX_BYTES = 64 * 1024;
+const FAILURES_MAX_BYTES = 64 * 1024;
 /** Sessions remembered per candidate. */
 const MAX_SESSIONS = 10;
 /** Format of the lines written now; a line without it (an older format, with looser shapes) is ignored and dropped. */
@@ -94,8 +94,8 @@ const AGENT_TYPE = /^[a-z][a-z0-9:-]{1,40}$/;
 
 /**
  * What the next positional word after `<program> <word>` is: a package script, a binary
- * (shaped as its own program, one level), a script file, or a second subcommand.
- * @type {Record<string, Record<string, 'script' | 'bin' | 'file' | 'sub2'>>}
+ * (shaped as its own program, one level), or a script file.
+ * @type {Record<string, Record<string, 'script' | 'bin' | 'file'>>}
  */
 const RUNNER_FORMS = {
   npm: { run: 'script', 'run-script': 'script', exec: 'bin' },
@@ -140,7 +140,6 @@ const base = (p) => p.replace(/^.*\//, '');
  * @property {(name: string) => boolean} script   a script of the nearest package.json
  * @property {(runner: string, name: string) => boolean} target  a make target, just recipe or task
  * @property {(text: string) => string | null} file  a script file an interpreter runs, by its basename
- * @property {(name: string) => boolean} known  a name some stored shape already holds (loose only)
  */
 
 /**
@@ -237,7 +236,6 @@ function repoNames(where) {
       }
       return null;
     },
-    known: () => false,
   };
 }
 
@@ -255,7 +253,6 @@ function storedNames(known) {
     script: (name) => known.has(name),
     target: (_runner, name) => known.has(name),
     file: (text) => (known.has(base(text)) ? base(text) : null),
-    known: (name) => known.has(name),
   };
 }
 
@@ -456,7 +453,7 @@ export function commandShape(command, where) {
  * @param {ReadonlySet<string>} known  words of the stored shapes (`knownWords`)
  * @returns {string | null}
  */
-export function looseShape(command, known) {
+function looseShape(command, known) {
   return buildShape(command, storedNames(known))?.words.join(' ') ?? null;
 }
 
@@ -646,7 +643,7 @@ export function shapeSource(ti) {
  * @returns {string}
  */
 function filePath(projectDir, name) {
-  return path.join(tierPath(projectDir, 'local'), name);
+  return localFile(projectDir, name);
 }
 
 /**
@@ -951,13 +948,7 @@ export function learnedSuggestion(text, sessions) {
  * @returns {string}
  */
 export function learnedKey(kind, parts) {
-  const text = parts.join('\n');
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return `${kind}:${h.toString(16)}`;
+  return `${kind}:${fnv1a(parts.join('\n')).toString(16)}`;
 }
 
 /**

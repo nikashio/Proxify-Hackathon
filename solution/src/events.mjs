@@ -5,10 +5,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR, switchOn } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -63,14 +63,8 @@ function context(event, text) {
   return { hookSpecificOutput: { hookEventName: event, additionalContext: text } };
 }
 
-/**
- * @param {string} s
- * @returns {string}
- */
-function sentence(s) {
-  const t = (s || '').replace(/\s+/g, ' ').trim();
-  return !t || /[.!?]$/.test(t) ? t : t + '.';
-}
+/** Most recent memories first. */
+const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
 
 /**
  * One line for a memory: rule and why, optionally who and when.
@@ -129,7 +123,7 @@ function markShown(state, input, id) {
  */
 function injectWithinBudget(list, state, input) {
   if (!list.length) return { lines: [], shown: [], deferred: [] };
-  const sorted = [...list].sort((x, y) => (y.when || '').localeCompare(x.when || ''));
+  const sorted = [...list].sort(byWhen);
   const lines = ['Project memory:'];
   let used = 100;
   for (const m of sorted) {
@@ -211,7 +205,7 @@ function staleScratchMs() {
 }
 
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and review lines (bounded). */
-export async function onSessionStart(input, ctx, j) {
+async function onSessionStart(input, ctx, j) {
   // scratch of sessions that never reached SessionEnd, untouched for a day; and learned lines of an older format
   removeStaleSessions(ctx.dataDir, input.session_id, staleScratchMs());
   purgeOldLearned(ctx.projectDir);
@@ -231,7 +225,6 @@ export async function onSessionStart(input, ctx, j) {
   // written now, so the proposal read below already sees its starter rule
   const firstRun = input.source === 'startup' && !memories.length && !historySize(ctx.projectDir) && (await loadFirstRun()).firstRunHint(ctx.projectDir, j);
   if (firstRun) j.flush();
-  const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
   const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
   const review = memories.filter((m) => m.status === 'stale' || waitingBranch(m, ctx.projectDir)).sort(byWhen);
   let used = PROTOCOL.length + 200;
@@ -268,9 +261,10 @@ export async function onSessionStart(input, ctx, j) {
   }
   // a waiting proposal is mentioned at the start of 3 sessions, then only `nsit proposals`, status
   // and the review show it: a reminder that never stops reads as a nag
+  const history = readHistory(ctx.projectDir);
   /** @type {Map<string, Set<string>>} */
   const remindedIn = new Map();
-  for (const e of readHistory(ctx.projectDir)) {
+  for (const e of history) {
     if (e.type !== 'reminded' || !Array.isArray(e.ids)) continue;
     for (const id of e.ids) {
       const seen = remindedIn.get(id) ?? new Set();
@@ -278,7 +272,7 @@ export async function onSessionStart(input, ctx, j) {
       remindedIn.set(id, seen);
     }
   }
-  const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts)
+  const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts, undefined, history)
     .filter((p) => (remindedIn.get(p.id)?.size ?? 0) < PROPOSAL_REMINDERS || remindedIn.get(p.id)?.has(shortSession(input)));
   if (proposals.length) j.log('reminded', proposals.map((p) => p.id), `${proposals.length} waiting proposal${proposals.length === 1 ? '' : 's'} mentioned at session start`);
   if (proposals.length) {
@@ -303,7 +297,7 @@ export async function onSessionStart(input, ctx, j) {
   const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
   /** @type {Map<string, string>} */
   const reversed = new Map();
-  for (const e of readHistory(ctx.projectDir)) {
+  for (const e of history) {
     const id = e.type === 'outdated' ? e.ids?.[0] : undefined;
     if (!id || Date.parse(e.t) < dayAgo) continue;
     const m = memories.find((x) => x.id === id && x.status === 'active');
@@ -326,8 +320,7 @@ export async function onSessionStart(input, ctx, j) {
 const SUBAGENT_START_MAX_CHARS = 900 * 4;
 
 /** @type {Handler} Give a starting subagent the active global memories (SessionStart context does not reach it). */
-export async function onSubagentStart(input, ctx, j) {
-  const byWhen = (/** @type {Memory} */ x, /** @type {Memory} */ y) => (y.when || '').localeCompare(x.when || '');
+async function onSubagentStart(input, ctx, j) {
   const globals = loadMemories(ctx.projectDir).filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
   if (!globals.length) return undefined;
   const { stillActive } = await loadCheck();
@@ -513,7 +506,7 @@ function restatedLine(m) {
 }
 
 /** @type {Handler} Inject prompt-scoped memories; flag durable decisions. */
-export async function onUserPromptSubmit(input, ctx, j) {
+async function onUserPromptSubmit(input, ctx, j) {
   // strip app reminders and unwrap harness prompt envelopes so only the user's words are checked
   const userPrompt = extractUserPrompt(typeof input.prompt === 'string' ? input.prompt : '');
   const state = loadState(ctx.dataDir, input.session_id);
@@ -633,12 +626,7 @@ export function secretWriteDenial(tool, ti, ctx, cwd) {
  * @returns {string}
  */
 function commandKey(command) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < command.length; i++) {
-    h ^= command.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return `${h.toString(16)}-${command.length}`;
+  return `${fnv1a(command).toString(16)}-${command.length}`;
 }
 
 /**
@@ -687,30 +675,6 @@ function announceCli(ctx, state, command, j) {
   for (const part of cliNoticeParts(readHistory(ctx.projectDir, offset).filter((e) => e.via === 'cli'))) j.say(part);
 }
 
-/** Folder -> whether its volume ignores letter case, cached for the life of the hook. */
-/** @type {Map<string, boolean>} */
-const caseFolds = new Map();
-
-/**
- * Does the volume holding this existing folder ignore letter case (macOS and Windows
- * defaults)? The folder reached with every letter's case flipped is then the same inode.
- * @param {string} dir
- * @returns {boolean}
- */
-function foldsCase(dir) {
-  let v = caseFolds.get(dir);
-  if (v === undefined) {
-    const flipped = dir.replace(/[a-z]/gi, (ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase()));
-    try {
-      const a = fs.statSync(dir);
-      const b = flipped === dir ? a : fs.statSync(flipped);
-      v = flipped !== dir && a.ino === b.ino && a.dev === b.dev;
-    } catch { v = false; }
-    caseFolds.set(dir, v);
-  }
-  return v;
-}
-
 /**
  * Canonical absolute path for comparing memory file targets the way the file system does:
  * symlinks resolved (/var vs /private/var), and lower-cased on a volume that ignores
@@ -736,8 +700,7 @@ function canonical(p) {
  * @returns {boolean}
  */
 function declaresId(text, id) {
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`id:[ \\t]*["']?${escaped}(?![\\w-])`).test(text);
+  return new RegExp(`id:[ \\t]*["']?${escapeRegExp(id)}(?![\\w-])`).test(text);
 }
 
 /**
@@ -1004,7 +967,7 @@ function allowNsit(text) {
 const QUOTE_TRAP = 'Not run, nothing was saved: the shell would run the backticks or expand the $ in this command instead of saving them as text. Run the same nsit command again with that text in single quotes (\'...\'), or leave the backticks and the $ out.';
 
 /** @type {Handler} Secret write guard; protect active guarded memories; inject scoped memories once per session; enforce guards. */
-export async function onPreToolUse(input, ctx, j) {
+async function onPreToolUse(input, ctx, j) {
   const tool = input.tool_name ?? '';
   if (tool === 'Agent' || tool === 'Task') return onAgentPreToolUse(input, ctx, j);
   const ti = input.tool_input ?? {};
@@ -1021,13 +984,13 @@ export async function onPreToolUse(input, ctx, j) {
   const canGuardTool = tool === 'Bash' || (tool !== 'Read' && FILE_TOOLS.includes(tool));
   const docGuards = canGuardTool ? claudeMdGuards(ctx.projectDir, active) : [];
   // checked only once nothing denied the call: an allow never overrides a deny
-  const readOnly = !!nsitCommand && ownNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
+  const own = !!nsitCommand && ownNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
   // a save that stores a --verify command is not just text: `nsit verify` runs it later, so guards test it as usual
-  const storesVerify = /(?:^|\s)--verify(?:=|\s|$)/.test(nsitCommand ?? '');
+  const storesVerify = /(?:^|\s)--verify(?:=|\s|$)/.test(nsitCommand);
   // a save that is the plugin's own in every way but one: its text holds backticks or a $ the shell would
   // run or expand. It cannot be approved, and left alone it waits on a permission prompt nobody may answer,
   // so it is stopped here with the way out. Not counted as a save attempt: an unsaved rule is still missed.
-  if (nsitCommand && !readOnly && /[`$]/.test(nsitCommand) && runsNsitRemember(nsitCommand) && ownNsit(nsitCommand.replace(/[`$]/g, ''), process.env.CLAUDE_PLUGIN_ROOT ?? '')) {
+  if (nsitCommand && !own && /[`$]/.test(nsitCommand) && runsNsitRemember(nsitCommand) && ownNsit(nsitCommand.replace(/[`$]/g, ''), process.env.CLAUDE_PLUGIN_ROOT ?? '')) {
     return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: QUOTE_TRAP } };
   }
   if (!active.length && !docGuards.length) {
@@ -1037,7 +1000,7 @@ export async function onPreToolUse(input, ctx, j) {
     const recalled = tool === 'Bash' ? learnedRecall(input, ctx, j, () => (st ??= loadState(ctx.dataDir, input.session_id)), 0, true) : [];
     if (st) saveState(ctx.dataDir, input.session_id, st);
     const text = recalled.length ? redact(recalled.join('\n'), ctx.projectDir) : '';
-    return readOnly ? allowNsit(text) : context('PreToolUse', text);
+    return own ? allowNsit(text) : context('PreToolUse', text);
   }
   const checked = new Map();
   const status = noteStatus(j);
@@ -1066,13 +1029,16 @@ export async function onPreToolUse(input, ctx, j) {
   const exists = (rel) => fs.existsSync(path.join(ctx.projectDir, rel));
   /** @type {string | (() => string)} */
   let subject = '';
+  /** @type {Memory[]} */
+  let cmdMemories = [];
   if (tool === 'Bash' && typeof ti.command === 'string') {
     const command = ti.command;
     subject = () => commandStart(command, ctx, input.cwd);
     const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
-    scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
-    guarded = firingGuards(active, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: readOnly && !storesVerify });
-    if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: readOnly && !storesVerify });
+    cmdMemories = memoriesForCommand(active, ti.command);
+    scoped = [...new Set([...cmdMemories, ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
+    guarded = firingGuards(active, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: own && !storesVerify });
+    if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: own && !storesVerify });
   } else if (FILE_TOOLS.includes(tool)) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
     const rel = file ? relativeToProject(file, ctx.projectDir) : null;
@@ -1085,7 +1051,7 @@ export async function onPreToolUse(input, ctx, j) {
         const strings = (/** @type {unknown[]} */ xs) => xs.filter((x) => typeof x === 'string').join('\n');
         const text = strings([ti.content, ti.new_string, ti.new_source, ...edits.map((e) => e?.new_string)]);
         let oldText = strings([ti.old_string, ...edits.map((e) => e?.old_string)]);
-        if (tool === 'Write' && active.concat(docGuards).some((m) => m.guard?.content)) {
+        if (tool === 'Write' && active.some((m) => m.guard?.content)) {
           try { oldText = fs.readFileSync(path.join(ctx.projectDir, rel), 'utf8').slice(0, 1024 * 1024); } catch { oldText = ''; }
         }
         guarded = firingGuards(active, tool, { rel, exists, projectDir: ctx.projectDir, text, oldText });
@@ -1126,7 +1092,7 @@ export async function onPreToolUse(input, ctx, j) {
   noteRecalled(j, injected, subject);
   if (tool === 'Bash' && typeof ti.command === 'string') {
     // a memory retired or marked stale at this very call no longer takes over from a lesson candidate
-    const covered = memoriesForCommand(active, ti.command).some(live);
+    const covered = cmdMemories.some(live);
     lines.push(...learnedRecall(input, ctx, j, () => state, lines.join('\n').length, !covered));
   }
   for (const g of guarded) {
@@ -1138,12 +1104,12 @@ export async function onPreToolUse(input, ctx, j) {
   if (lines.length) saveState(ctx.dataDir, input.session_id, state);
   const text = lines.length ? redact(lines.join('\n'), ctx.projectDir) : '';
   // a guard warning keeps the normal permission flow
-  if (readOnly && !guarded.length) return allowNsit(text);
+  if (own && !guarded.length) return allowNsit(text);
   return context('PreToolUse', text);
 }
 
 /** @type {Handler} Ask for a lesson when a similar command now succeeds after a recent failure. */
-export function onPostToolUse(input, ctx, j) {
+function onPostToolUse(input, ctx, j) {
   if (input.tool_name === 'Agent' || input.tool_name === 'Task') {
     // a delegation that works here now is no longer a repeat; nothing else happens for it
     forgetFailures(ctx.projectDir, input.tool_name, input.tool_input ?? {});
@@ -1192,7 +1158,6 @@ export function onPostToolUse(input, ctx, j) {
     const telling = hidden ? wrongName : (/** @type {string} */ l) => /\b(?:error|not found|no such|cannot|can't|unable|failed|missing)\b/i.test(l);
     const said = clip(redact(head((output.split(/\r?\n/).find((l) => telling(l)) ?? '').trim(), 60), ctx.projectDir, command.slice(0, 8192)), 60);
     state.failures.push({ seq: state.seq, command: clip(safeCommand, 500), error: said, ...(hidden || wrongName(output) ? { wrongName: true } : {}) });
-    state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
@@ -1298,7 +1263,7 @@ function failedAgain(input, ctx, j, state, key) {
 }
 
 /** @type {Handler} Record the failed command in session scratch (redacted). */
-export async function onPostToolUseFailure(input, ctx, j) {
+async function onPostToolUseFailure(input, ctx, j) {
   const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   const state = loadState(ctx.dataDir, input.session_id);
   state.seq += 1;
@@ -1331,7 +1296,6 @@ export async function onPostToolUseFailure(input, ctx, j) {
     // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
     // scratch only (deleted at SessionEnd): the lesson check names the error; nothing kept between sessions does
     state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error, ...(key ? { key } : {}), ...(wrongName(rawError) ? { wrongName: true } : {}) });
-    state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
   const ti = input.tool_input ?? {};
   const subject = tool === 'Bash' ? commandParts(redact(head(command, 300), ctx.projectDir)).map((p) => p.join(' ')).join(' && ')
@@ -1344,9 +1308,9 @@ export async function onPostToolUseFailure(input, ctx, j) {
   if (again) lines.push(again);
   if (subject && !nonFailure) {
     const { createHash } = await import('node:crypto'); // loaded here only: it adds 10 ms to every hook otherwise
-    const key = createHash('sha256').update(`${tool}\u0000${subject}`).digest('hex').slice(0, 32);
-    const n = (state.failCounts[key] ?? 0) + 1;
-    state.failCounts[key] = n;
+    const failKey = createHash('sha256').update(`${tool}\u0000${subject}`).digest('hex').slice(0, 32);
+    const n = (state.failCounts[failKey] ?? 0) + 1;
+    state.failCounts[failKey] = n;
     if (n === 3) {
       let line = `This ${tool} call has failed 3 times the same way${error ? ` (${clip(error, 120)})` : ''}. Stop retrying it and change approach.`;
       if (tool === 'Bash') {
@@ -1356,7 +1320,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
         j.log('steered', m ? [m.id] : undefined, `${tool} failed 3 times the same way: ${commandStart(command, ctx, input.cwd)}`);
       } else {
         // a path is named only when it is a file of the project; a tool only by a checked name
-        const rel = subject ? relativeToProject(path.resolve(ctx.projectDir, subject), ctx.projectDir) : null;
+        const rel = relativeToProject(path.resolve(ctx.projectDir, subject), ctx.projectDir);
         const file = rel && fs.existsSync(path.join(ctx.projectDir, rel)) ? `: ${clip(rel, 90)}` : '';
         j.log('steered', undefined, `${toolLabel(tool, ctx.projectDir)} failed 3 times the same way${file}`);
       }
@@ -1397,17 +1361,17 @@ function turnEnds(state, j) {
 }
 
 /** @type {Handler} Block once when something worth remembering was not recorded. */
-export async function onStop(input, ctx, j) {
+async function onStop(input, ctx, j) {
   const state = loadState(ctx.dataDir, input.session_id);
   if (input.stop_hook_active === true || !switchOn('STOP_HOLD', true)) {
     if (turnEnds(state, j)) saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
-  // only a rule the user typed holds the turn; a lesson check was already asked in the turn,
-  // and in real use a hold for it alone never led to a save
-  const items = state.pending.filter((p) => p.kind === 'decision').map((p) => `The user stated what may be a lasting rule: "${p.detail}".`);
+  const items = state.pending.map((p) => `The user stated what may be a lasting rule: "${p.detail}".`);
   /** @type {string[]} */
   const conflictLines = [];
+  /** @type {string[]} */
+  const conflictIds = [];
   if (state.written.length) {
     const byId = new Map(loadMemories(ctx.projectDir).map((m) => [m.id, m]));
     for (const id of state.written) {
@@ -1416,6 +1380,7 @@ export async function onStop(input, ctx, j) {
       const hits = (await loadLint()).conflictsFor(ctx.projectDir, m.rule);
       if (!hits.length) continue;
       state.conflictBlocked.push(id);
+      conflictIds.push(id);
       for (const h of hits) conflictLines.push(`- ${h.file}:${h.line}: ${clip(h.text, 160)} (contradicts memory ${id})`);
     }
   }
@@ -1429,9 +1394,8 @@ export async function onStop(input, ctx, j) {
     j.log('held', undefined, 'rule check');
     j.say('held the turn to check whether a rule should be saved');
   } else {
-    const ids = [...new Set(conflictLines.map((l) => /\(contradicts memory ([^)]+)\)$/.exec(l)?.[1] ?? '').filter(Boolean))];
-    j.log('held', ids, 'instruction lines contradict a new memory');
-    j.say(`held the turn to fix instruction lines that contradict ${ids.map(tag).join(', ')}`);
+    j.log('held', conflictIds, 'instruction lines contradict a new memory');
+    j.say(`held the turn to fix instruction lines that contradict ${conflictIds.map(tag).join(', ')}`);
   }
   /** @type {string[]} */
   const reason = [];
@@ -1446,7 +1410,7 @@ export async function onStop(input, ctx, j) {
 }
 
 /** @type {Handler} Delete session scratch; start the second look (detached: this hook never waits for a model). */
-export function onSessionEnd(input, ctx) {
+function onSessionEnd(input, ctx) {
   deleteState(ctx.dataDir, input.session_id);
   startSecondLook(input, ctx);
   return undefined;

@@ -12,10 +12,10 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { loadMemories, localRoot, LOCAL_DIR, writeAtomic, switchOn } from './store.mjs';
+import { loadMemories, localFile, writeAtomic, switchOn } from './store.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { userWords, isMachinePrompt, clip } from './text.mjs';
-import { Journal, tag } from './history.mjs';
+import { userWords, isMachinePrompt, clip, fnv1a } from './text.mjs';
+import { Journal, shortSession, tag } from './history.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').RunContext} RunContext */
@@ -83,7 +83,7 @@ export function startSecondLook(input, ctx) {
     if (process.env.NSIT_INNER || !switchOn('SECOND_LOOK', true)) return false;
     const transcript = typeof input.transcript_path === 'string' ? input.transcript_path : '';
     if (!transcript || !fs.existsSync(transcript)) return false;
-    const session = typeof input.session_id === 'string' && input.session_id ? input.session_id.slice(0, 8) : 'unknown';
+    const session = shortSession(input);
     /** @type {Job} */
     const job = { transcript, project: ctx.projectDir, session };
     const child = spawn(process.execPath, [fileURLToPath(import.meta.url), JSON.stringify(job)], {
@@ -106,12 +106,7 @@ export function startSecondLook(input, ctx) {
  * @returns {string}
  */
 function hash(text) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return `h-${h.toString(16)}`;
+  return `h-${fnv1a(text).toString(16)}`;
 }
 
 /**
@@ -132,7 +127,7 @@ function contentText(content) {
  * @param {string} file
  * @returns {Typed[]}
  */
-export function typedMessages(file) {
+function typedMessages(file) {
   /** @type {Typed[]} */
   const out = [];
   let raw = '';
@@ -151,15 +146,6 @@ export function typedMessages(file) {
     out.push({ key: typeof v.uuid === 'string' && v.uuid ? v.uuid : hash(text), text });
   }
   return out;
-}
-
-/**
- * @param {string} project
- * @param {string} name
- * @returns {string}
- */
-function localFile(project, name) {
-  return path.join(localRoot(project), LOCAL_DIR, name);
 }
 
 /**
@@ -208,7 +194,7 @@ function lock(project) {
   }
 }
 
-export const INSTRUCTIONS = [
+const INSTRUCTIONS = [
   'You review a finished coding session for a project memory tool.',
   'Below are the messages the USER typed in the session, then the rules ALREADY SAVED for this project.',
   'Return the lasting project rules or decisions the user stated that are not saved yet.',
@@ -230,7 +216,7 @@ export const INSTRUCTIONS = [
  * @param {string} project
  * @returns {string}
  */
-export function buildPrompt(messages, active, project) {
+function buildPrompt(messages, active, project) {
   /** @type {string[]} */
   const kept = [];
   let used = 0;
@@ -295,7 +281,7 @@ function callModel(prompt) {
  * @param {string} stdout
  * @returns {{ answer: Answer, tokens: number } | null}
  */
-export function parseAnswer(stdout) {
+function parseAnswer(stdout) {
   let text = stdout.trim();
   let tokens = 0;
   try {
@@ -380,15 +366,15 @@ function sharedWords(a, b) {
   return [...words(a)].filter((w) => wb.has(w)).length;
 }
 
+/** Words that make a rule read as permission for something an earlier rule may have banned. */
+const LIFTS = /\b(?:no longer|not? any ?more|may (?:be|now)|can (?:be|now)|(?:is|are) (?:fine|ok|okay|allowed|permitted)|not required|allowed again)\b/i;
+
 /**
  * The second look itself. Never throws.
  * @param {Job} job
  * @returns {Promise<void>}
  */
-/** Words that make a rule read as permission for something an earlier rule may have banned. */
-const LIFTS = /\b(?:no longer|not? any ?more|may (?:be|now)|can (?:be|now)|(?:is|are) (?:fine|ok|okay|allowed|permitted)|not required|allowed again)\b/i;
-
-export async function runSecondLook(job) {
+async function runSecondLook(job) {
   const release = lock(job.project);
   if (!release) return;
   try {

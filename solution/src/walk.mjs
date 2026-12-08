@@ -44,3 +44,26 @@ export function findFiles(root, maxDepth, want, max, enter = () => true) {
   }
   return out;
 }
+
+/**
+ * All Markdown files under `<projectDir>/.claude/rules/`, recursively.
+ * @param {string} projectDir
+ * @returns {string[]} absolute paths
+ */
+export function ruleMarkdownFiles(projectDir) {
+  /** @type {string[]} */
+  const out = [];
+  /** @param {string} dir */
+  const walk = (dir) => {
+    /** @type {fs.Dirent[]} */
+    let entries = [];
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) walk(full);
+      else if (e.isFile() && e.name.endsWith('.md')) out.push(full);
+    }
+  };
+  walk(path.join(projectDir, '.claude', 'rules'));
+  return out;
+}

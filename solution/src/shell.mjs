@@ -499,7 +499,7 @@ export function isCdOnly(part) {
  * @param {string[]} args the words after `git`
  * @returns {{ word: string, at: number } | null}
  */
-export function gitSubcommand(args) {
+function gitSubcommand(args) {
   for (let k = 0; k < args.length; k++) {
     const a = args[k];
     if (/^-[Cc]$|^--(?:git-dir|work-tree|namespace|exec-path|config-env|super-prefix)$/.test(a)) { k++; continue; }
@@ -535,7 +535,7 @@ const TEXT_ONLY = new Set([...PLAIN_TEXT, 'git commit', 'git log', 'git tag', 'g
  * @param {Part} part
  * @returns {boolean}
  */
-export function carriesTextOnly(part) {
+function carriesTextOnly(part) {
   if (part.feedsShell) return false;
   const name = programName(part);
   if (TEXT_ONLY.has(name)) return true;

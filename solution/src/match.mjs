@@ -6,6 +6,7 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { parseCommand, commandHeads, programWords, runs, isCdOnly, mentionMask, innerCommands, inlineCodeStrings, assignments, writeTargets } from './shell.mjs';
 import { findFiles } from './walk.mjs';
+import { escapeRegExp } from './text.mjs';
 
 /** @typedef {import('./shell.mjs').Part} Part */
 /** @typedef {import('./shell.mjs').WriteTarget} WriteTarget */
@@ -71,6 +72,37 @@ export function safeRegExp(source) {
 }
 
 /**
+ * Does a regex apply a repeat to a group that itself holds a repeat (`(a+)+`, `(\w*)*`, `(a+|b)*`)?
+ * Such patterns can take exponential time to match.
+ * @param {string} source
+ * @returns {boolean}
+ */
+export function nestedRepeat(source) {
+  /** @type {{ inner: boolean }[]} */
+  const stack = [];
+  let inClass = false;
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === '\\') { i++; continue; }
+    if (inClass) { if (c === ']') inClass = false; continue; }
+    if (c === '[') { inClass = true; continue; }
+    if (c === '(') { stack.push({ inner: false }); continue; }
+    const quant = c === '+' || c === '*' || (c === '{' && /^\{\d*,?\d*\}/.test(source.slice(i)));
+    if (c === ')') {
+      const g = stack.pop();
+      const next = source[i + 1];
+      const repeated = next === '+' || next === '*' || (next === '{' && /^\{\d*,\d*\}/.test(source.slice(i + 1)));
+      if (g && g.inner && repeated) return true;
+      if (g && g.inner && stack.length) stack[stack.length - 1].inner = true;
+      if (repeated && stack.length) stack[stack.length - 1].inner = true;
+      continue;
+    }
+    if (quant && stack.length) stack[stack.length - 1].inner = true;
+  }
+  return false;
+}
+
+/**
  * Project-relative, `/`-separated path of an absolute path, or null when it lies outside.
  * @param {string} absPath
  * @param {string} projectDir
@@ -121,15 +153,6 @@ const GENERIC_BASENAMES = new Set([
   'pyproject.toml', 'requirements.txt', 'go.mod', 'cargo.toml', 'gemfile', 'composer.json',
   'makefile', 'dockerfile', '.env', '.gitignore',
 ]);
-
-/**
- * Escape a literal string for RegExp.
- * @param {string} s
- * @returns {string}
- */
-function escapeRegExp(s) {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
 
 /**
  * Does a non-global lesson match a user prompt via its command scope, file anchors, or path scope,
@@ -230,7 +253,7 @@ const PATTERN_TIMEOUT_MS = 50;
  * @param {string} [flags] extra flags (`m` to test many lines in one run)
  * @returns {[number, number][]}
  */
-export function timedMatches(re, text, flags = '') {
+function timedMatches(re, text, flags = '') {
   if (tooSlow.has(re.source)) return [];
   if (!vmScript) {
     vmContext = vm.createContext({ re: null, s: '' });
@@ -259,7 +282,7 @@ export function timedMatches(re, text, flags = '') {
  * @param {string} oldText
  * @returns {boolean}
  */
-export function addsMatch(source, text, oldText) {
+function addsMatch(source, text, oldText) {
   const re = safeRegExp(source);
   if (!re) return false;
   const now = timedMatches(re, text).length;
@@ -285,7 +308,7 @@ export function timedTest(source, text, flags = '') {
  * @param {string} pattern
  * @returns {string | null}
  */
-export function programGuardName(pattern) {
+function programGuardName(pattern) {
   const m = /^\^?(?:\\b)?([A-Za-z0-9_.][A-Za-z0-9_.-]*)(?:\\b)?\$?$/.exec(pattern);
   return m ? m[1] : null;
 }
@@ -330,25 +353,22 @@ export function runsNsitRemember(command) {
   });
 }
 
-/** nsit subcommands that only read the store, the history or instruction files. */
-const READ_ONLY_NSIT = new Set(['find', 'list', 'show', 'proposals', 'history', 'lint', 'status', 'context']);
+/** nsit subcommands that only read the store/instruction files or write only the plugin's own memory store (`verify` is excluded: it runs stored commands). */
+const OWN_NSIT = new Set(['find', 'list', 'show', 'proposals', 'history', 'lint', 'status', 'context', 'remember', 'retire', 'check']);
 /** Separators between parts that run them one after another, never into each other. */
 const SEQUENCE_SEPS = new Set(['', '&&', '||', ';', '\n']);
 
-/** nsit subcommands that write only the plugin's own memory store (`check` marks a memory stale or retired when its anchor broke or its end came; `verify` is not here: it runs stored commands). */
-const STORE_NSIT = new Set(['remember', 'retire', 'check']);
-
 /**
- * Is the command nothing but calls of this plugin's own CLI, each with a subcommand from
- * `allowed`? Each part must run `nsit` or `<pluginRoot>/bin/nsit` itself (no wrapper, env
- * assignment or other path), and the command must hold no redirect, heredoc, pipe, subshell,
- * background job, substitution or `$` expansion. Anything the reader cannot place is a no.
+ * Is the command nothing but calls of this plugin's own CLI that read, or write only its own
+ * memory store (`remember`, `retire`, `check`)? Each part must run `nsit` or `<pluginRoot>/bin/nsit`
+ * itself (no wrapper, env assignment or other path), and the command must hold no redirect, heredoc,
+ * pipe, subshell, background job, substitution or `$` expansion. PreToolUse approves these only
+ * after the secret guard, guarded-memory check and guard blocks have run.
  * @param {string} command
  * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
- * @param {Set<string>} allowed
  * @returns {boolean}
  */
-function onlyOwnNsit(command, pluginRoot, allowed) {
+export function ownNsit(command, pluginRoot) {
   if (!command || command.length > 4000) return false;
   const parsed = parseCommand(command);
   if (parsed.subs.length || !parsed.parts.length) return false;
@@ -361,32 +381,8 @@ function onlyOwnNsit(command, pluginRoot, allowed) {
     // the bare word, or the plugin's own bin/nsit spelled exactly: no `.` or `..` segment, no
     // normalising (a `link/../` path compares equal lexically while running another binary)
     const own = prog === 'nsit' || (!!ownBin && prog === ownBin && !prog.split('/').some((seg) => seg === '.' || seg === '..'));
-    return own && allowed.has(p.words[1]?.text ?? '');
+    return own && OWN_NSIT.has(p.words[1]?.text ?? '');
   });
-}
-
-/**
- * Is the command nothing but read-only calls of this plugin's own CLI?
- * @param {string} command
- * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
- * @returns {boolean}
- */
-export function readOnlyNsit(command, pluginRoot) {
-  return command.length <= 2000 && onlyOwnNsit(command, pluginRoot, READ_ONLY_NSIT);
-}
-
-/**
- * Is the command nothing but calls of this plugin's own CLI that read, or write only its own
- * memory store (`remember`, `retire`)? PreToolUse approves these, so saving a rule never
- * depends on someone approving a permission prompt. A save is still checked first: the secret
- * guard, the guarded-memory check and guard blocks all deny before this allow is considered,
- * and `nsit remember` itself refuses a secret, a near duplicate or a contradiction.
- * @param {string} command
- * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
- * @returns {boolean}
- */
-export function ownNsit(command, pluginRoot) {
-  return onlyOwnNsit(command, pluginRoot, new Set([...READ_ONLY_NSIT, ...STORE_NSIT]));
 }
 
 /**
@@ -462,7 +458,7 @@ const spellingCache = new Map();
  * @param {string} command
  * @returns {string[]}
  */
-export function spellings(command) {
+function spellings(command) {
   if (!command || command.length > 8000) return [];
   const cached = spellingCache.get(command);
   if (cached) return cached;
@@ -603,6 +599,8 @@ const VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namesp
  * (`php -d x=1 -l f` as `php -l f`).
  * @param {string} command
  * @param {boolean} [withValues]
+ * @param {boolean} [knownValues]
+ * @param {number} [limit]
  * @returns {string}
  */
 function withoutProgramOptions(command, withValues = false, knownValues = true, limit = Infinity) {
@@ -804,7 +802,7 @@ function resolveWord(dir, word, vars) {
  * @param {number} [depth]
  * @returns {{ part: Part, dir: string | null, vars: Map<string, string> }[]}
  */
-export function partsWithDirs(command, base, vars, depth = 0) {
+function partsWithDirs(command, base, vars, depth = 0) {
   const parsed = parseCommand(command);
   /** @type {{ part: Part, dir: string | null, vars: Map<string, string> }[]} */
   const out = [];
@@ -993,7 +991,7 @@ const SCRIPT_SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'source', '.'
  * @param {string} [cwd]
  * @returns {{ body: string, dir: string | null }[]}
  */
-export function bashScripts(command, projectDir, cwd) {
+function bashScripts(command, projectDir, cwd) {
   /** @type {{ body: string, dir: string | null }[]} */
   const out = [];
   /** @type {Set<string>} */
@@ -1089,7 +1087,7 @@ export function bashPaths(command, projectDir, cwd) {
       if (bare && ++stats > 200) continue; // bounded time: look up at most 200 bare words
       const abs = resolveWord(dir, t, vars);
       if (!abs) continue;
-      if (bare || !t.includes('/')) {
+      if (!t.includes('/')) {
         try { if (!fs.statSync(abs).isFile()) continue; } catch { continue; }
       }
       const rel = relativeToProject(abs, projectDir);
@@ -1118,7 +1116,7 @@ export function memoriesForRelPaths(memories, rels) {
  * @param {string} rule
  * @returns {boolean}
  */
-export function editOnlyBan(rule) {
+function editOnlyBan(rule) {
   const m = /\b(?:never|do not|don't|don’t|must not|mustn't)\s+(?:hand[- ]?edit|manually\s+edit|edit|modify|change|alter|touch)\b([^.;!?]*)/i.exec(rule || '');
   if (!m) return false;
   const clause = m[1].split(/,\s*(?=(?:always|instead|but|use|regenerate|run|make)\b)/i)[0];
@@ -1162,10 +1160,10 @@ export function runsItsInstead(guard, command) {
  * guard (tool Edit or Write) applies to every tool that changes the file: Edit,
  * Write, MultiEdit, NotebookEdit, and a Bash command that writes to it. A file guard whose
  * rule only bans editing does not fire for a file that does not exist yet (`subject.exists`).
- * @param {Memory[]} memories
- * @param {string} toolName
  * A file guard with `content` fires only when the text being written matches it too, and the text
  * it replaces did not (an edit of a line that already breaks the rule adds nothing).
+ * @param {Memory[]} memories
+ * @param {string} toolName
  * @param {{ command?: string, rel?: string | null, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ownNsit?: boolean, text?: string, oldText?: string }} subject
  *   `ownNsit`: the command is nothing but this plugin's own CLI; `projectDir` (and `cwd` for a Bash command) lets a guard read the script files a command runs and follow the disk's letter case
  * @returns {Memory[]}

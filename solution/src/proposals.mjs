@@ -10,9 +10,10 @@
 // is a lesson or a repeated failure the hook saw in more than one session (learned.mjs).
 
 import { readHistory } from './history.mjs';
-import { restates, nearDuplicate, machineSent } from './text.mjs';
+import { restates, nearDuplicate, isMachinePrompt, fnv1a } from './text.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
+/** @typedef {import('./types.mjs').HistoryEntry} HistoryEntry */
 
 /**
  * @typedef {object} Proposal
@@ -25,7 +26,7 @@ import { restates, nearDuplicate, machineSent } from './text.mjs';
  *   learned from failures; absent for a rule the user stated
  */
 
-export const PROPOSAL_MAX_DAYS = 30;
+const PROPOSAL_MAX_DAYS = 30;
 /** Session starts that mention a waiting proposal before it is left to `nsit proposals` and the review. */
 export const PROPOSAL_REMINDERS = 3;
 export const PROPOSAL_ID = /^p-[0-9a-f]{7}$/;
@@ -39,12 +40,7 @@ const SUGGESTED = /^((?:inferred from|seen in) [^:"]+): "(.+)"$/;
  */
 export function proposalId(text) {
   const norm = text.toLowerCase().replace(/\s+/g, ' ').trim();
-  let h = 0x811c9dc5;
-  for (let i = 0; i < norm.length; i++) {
-    h ^= norm.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return `p-${h.toString(16).padStart(8, '0').slice(0, 7)}`;
+  return `p-${fnv1a(norm).toString(16).padStart(8, '0').slice(0, 7)}`;
 }
 
 /**
@@ -57,7 +53,7 @@ function clipOf(detail) {
   if (!detail.startsWith(MISSED_PREFIX)) return null;
   const text = detail.slice(MISSED_PREFIX.length).replace(/"$/, '').trim();
   // misses logged by an older version for an app note, a reminder or an agent's brief: not the user's rule
-  if (!text || text.startsWith('<') || machineSent(text)) return null;
+  if (!text || text.startsWith('<') || isMachinePrompt(text)) return null;
   return text;
 }
 
@@ -80,11 +76,12 @@ function suggestionOf(detail) {
  * @param {(rule: string, text: string) => boolean} contradicts  lint.mjs `contradicts`: an
  *   active memory that says the opposite does not settle a proposal
  * @param {number} [now]       ms since the epoch
+ * @param {HistoryEntry[]} [historyEntries]  pre-loaded history (avoids re-reading history.jsonl)
  * @returns {Proposal[]}
  */
-export function pendingProposals(projectDir, memories, contradicts, now = Date.now()) {
+export function pendingProposals(projectDir, memories, contradicts, now = Date.now(), historyEntries) {
   try {
-    const history = readHistory(projectDir);
+    const history = historyEntries ?? readHistory(projectDir);
     /** @type {Set<string>} */
     const settled = new Set();
     for (const e of history) {

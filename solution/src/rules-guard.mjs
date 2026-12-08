@@ -8,16 +8,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { localStrikeCounts } from './store.mjs';
-import { bashGuardMatches, safeRegExp } from './match.mjs';
-
-/**
- * Reject a regex that nests a quantifier inside a quantified group (ReDoS guard).
- * @param {string} src
- * @returns {boolean}
- */
-function nestedRepeat(src) {
-  return /\([^)]*[+*?][^)]*\)[+*{]/.test(src);
-}
+import { bashGuardMatches, safeRegExp, nestedRepeat } from './match.mjs';
+import { escapeRegExp } from './text.mjs';
+import { SKIP_DIRS as WALK_SKIP_DIRS, ruleMarkdownFiles } from './walk.mjs';
 
 /** @typedef {import('./types.mjs').Guard} Guard */
 /** @typedef {import('./types.mjs').Memory} Memory */
@@ -33,14 +26,6 @@ const KNOWN_CLI = new Set([
 ]);
 
 /**
- * @param {string} s
- * @returns {string}
- */
-function escRe(s) {
-  return s.replace(/[.+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/**
  * Turn a project-relative path or glob into a safe regex source for an Edit guard.
  * @param {string} raw
  * @returns {string | null}
@@ -49,14 +34,14 @@ function pathTokenToRegex(raw) {
   const clean = raw.replace(/^[`'"]+|[`'",.;:)]+$/g, '').replace(/^\.\//, '');
   if (!clean || clean.startsWith('/') || clean.includes('..') || clean.startsWith('http')) return null;
   if (!clean.includes('/') && !/\.[a-z0-9]{1,8}$/i.test(clean)) return null;
-  if (clean.endsWith('/**')) return `^${escRe(clean.slice(0, -3))}/`;
-  if (clean.endsWith('/*')) return `^${escRe(clean.slice(0, -2))}/`;
-  if (clean.endsWith('/')) return `^${escRe(clean.slice(0, -1))}/`;
+  if (clean.endsWith('/**')) return `^${escapeRegExp(clean.slice(0, -3))}/`;
+  if (clean.endsWith('/*')) return `^${escapeRegExp(clean.slice(0, -2))}/`;
+  if (clean.endsWith('/')) return `^${escapeRegExp(clean.slice(0, -1))}/`;
   if (clean.includes('*')) {
-    const src = '^' + clean.split('*').map(escRe).join('[^/]*') + '$';
+    const src = '^' + clean.split('*').map(escapeRegExp).join('[^/]*') + '$';
     return safeRegExp(src) && !nestedRepeat(src) ? src : null;
   }
-  return `^${escRe(clean)}$`;
+  return `^${escapeRegExp(clean)}$`;
 }
 
 /**
@@ -72,9 +57,9 @@ function pathPattern(raw, projectDir) {
   if (/^(?:e\.g|i\.e|etc|vs|v?\d+(?:\.\d+)+)$/i.test(clean)) return null;
   if (!clean.includes('*') && !clean.endsWith('/')) {
     if (projectDir) {
-      try { if (fs.statSync(path.join(projectDir, clean)).isDirectory()) return `^${escRe(clean)}/`; } catch { /* not there */ }
+      try { if (fs.statSync(path.join(projectDir, clean)).isDirectory()) return `^${escapeRegExp(clean)}/`; } catch { /* not there */ }
     }
-    if (clean.includes('/') && !/\.[a-z0-9]{1,8}$/i.test(clean)) return `^${escRe(clean)}(?:/|$)`;
+    if (clean.includes('/') && !/\.[a-z0-9]{1,8}$/i.test(clean)) return `^${escapeRegExp(clean)}(?:/|$)`;
   }
   return pathTokenToRegex(raw);
 }
@@ -104,7 +89,7 @@ function looseFileBan(clean) {
 }
 
 const KIND_OF_FILE_BAN = new RegExp(`\\b${NEG}\\s+(?:hand[- ]?edit|manually\\s+edit|edit|modify|change|touch|overwrite|alter)\\s+(?:(?:a|an|any|the|our|existing|old|applied|committed|merged|shipped|released)\\s+){0,3}([a-z][a-z0-9_-]{2,30})\\s+(?:files?|folder|directory|dir)\\b`, 'i');
-const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', 'target', 'out', 'coverage']);
+const SKIP_DIRS = new Set([...WALK_SKIP_DIRS, 'out', 'coverage']);
 
 /**
  * The one folder a blanket edit ban means when it names a kind of file instead of a path
@@ -154,7 +139,7 @@ function codeBan(clean) {
     names.push(n[1]);
     rest = rest.slice(n[0].length);
   }
-  const alt = names.map(escRe).join('|');
+  const alt = names.map(escapeRegExp).join('|');
   return `(?<![\\w$.])${names.length > 1 ? `(?:${alt})` : alt}(?![\\w$])`;
 }
 
@@ -169,7 +154,7 @@ function codeBan(clean) {
 export function fileGuardPath(rule, scope, projectDir) {
   const where = (scope.paths ?? []).map((p) => pathPattern(p, projectDir)).filter(/** @returns {x is string} */ (x) => Boolean(x));
   const named = where.length || !projectDir ? null : namedFolder(rule, projectDir);
-  const pattern = where.length === 1 ? where[0] : where.length > 1 ? `(?:${where.join('|')})` : named ? `^${escRe(named)}/` : null;
+  const pattern = where.length === 1 ? where[0] : where.length > 1 ? `(?:${where.join('|')})` : named ? `^${escapeRegExp(named)}/` : null;
   return pattern && safeRegExp(pattern) && !nestedRepeat(pattern) ? pattern : null;
 }
 
@@ -289,9 +274,9 @@ function commandBan(clean, timeBoxed = false) {
   if (cmds.length > 1 && cmds.some((c) => !c.subs.length && !c.flag) && cmds.some((c) => c.subs.length || c.flag)) return null;
   const progs = cmds.map((c) => c.prog);
   /** @param {string} name pip also bans pip3 */
-  const prog = (name) => (name === 'pip' ? 'pip3?' : escRe(name));
+  const prog = (name) => (name === 'pip' ? 'pip3?' : escapeRegExp(name));
   /** @param {{ prog: string, subs: string[], flag: string }} c */
-  const one = (c) => `${prog(c.prog)}${c.subs.map((x) => `\\s+${escRe(x)}`).join('')}\\b${c.flag ? `[^|;&\\n]*\\s${escRe(c.flag)}(?![\\w-])` : ''}`;
+  const one = (c) => `${prog(c.prog)}${c.subs.map((x) => `\\s+${escapeRegExp(x)}`).join('')}\\b${c.flag ? `[^|;&\\n]*\\s${escapeRegExp(c.flag)}(?![\\w-])` : ''}`;
   const bareProgram = cmds.length === 1 && !cmds[0].subs.length && !cmds[0].flag && cmds[0].prog !== 'pip';
   const pattern = bareProgram ? cmds[0].prog : cmds.length === 1 ? `^${one(cmds[0])}` : `^(?:${cmds.map(one).join('|')})`;
   if (!safeRegExp(pattern) || nestedRepeat(pattern)) return null;
@@ -374,7 +359,7 @@ export function inferWatchGuard(rule, scope, projectDir, timeBoxed = false) {
 
   // 1c. The same ban naming a kind of file the project keeps in one folder ("never edit an existing migration file")
   const folder = projectDir ? kindOfFileFolder(text, projectDir) : null;
-  if (folder) return { tool: 'Edit', pattern: `^${escRe(folder)}/`, mode: 'watch', instead: extractInstead(text) };
+  if (folder) return { tool: 'Edit', pattern: `^${escapeRegExp(folder)}/`, mode: 'watch', instead: extractInstead(text) };
 
   // 1d. A ban on writing a call or a member into the files of a folder ("in src/payment ... never
   // console.log"): the guard tests the text of the edit as well as its path
@@ -394,7 +379,8 @@ export function inferWatchGuard(rule, scope, projectDir, timeBoxed = false) {
     // alternative the rule names ("npm install,pnpm install") is there for recall, not to be banned
     const banned = scope.commands.filter((c) => safeRegExp(c) && !nestedRepeat(c) && !checkList.some((x) => bashGuardMatches(c, x)));
     if (instead && banned.length) {
-      const pattern = banned.length === 1 ? banned[0] : `(?:${banned.join('|')})`;
+      if (banned.length === 1) return { tool: 'Bash', pattern: banned[0], mode: 'watch', instead };
+      const pattern = `(?:${banned.join('|')})`;
       if (safeRegExp(pattern) && !nestedRepeat(pattern) && !checkList.some((c) => bashGuardMatches(pattern, c))) return { tool: 'Bash', pattern, mode: 'watch', instead };
     }
   }
@@ -422,24 +408,12 @@ function readProjectRuleFiles(projectDir) {
       files.push({ rel: name, abs, lines: fs.readFileSync(abs, 'utf8').split(/\r?\n/) });
     } catch { /* absent */ }
   }
-  const rulesDir = path.join(projectDir, '.claude', 'rules');
-  /** @param {string} dir */
-  const walk = (dir) => {
-    /** @type {fs.Dirent[]} */
-    let entries = [];
-    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    for (const e of entries) {
-      const full = path.join(dir, e.name);
-      if (e.isDirectory()) walk(full);
-      else if (e.isFile() && e.name.endsWith('.md')) {
-        try {
-          const rel = path.relative(projectDir, full).split(path.sep).join('/');
-          files.push({ rel, abs: full, lines: fs.readFileSync(full, 'utf8').split(/\r?\n/) });
-        } catch { /* unreadable */ }
-      }
-    }
-  };
-  walk(rulesDir);
+  for (const full of ruleMarkdownFiles(projectDir)) {
+    try {
+      const rel = path.relative(projectDir, full).split(path.sep).join('/');
+      files.push({ rel, abs: full, lines: fs.readFileSync(full, 'utf8').split(/\r?\n/) });
+    } catch { /* unreadable */ }
+  }
   return files;
 }
 
@@ -482,9 +456,7 @@ export function claudeMdGuards(projectDir, activeMemories) {
       if (clean.length > 260) continue;
 
       // File edit prohibition: "Never edit files inside migrations/ directly..." or "Leave src/legacy/ alone..."
-      const fileMatch =
-        /\b(?:never|do not|don't|must not|mustn't)\s+(?:edit|modify|change|touch|write(?:\s+to)?|overwrite|alter|delete)\s+(?:(?:any\s+)?files?\s+(?:in|inside|under)\s+|anything\s+(?:in|inside|under)\s+)?([`'"]?[A-Za-z0-9._*/-]+\/[A-Za-z0-9._*/-]*[`'"]?|[`'"]?[A-Za-z0-9._-]+\.[a-z0-9]{1,8}[`'"]?)/i.exec(clean)
-        ?? /\bleave\s+([`'"]?[A-Za-z0-9._*/-]+\/[A-Za-z0-9._*/-]*[`'"]?|[`'"]?[A-Za-z0-9._-]+\.[a-z0-9]{1,8}[`'"]?)\s+(?:alone|untouched|as[- ]is)\b/i.exec(clean);
+      const fileMatch = /\b(?:never|do not|don't|must not|mustn't)\s+(?:edit|modify|change|touch|write(?:\s+to)?|overwrite|alter|delete)\s+(?:(?:any\s+)?files?\s+(?:in|inside|under)\s+|anything\s+(?:in|inside|under)\s+)?([`'"]?[A-Za-z0-9._*/-]+\/[A-Za-z0-9._*/-]*[`'"]?|[`'"]?[A-Za-z0-9._-]+\.[a-z0-9]{1,8}[`'"]?)/i.exec(clean);
 
       const fileToken = fileMatch ? fileMatch[1] : looseFileBan(clean);
       if (fileToken) {

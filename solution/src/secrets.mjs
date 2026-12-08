@@ -17,7 +17,7 @@ import { findFiles } from './walk.mjs';
  * @property {boolean} [repeat] found by its position on a command line: hidden wherever the text repeats it
  */
 
-export const REDACTED = '[redacted]';
+const REDACTED = '[redacted]';
 
 /** Token shapes. Each regex matches the secret itself (global flag required). */
 const TOKEN_PATTERNS = [
@@ -569,7 +569,7 @@ function envEntries(text) {
  * @param {string} projectDir
  * @returns {string[]} longest first
  */
-export function envValues(projectDir) {
+function envValues(projectDir) {
   const cached = envCache.get(projectDir);
   if (cached) return cached;
   /** @type {Set<string>} */
@@ -699,7 +699,7 @@ function scan(text, projectDir) {
     hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].indexOf(m[1]), length: m[1].length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
-    if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1]) || /^https?$/i.test(m[1])) continue;
+    if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1])) continue;
     const v = m[2];
     if (!strongWord(v) || isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });

@@ -9,8 +9,8 @@ import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcl
 import { findSecrets, redact } from './secrets.mjs';
 import { nearDuplicate, sameTopic, looksLikeProgress, clip } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
-import { safeRegExp, bashGuardMatches, runsItsInstead, timedTest } from './match.mjs';
-import { findFiles } from './walk.mjs';
+import { safeRegExp, nestedRepeat, bashGuardMatches, runsItsInstead, timedTest } from './match.mjs';
+import { findFiles, SKIP_DIRS } from './walk.mjs';
 import { runCheck, waitingBranch, untilMet, branchBase, brokenAnchor } from './check.mjs';
 import { brokenDep } from './deps.mjs';
 import { lint, find, conflictsFor, replacementConflict, contradicts, polarConflict } from './lint.mjs';
@@ -45,13 +45,12 @@ import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
  */
 
 /** Printed above instruction lines a new memory contradicts. */
-export const CONFLICT_HEADING = 'These instruction lines now contradict this memory. Replace each one in place now with the Edit tool (do not append a second line, do not ask), keeping the file short:';
+const CONFLICT_HEADING = 'These instruction lines now contradict this memory. Replace each one in place now with the Edit tool (do not append a second line, do not ask), keeping the file short:';
 
-export const EXIT_OK = 0;
-export const EXIT_FINDINGS = 1;
-export const EXIT_USAGE = 2;
-export const EXIT_REFUSED = 3;
-export const EXIT_NOT_IMPLEMENTED = 64;
+const EXIT_OK = 0;
+const EXIT_FINDINGS = 1;
+const EXIT_USAGE = 2;
+const EXIT_REFUSED = 3;
 
 /** @param {string} s */
 const out = (s) => process.stdout.write(s.endsWith('\n') ? s : s + '\n');
@@ -283,37 +282,6 @@ function scopesOverlap(a, b) {
   return share(a.paths, b.paths) || share(a.commands, b.commands) || share((a.prompts ?? []).map((p) => p.toLowerCase()), (b.prompts ?? []).map((p) => p.toLowerCase()));
 }
 
-/**
- * Does a regex apply a repeat to a group that itself holds a repeat (`(a+)+`, `(\w*)*`, `(a+|b)*`)?
- * Such patterns can take exponential time to match.
- * @param {string} source
- * @returns {boolean}
- */
-export function nestedRepeat(source) {
-  /** @type {{ inner: boolean }[]} */
-  const stack = [];
-  let inClass = false;
-  for (let i = 0; i < source.length; i++) {
-    const c = source[i];
-    if (c === '\\') { i++; continue; }
-    if (inClass) { if (c === ']') inClass = false; continue; }
-    if (c === '[') { inClass = true; continue; }
-    if (c === '(') { stack.push({ inner: false }); continue; }
-    const quant = c === '+' || c === '*' || (c === '{' && /^\{\d*,?\d*\}/.test(source.slice(i)));
-    if (c === ')') {
-      const g = stack.pop();
-      const next = source[i + 1];
-      const repeated = next === '+' || next === '*' || (next === '{' && /^\{\d*,\d*\}/.test(source.slice(i + 1)));
-      if (g && g.inner && repeated) return true;
-      if (g && g.inner && stack.length) stack[stack.length - 1].inner = true;
-      if (repeated && stack.length) stack[stack.length - 1].inner = true;
-      continue;
-    }
-    if (quant && stack.length) stack[stack.length - 1].inner = true;
-  }
-  return false;
-}
-
 /** @type {Subcommand['run']} */
 function cmdRemember(args, ctx) {
   const kind = flag(args, 'kind');
@@ -421,9 +389,13 @@ function cmdRemember(args, ctx) {
   anchors.push(...autoAnchors, ...autoDeps);
 
   const guardRaw = flag(args, 'guard');
-  let guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
+  const guardJson = guardRaw ? parseJson(guardRaw) : undefined;
+  let guard = guardRaw ? asGuard(guardJson) : undefined;
   let guardMoved = '';
   if (guardRaw && !guard) return usageError('--guard must be JSON like {"tool":"Bash","pattern":"regex","mode":"watch","instead":"..."} with tool Bash, Edit or Write');
+  if (guardJson && typeof guardJson === 'object' && !Array.isArray(guardJson) && guardJson.mode !== undefined && guardJson.mode !== 'watch' && guardJson.mode !== 'block') {
+    return usageError('--guard mode must be watch or block');
+  }
   if (guard && !safeRegExp(guard.pattern)) return usageError(`--guard pattern is not a valid regex`);
   if (guard && !guard.instead.trim()) return refuse('--guard needs a non-empty "instead": a block must say what to do instead', 'guard without instead');
   if (guard && nestedRepeat(guard.pattern)) return usageError('--guard pattern repeats a group that holds a repeat, so it can take too long to match; simplify it');
@@ -446,7 +418,6 @@ function cmdRemember(args, ctx) {
       guard = { ...meant, mode: guard.mode, instead: guard.instead };
     }
   }
-  const guardJson = guardRaw ? parseJson(guardRaw) : undefined;
   if (guard && !guardMoved && guardJson && typeof guardJson === 'object' && !Array.isArray(guardJson) && 'content' in guardJson) {
     if (guard.tool === 'Bash') return usageError('--guard content is for an Edit or Write guard (it tests the text written into a file); a Bash guard tests the command with pattern');
     if (!guard.content || !safeRegExp(guard.content) || nestedRepeat(guard.content)) return usageError('--guard content must be a regex that is quick to match, e.g. "console\\.log"');
@@ -454,7 +425,7 @@ function cmdRemember(args, ctx) {
   if (guard && !guardMoved && guard.tool !== 'Bash' && !guard.content) {
     // a file guard tests the path of the file being changed, never what is written into it: one
     // that matches most of the project blocks ordinary work (a model wrote `\.(js|ts)$` for "don't use module X")
-    const files = findFiles(ctx.projectDir, 6, () => true, 2000, (name) => !/^(?:\.git|node_modules|vendor|dist|build|target|\.venv|venv|\.next|coverage)$/.test(name) && name !== '.claude');
+    const files = findFiles(ctx.projectDir, 6, () => true, 2000, (name) => !SKIP_DIRS.has(name) && name !== 'coverage' && name !== '.claude');
     const rels = files.map((f) => path.relative(ctx.projectDir, f).split(path.sep).join('/'));
     const pattern = guard.pattern;
     const hit = rels.filter((r) => timedTest(pattern, r)).length;
@@ -467,10 +438,6 @@ function cmdRemember(args, ctx) {
     } else if (rels.length >= 10 && hit >= 8 && hit > rels.length * 0.4) {
       return refuse(`the guard's pattern matches ${hit} of ${rels.length} files in this project. A file guard tests the path of the file being edited, not what is written into it, so this would warn and then block ordinary edits. Name the folder or file the rule protects, or leave out --guard and keep the rule as advice.`, 'guard too broad');
     }
-  }
-  if (guardRaw) {
-    const g = parseJson(guardRaw);
-    if (g && typeof g === 'object' && !Array.isArray(g) && g.mode !== undefined && g.mode !== 'watch' && g.mode !== 'block') return usageError('--guard mode must be watch or block');
   }
 
   if (!until && looksLikeProgress(rule)) {
@@ -496,10 +463,16 @@ function cmdRemember(args, ctx) {
     return refuse(`--supersedes ${old.id}: that memory is already retired (${old.retiredReason || 'no reason recorded'}). Supersede the memory that replaced it, or record this one without --supersedes.`, 'supersedes a retired memory', [old.id]);
   }
 
-  const newScope = { global: !paths.length && !commands.length && !prompts.length, paths, commands, prompts };
+  /** @type {Scope} */
+  const scope = {};
+  if (paths.length) scope.paths = paths;
+  if (commands.length) scope.commands = commands;
+  if (prompts.length) scope.prompts = prompts;
+  if (!paths.length && !commands.length && !prompts.length) scope.global = true;
+
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
-    if (!scopesOverlap(newScope, m.scope)) continue;
+    if (!scopesOverlap(scope, m.scope)) continue;
     if (replacementConflict(rule, m.rule) || replacementConflict(m.rule, rule)) {
       return refuse(`this contradicts active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`, 'conflict', [m.id]);
     }
@@ -519,8 +492,10 @@ function cmdRemember(args, ctx) {
   const beside = [];
   if (kind !== 'lesson') {
     for (const m of all) {
-      if (m.status !== 'active' || m.id === supersedes || m.kind === 'lesson' || !(sameTopic(m.rule, rule) || polarConflict(m.rule, rule))) continue;
-      if (!keepBoth && polarConflict(m.rule, rule)) {
+      if (m.status !== 'active' || m.id === supersedes || m.kind === 'lesson') continue;
+      const isPolar = polarConflict(m.rule, rule);
+      if (!isPolar && !sameTopic(m.rule, rule)) continue;
+      if (!keepBoth && isPolar) {
         return refuse(`this says the opposite of active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If the new rule replaces it, run again with --supersedes ${m.id}. If both really hold, run again with --keep-both.`, 'conflict', [m.id]);
       }
       if (!keepBoth) {
@@ -529,13 +504,7 @@ function cmdRemember(args, ctx) {
       beside.push(m.id);
     }
   }
-  const tier = flag(args, 'private') === 'true' ? 'local' : 'shared';
-  /** @type {Scope} */
-  const scope = {};
-  if (paths.length) scope.paths = paths;
-  if (commands.length) scope.commands = commands;
-  if (prompts.length) scope.prompts = prompts;
-  if (!paths.length && !commands.length && !prompts.length) scope.global = true;
+  const tier = isPrivate ? 'local' : 'shared';
 
   /** @type {Memory} */
   const memory = {
@@ -977,7 +946,7 @@ async function cmdContext(args, ctx) {
 const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', anchor: 'anchors' };
 
 /** @type {Record<string, Subcommand>} */
-export const subcommands = {
+const subcommands = {
   remember: {
     usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors path,path#symbol,dep:pkg@major] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--keep-both] [--proposal ID] [--json]',
     booleans: ['private', 'json', 'keep-both'],
@@ -1040,7 +1009,7 @@ function closest(name, known) {
  * @param {string[]} argv
  * @returns {ParsedArgs}
  */
-export function parseArgs(argv) {
+function parseArgs(argv) {
   const [command = '', ...rest] = argv;
   const sub = subcommands[command];
   const booleans = sub?.booleans ?? [];

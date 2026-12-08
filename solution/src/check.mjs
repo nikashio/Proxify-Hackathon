@@ -7,6 +7,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadMemories, updateMemory, today } from './store.mjs';
 import { brokenDep } from './deps.mjs';
+import { escapeRegExp } from './text.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').MemoryStatus} MemoryStatus */
@@ -92,7 +93,7 @@ export function branchBase(projectDir, name) {
  * @param {string} [base]
  * @returns {'merged' | 'open' | 'merged-deleted' | 'missing' | 'unknown'}
  */
-export function branchState(projectDir, name, base) {
+function branchState(projectDir, name, base) {
   const key = `${projectDir}\u0000${name}\u0000${base ?? ''}`;
   const cached = branchCache.get(key);
   if (cached) return cached;
@@ -103,7 +104,7 @@ export function branchState(projectDir, name, base) {
     if (refs && refs.length) state = existingBranchState(projectDir, name, refs, base);
     else if (refs) {
       const log = git(projectDir, ['log', '--merges', '--format=%s', 'HEAD']);
-      const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const esc = escapeRegExp(name);
       const subject = new RegExp(`^(?:Merge branch '${esc}'(?: into .*)?|Merge pull request #\\d+ from [^/\\s]+/${esc})$`, 'm');
       state = log && log.status === 0 && subject.test(log.stdout) ? 'merged-deleted' : 'missing';
     }

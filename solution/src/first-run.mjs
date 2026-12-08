@@ -8,15 +8,17 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { tierPath, ensureLocalExcluded } from './store.mjs';
+import { localFile, ensureLocalExcluded } from './store.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { proposalId } from './proposals.mjs';
 import { REVIEW_COMMAND } from './history.mjs';
+import { escapeRegExp } from './text.mjs';
 
 /** @typedef {import('./history.mjs').Journal} Journal */
 
 /** One-time marker in the local tier folder: once it exists the hint never comes again. */
-export const FIRST_RUN_MARKER = 'first-run';
+const FIRST_RUN_MARKER = 'first-run';
+const REVIEW_SUFFIX = new RegExp(` \\(${escapeRegExp(REVIEW_COMMAND)}\\)$`);
 
 /**
  * Lockfile name to the manager it commits the repository to, grouped by ecosystem.
@@ -43,7 +45,7 @@ const ECOSYSTEMS = [
  * @param {Set<string>} names  file names in the repository root
  * @returns {{ manager: string, file: string, siblings: string[] }[]}
  */
-export function inferManagers(names) {
+function inferManagers(names) {
   /** @type {{ manager: string, file: string, siblings: string[] }[]} */
   const out = [];
   for (const eco of ECOSYSTEMS) {
@@ -68,9 +70,8 @@ function orList(words) {
  * @param {Set<string>} names  file names in the repository root
  * @returns {Starter[]}
  */
-export function starterRules(names) {
+function starterRules(names) {
   return inferManagers(names)
-    .filter((m) => m.siblings.includes(m.manager))
     .map((m) => {
       const text = `Use ${m.manager}, not ${orList(m.siblings.filter((s) => s !== m.manager))}: the lockfile is ${m.file}.`;
       return { id: proposalId(text), text, file: m.file };
@@ -85,10 +86,9 @@ export function starterRules(names) {
  */
 function claimMarker(projectDir) {
   try {
-    const dir = tierPath(projectDir, 'local');
-    const file = path.join(dir, FIRST_RUN_MARKER);
+    const file = localFile(projectDir, FIRST_RUN_MARKER);
     if (fs.existsSync(file)) return false;
-    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true });
     ensureLocalExcluded(projectDir);
     fs.writeFileSync(file, `${new Date().toISOString()}\n`, { flag: 'wx' });
     return true;
@@ -136,7 +136,7 @@ export function firstRunHint(projectDir, j) {
     } else {
       j.say('say a rule once ("from now on we ...") and it is kept for this project');
     }
-    j.log('first-run', undefined, parts.length ? parts.join('; ').replace(/ \(\/never-say-it-twice:review\)$/, '') : 'nothing inferred; showed how to save a rule');
+    j.log('first-run', undefined, parts.length ? parts.join('; ').replace(REVIEW_SUFFIX, '') : 'nothing inferred; showed how to save a rule');
     for (const s of starters) j.log('suggested', [s.id], `inferred from ${s.file}: "${s.text}"`);
     return true;
   } catch {

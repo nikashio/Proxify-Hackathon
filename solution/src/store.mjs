@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { sentence } from './text.mjs';
 
 /** @typedef {import('./types.mjs').Memory} Memory */
 /** @typedef {import('./types.mjs').MemoryTier} MemoryTier */
@@ -33,7 +34,7 @@ const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'sc
  * @param {string} dir
  * @returns {{ gitDir: string, linked: boolean } | null}
  */
-export function gitDirOf(dir) {
+function gitDirOf(dir) {
   const dotGit = path.join(dir, '.git');
   try {
     const st = fs.statSync(dotGit);
@@ -75,7 +76,7 @@ export function localRoot(projectDir) {
 }
 
 /**
- * repository root when the folder has no store of its own (the first memory goes there too).
+ * Resolve a folder to its repository root when it has no store of its own (the first memory goes there too).
  * Reads the file system only; never runs git.
  * @param {string} dir
  * @returns {string}
@@ -210,14 +211,24 @@ export function loadMemories(projectDir) {
 // blocks for good, so later strikes go to the local log and the file stops changing.
 
 /** Local strike log, in the local tier folder. */
-export const STRIKES_FILE = 'strikes.jsonl';
+const STRIKES_FILE = 'strikes.jsonl';
+
+/**
+ * Absolute path to a file inside the local tier folder (`<localRoot>/.claude/memory.local/<name>`).
+ * @param {string} projectDir
+ * @param {string} name
+ * @returns {string}
+ */
+export function localFile(projectDir, name) {
+  return path.join(tierPath(projectDir, 'local'), name);
+}
 
 /**
  * @param {string} projectDir
  * @returns {string}
  */
 export function strikesPath(projectDir) {
-  return path.join(tierPath(projectDir, 'local'), STRIKES_FILE);
+  return localFile(projectDir, STRIKES_FILE);
 }
 
 /** Committed strikes stop here: a watch guard blocks from its second strike on. */
@@ -227,7 +238,7 @@ const SHARED_STRIKE_CAP = 2;
  * A plugin switch: `NSIT_<NAME>` when set, else the `/config` value Claude Code exports
  * to hooks as `CLAUDE_PLUGIN_OPTION_<NAME>` (plugin.json userConfig), else the default.
  * 0, false, off and no turn it off; any other non-empty value turns it on.
- * @param {'QUIET' | 'SHARED_STRIKES' | 'STOP_HOLD'} name
+ * @param {'QUIET' | 'SHARED_STRIKES' | 'STOP_HOLD' | 'SECOND_LOOK'} name
  * @param {boolean} fallback
  * @returns {boolean}
  */
@@ -239,7 +250,7 @@ export function switchOn(name, fallback) {
 }
 
 /** @returns {boolean} NSIT_SHARED_STRIKES is on */
-export function sharedStrikesOn() {
+function sharedStrikesOn() {
   return switchOn('SHARED_STRIKES', false);
 }
 
@@ -357,7 +368,7 @@ function isObject(v) {
  * @returns {string[]}
  */
 function asStringArray(v) {
-  if (Array.isArray(v)) return v.filter((x) => typeof x === 'string').map(String);
+  if (Array.isArray(v)) return v.filter((x) => typeof x === 'string');
   if (typeof v === 'string' && v) return v.split(',').map((s) => s.trim()).filter(Boolean);
   return [];
 }
@@ -425,7 +436,7 @@ export function asGuard(v) {
  * @param {MemoryTier} tier
  * @returns {Memory | null} null when the file is not a valid memory
  */
-export function parseMemory(text, file, tier) {
+function parseMemory(text, file, tier) {
   const m = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
   if (!m) return null;
   /** @type {Record<string, JsonValue>} */
@@ -491,15 +502,6 @@ function formatValue(v) {
     return ambiguous ? JSON.stringify(s) : s;
   }
   return JSON.stringify(v);
-}
-
-/**
- * @param {string} s
- * @returns {string}
- */
-function sentence(s) {
-  const t = s.replace(/\s+/g, ' ').trim();
-  return /[.!?]$/.test(t) ? t : t + '.';
 }
 
 /**

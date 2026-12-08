@@ -6,7 +6,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { localRoot, LOCAL_DIR, ensureLocalExcluded, writeAtomic, switchOn } from './store.mjs';
+import { localFile, ensureLocalExcluded, writeAtomic, switchOn } from './store.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { clip } from './text.mjs';
 
@@ -15,12 +15,12 @@ import { clip } from './text.mjs';
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
 
-export const HISTORY_FILE = 'history.jsonl';
+const HISTORY_FILE = 'history.jsonl';
 /** Above this size the file keeps only its newest half. */
-export const HISTORY_MAX_BYTES = 512 * 1024;
+const HISTORY_MAX_BYTES = 512 * 1024;
 const DETAIL_MAX = 160;
 const NOTICE_MAX = 140;
-export const NOTICE_PREFIX = 'memory: ';
+const NOTICE_PREFIX = 'memory: ';
 /** The plugin's slash command that walks the user through waiting proposals; notices point at it. */
 export const REVIEW_COMMAND = '/never-say-it-twice:review';
 
@@ -31,8 +31,8 @@ export const HISTORY_TYPES = ['saved', 'superseded', 'refused', 'recalled', 'ret
  * @param {string} projectDir
  * @returns {string}
  */
-export function historyPath(projectDir) {
-  return path.join(localRoot(projectDir), LOCAL_DIR, HISTORY_FILE);
+function historyPath(projectDir) {
+  return localFile(projectDir, HISTORY_FILE);
 }
 
 /**
@@ -119,7 +119,7 @@ export function readHistory(projectDir, offset = 0) {
 }
 
 /** @returns {boolean} */
-export function quiet() {
+function quiet() {
   return switchOn('QUIET', false);
 }
 
@@ -129,7 +129,7 @@ export function quiet() {
  * @param {string} projectDir
  * @returns {string | undefined}
  */
-export function noticeLine(parts, projectDir) {
+function noticeLine(parts, projectDir) {
   if (!parts.length || quiet()) return undefined;
   try {
     const text = clip(redact(NOTICE_PREFIX + parts.join('; '), projectDir), NOTICE_MAX);

@@ -13,11 +13,44 @@ const STOPWORDS = new Set(
 );
 
 /**
+ * Escape a literal string for RegExp.
+ * @param {string} s
+ * @returns {string}
+ */
+export function escapeRegExp(s) {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 32-bit FNV-1a hash (unsigned): fast, stable, zero-dependency key helper.
+ * @param {string} text
+ * @returns {number}
+ */
+export function fnv1a(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/**
+ * Collapse whitespace and ensure trailing sentence punctuation (empty stays empty).
+ * @param {string} s
+ * @returns {string}
+ */
+export function sentence(s) {
+  const t = (s || '').replace(/\s+/g, ' ').trim();
+  return !t || /[.!?]$/.test(t) ? t : t + '.';
+}
+
+/**
  * Light stemmer: enough that "tests" ~ "test", "running" ~ "run", "deployed" ~ "deploy".
  * @param {string} word lowercase
  * @returns {string}
  */
-export function stem(word) {
+function stem(word) {
   let w = word;
   if (w.length > 5 && w.endsWith('ies')) w = w.slice(0, -3) + 'y';
   else if (w.length > 5 && w.endsWith('ing')) w = w.slice(0, -3);
@@ -33,7 +66,7 @@ export function stem(word) {
  * @param {string} text
  * @returns {string[]}
  */
-export function tokens(text) {
+function tokens(text) {
   return (text.toLowerCase().match(/[a-z0-9]+/g) ?? []).filter((t) => !STOPWORDS.has(t) && (t.length > 1 || /\d/.test(t))).map(stem);
 }
 
@@ -43,7 +76,7 @@ export function tokens(text) {
  * @param {string} text
  * @returns {string}
  */
-export function numberKey(text) {
+function numberKey(text) {
   return (text.match(/\d+(?:\.\d+)?/g) ?? []).sort().join(',');
 }
 
@@ -86,7 +119,7 @@ export function shared(a, b) {
  * @param {string} text
  * @returns {string[]}
  */
-export function codeTokens(text) {
+function codeTokens(text) {
   /** @type {string[]} */
   const out = [];
   const re = /`([^`]+)`|[^\s`]+/g;
@@ -130,14 +163,13 @@ export function nearDuplicate(a, b) {
   return small >= CONTAINED_MIN_WORDS && shared(sa, sb) / small >= CONTAINED_SHARE;
 }
 
-/** A negation word: a rule and a restatement of it agree on whether something is ruled out. */
 /**
  * The names a rule is about: paths, file names and code names (`src/lib-calc.js`, `crates/core`,
  * `lib/sinatra`, `rateFor`), lower-case, without quotes, a possessive or a trailing slash.
  * @param {string} text
  * @returns {string[]}
  */
-export function topicNames(text) {
+function topicNames(text) {
   /** @type {Set<string>} */
   const out = new Set();
   for (const m of (text || '').matchAll(/[A-Za-z0-9_@][\w@./-]*[A-Za-z0-9_]/g)) {
@@ -169,6 +201,7 @@ export function sameTopic(a, b) {
   return more >= 2;
 }
 
+/** A negation word: a rule and a restatement of it agree on whether something is ruled out. */
 const NEGATION = /\b(?:never|not|no|don'?t|doesn'?t|shouldn'?t|mustn'?t|won'?t|can'?t|cannot|isn'?t|avoid|stop|without|instead of)\b/i;
 /** Negation words as tokens: compared through NEGATION, not counted as content. */
 const NEGATION_TOKENS = new Set(['never', 'avoid', 'stop', 'without', 'instead', 'don', 'doesn', 'dont', 'doesnt', 'shouldn', 'mustn', 'won', 'cannot', 'isn']);
@@ -211,7 +244,7 @@ function contained(rule, typed) {
   if (n < Math.min(3, r.size) || n / r.size < 0.6) return false;
   if ((rule.match(/\d+(?:\.\d+)?/g) ?? []).some((x) => !typed.numbers.has(x))) return false;
   // every code token, as a whole token: `.env` is not inside `.env.example`, `src/api` not inside `src/apis`
-  return typedCodeTokens(rule).every((c) => new RegExp(`(?<![\\w@./-])${c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\w@-]|\\.\\w)`).test(typed.lower));
+  return typedCodeTokens(rule).every((c) => new RegExp(`(?<![\\w@./-])${escapeRegExp(c)}(?![\\w@-]|\\.\\w)`).test(typed.lower));
 }
 
 /**
@@ -244,20 +277,23 @@ export function restates(rule, text) {
 
 // ---- durable decision detector -------------------------------------------------
 
+// "we agreed", "we've decided.", "Dana and I agreed"; not "the features we agreed on." or "we agreed on: ..."
+const WE_AGREED = /\b(?:we|\w+ and I)(?:'ve| have)?\s+(?:all\s+)?(?:decided|agreed|chose|settled on|standardi[sz]ed on)\b(?!\s*(?:on|upon)\s*(?:[.,;:!?)]|$))/i;
+const DECIDED_THAT = /\b(?:decided|agreed)\s+(?:to|that|on)\b(?!\s*(?:[.,;:!?)]|$))/i;
+const FROM_NOW_ON = /\b(?:from now on|going forward|from here on|henceforth)\b/i;
+
 /** Explicit agreement, decision or standing-rule language: strong evidence. */
 const STRONG = [
-  // "we agreed", "we've decided.", "Dana and I agreed"; not "the features we agreed on." or "we agreed on: ..."
-  /\b(?:we|\w+ and I)(?:'ve| have)?\s+(?:all\s+)?(?:decided|agreed|chose|settled on|standardi[sz]ed on)\b(?!\s*(?:on|upon)\s*(?:[.,;:!?)]|$))/i,
+  WE_AGREED,
   /\b(?:team|we)\s+(?:decision|agreement|convention|policy)\b/i,
-  /\bteam convention\b/i,
-  /\b(?:decided|agreed)\s+(?:to|that|on)\b(?!\s*(?:[.,;:!?)]|$))/i,
-  /\b(?:from now on|going forward|from here on|henceforth)\b/i,
+  DECIDED_THAT,
+  FROM_NOW_ON,
   /\bthe (?:rule|convention|policy) (?:is|here is)\b/i,
   /\b(?:our|the project's|this repo's|the team's) (?:convention|policy|rule)\b/i,
 ];
 
 /** The STRONG forms that are a decision even inside a request ("can you ... from now on", "let's ..., we agreed"). */
-const DECISION_WORDS = [STRONG[0], STRONG[3], STRONG[4]];
+const DECISION_WORDS = [WE_AGREED, DECIDED_THAT, FROM_NOW_ON];
 
 const KEEP_VERB = String.raw`(?:add|write|put|save|record|create|define|establish|make|turn)`;
 const FILLER = String.raw`(?:it|this|that|these|those|them|a|an|the|one|new|proper|hard|clear|standing|global|permanent|as|into|in|to)`;
@@ -448,14 +484,14 @@ const WEAK = [
   /^(?:please\s+)?(?:write|name|format|prefix|title|phrase|word|spell)\s+(?:(?:all|our|your|every)\s+)?(?:[a-z-]+\s+)?(?!this\b|its\b|his\b|us\b|is\b|was\b|has\b|does\b)[a-z-]+s\s+(?:in|with|without|as|using|like)\b/i,
   /^(?:please\s+)?(?:keep|put|store|end|start|sign)\s+(?:(?:all|our|every)\s+(?:[a-z-]+\s+)?[a-z-]+s|(?:commit messages|commits|messages|branches|names|titles|comments|docs|prs|pull requests))\s+(?:in|with|without|as|using|like)\b/i,
   /\blet'?s (?:go with|stick with|switch to|standardi[sz]e on)\b|\bmake\b[^.!?]{1,40}\bthe (?:standard|default|convention)\b/i,
-  /\b(?:remember|note|keep in mind)\s+(?:that|this)\b/i,
+  /\b(?:remember|note)\s+(?:that|this)\b/i,
   /^\s*(?:no|nope|wrong|actually)\s*[,.!:]/i,
   /\bthat(?:'s| is) (?:wrong|not right|not how)\b/i,
   /\b(?:stop|stopped|quit) (?:using|doing|adding|calling)\b/i,
   /\b(?:switched|moved|migrated) (?:to|from|off|away from)\b/i,
   /\bleave\b[^.!?]{0,60}\b(?:alone|untouched|as[- ]is)\b|\bhands off\b/i,
   /\b(?:not|never) directly in\b/i,
-  /\bshould (?:not|always|never|stay|only|keep|remain)\b|\bshouldn't\b/i, // a principle said in passing
+  /\bshould (?:always|never|stay|only|keep|remain)\b/i, // a principle said in passing
   /\b(?:keep(?:ing)? in mind|do not forget|don't forget)\b/i,
   /\bonly (?:the|use)\b/i, // an allow-list
   /\b(?:do not|don't)\s+\w+[^.!?]*?\buntil (?:i|we)\b/i, // an approval gate
@@ -519,7 +555,7 @@ const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\
  * ("You are building ...", "Act as ...", "From the orchestrator."), or a PR watcher's update
  * ("Update on pull request #192 (...), which T3 Code is watching for you"). Its orders are for this run only.
  */
-export const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[T3 Code:[^\n\]]{0,240}\]|\[User attached one or more files without additional text\.[^\n\]]{0,200}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Update on pull request #\d+\b[^\n]{0,200}\bwatching\b|Context handoff\b|(?:Background|Task) \(from the session that started this one\)|Continue where you left off\.\s*(?:$|Your last turn was cut short\b)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:now )?[a-z]+ing )/i;
+const MACHINE_SENT = /^\s*(?:\[[^\]\n]{0,160}\bnot (?:from )?the user\b[^\]\n]{0,160}\]|\[T3 Code:[^\n\]]{0,240}\]|\[User attached one or more files without additional text\.[^\n\]]{0,200}\]|\[SYSTEM NOTIFICATION\b|<(?:scheduled-task|task-notification|ci-monitor-event|side-sessions-event|cross-session-message|wake)\b|Delegated task node:|Update on pull request #\d+\b[^\n]{0,200}\bwatching\b|Context handoff\b|(?:Background|Task) \(from the session that started this one\)|Continue where you left off\.\s*(?:$|Your last turn was cut short\b)|(?:This is|From) the orchestrator\b|Act as (?:the|an?) [\w -]{0,40}(?:agent|reviewer|implementer)\b|You are (?:now )?[a-z]+ing )/i;
 
 /** T3 Code / harness attachment or thread reference header lines prepended ahead of the user's text. */
 const LEADING_REF_LINE = /^\s*\[(?:File|Thread|Image|Terminal):[^\n\]]{1,260}\]\s*(?:\n+|$)/i;
@@ -629,7 +665,7 @@ function typedText(raw) {
  * @param {string} prompt
  * @returns {string}
  */
-export function withoutReminders(prompt) {
+function withoutReminders(prompt) {
   return (prompt || '').replace(SYSTEM_REMINDER, ' ').trim();
 }
 
@@ -669,15 +705,6 @@ export function extractUserPrompt(prompt) {
 export function isMachinePrompt(prompt) {
   const raw = extractUserPrompt(prompt);
   return !raw || MACHINE_SENT.test(raw);
-}
-
-/**
- * Another tool or agent sent this prompt (MACHINE_SENT): its words are not the user's.
- * @param {string} prompt
- * @returns {boolean}
- */
-export function machineSent(prompt) {
-  return isMachinePrompt(prompt);
 }
 
 /**
@@ -721,7 +748,7 @@ const ORDER_WORD = /\b(?:always|never|keep|use|don['’]?t|do not|must|only)\b/i
  * @param {string} x one sentence
  * @returns {boolean}
  */
-export function namedEnd(x) {
+function namedEnd(x) {
   return FREEZE_UNTIL.test(x) || HOLD_UNTIL.test(x) || (VERSION_BOUND.test(x) && ORDER_WORD.test(x));
 }
 
