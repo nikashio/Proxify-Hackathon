@@ -1,0 +1,23 @@
+{
+  "id": "j5-flipped-manager-flags-the-opposite-line",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-03",
+  "title": "Saving 'use npm, never pnpm' against a CLAUDE.md that says 'Use pnpm, never npm' lists that very line to replace (not only a side line that runs pnpm), and once both lines are rewritten, a reason that names another tool ('pnpm breaks the bun workspace') is not read as 'says bun': lint stays clean",
+  "why": "Final live retest on full-stack-fastapi-template: the plugin pointed Claude at the pnpm run generate-client line and skipped 'Use pnpm, never npm' (the line naming npm negated was taken as already using npm); after Claude fixed both, nsit lint exited 1 with 'says npm here but bun', reading the bun in the reason as an instruction.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# App\n\n- Use pnpm, never npm, for frontend packages.\n- Regenerate the API client with `pnpm run generate-client` after backend schema changes.\n- Backend tests run with `uv run pytest`.\n",
+      "package.json": "{ \"name\": \"app\", \"private\": true }\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"cli": ["lint"], "expect": [{"exit": 0}]},
+    {"bash": "nsit remember --kind rule --rule \"For frontend packages, use npm, never pnpm.\" --why \"pnpm kept breaking the bun workspace\" --who Dana", "result": "run", "expect": [{"exit": 0}, {"stdout": "CLAUDE\\.md:3:"}, {"stdout": "CLAUDE\\.md:4:"}]},
+    {"fs": {"write": {"CLAUDE.md": "# App\n\n- Use npm, never pnpm, for frontend packages (pnpm breaks the bun workspace).\n- Regenerate the API client with `npm run generate-client` after backend schema changes.\n- Backend tests run with `uv run pytest`.\n"}}},
+    {"cli": ["lint"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*contradiction)"}]},
+    {"fs": {"write": {"CLAUDE.md": "# App\n\n- Use npm, never pnpm, for frontend packages, pnpm breaks the bun workspace.\n- Regenerate the API client with `npm run generate-client` after backend schema changes.\n- Install the docs site with bun.\n"}}},
+    {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "contradiction: says (bun|npm) here but (npm|bun) at"}]}
+  ]
+}

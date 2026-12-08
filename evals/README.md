@@ -5,7 +5,7 @@ Offline scenario tests for the plugin in `solution/`. Each JSON case creates an 
 ## Commands
 
 ```bash
-node evals/runner.mjs                         # all 251 cases + learned-fuzz + secret-corpus + second-look
+node evals/runner.mjs                         # all 252 cases + learned-fuzz + secret-corpus + second-look
 node evals/runner.mjs --tier 1                # 1 | 2 | all
 node evals/runner.mjs --category JOB_3_SCOPED_APPLICATION
 node evals/runner.mjs --job 3                 # 1..6

@@ -168,6 +168,28 @@ const NEGATION_BEFORE = /\b(?:not|never|no|don't|do not|avoid|instead of|rather 
 /** Right before a tool's name: the line describes what happens when it is run ("so `npm install` inside it rewrites the lockfile", "if you run npm install"), it does not tell you to run it. */
 const SCENARIO_BEFORE = /\b(?:so|because|since|if|when|whenever|otherwise|while)\s+(?:(?:you|we|they|someone|anyone|it|claude|an? agent)\s+(?:run|runs|ran|use|uses|used|do|does|did|call|calls|called)\s+|(?:running|using|calling)\s+)?[`'"]?$/i;
 
+/** Right before a tool's name: it names a thing of that tool ("the bun workspace", "our npm registry"), not the tool to use. */
+const NAMES_A_THING = /\b(?:the|a|an|our|its|their|this|that)\s+[`'"]?$/i;
+/** After one of these words the rest of the line is the reason, not the instruction. */
+const REASON_START = /\b(?:because|since|why:|so that)\b/i;
+
+/**
+ * Character spans of a line that give a reason: parenthesised asides and everything after "because" / "since".
+ * A span that itself says to use something ("(use pnpm)") is not a reason.
+ * @param {string} text
+ * @returns {[number, number][]}
+ */
+function reasonSpans(text) {
+  /** @type {[number, number][]} */
+  const spans = [];
+  for (const m of text.matchAll(/\(([^()]*)\)/g)) {
+    if (!/^\s*(?:use|run|with|via|prefer|install(?:ed)? with)\b/i.test(m[1])) spans.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
+  }
+  const r = REASON_START.exec(text);
+  if (r && r.index > 0) spans.push([r.index, text.length]);
+  return spans;
+}
+
 /**
  * Tools of any family a line tells you to use (negated mentions excluded).
  * @param {string} text
@@ -176,10 +198,14 @@ const SCENARIO_BEFORE = /\b(?:so|because|since|if|when|whenever|otherwise|while)
 function managersUsed(text) {
   /** @type {Set<string>} */
   const used = new Set();
+  // a reason is not an instruction: "(pnpm breaks the bun workspace)", "because the bun workspace ..."
+  const reasons = reasonSpans(text);
   for (const m of text.matchAll(MANAGER)) {
-    const before = text.slice(0, m.index ?? 0);
+    const at = m.index ?? 0;
+    const before = text.slice(0, at);
     const name = m[1].toLowerCase();
-    if (NEGATION_BEFORE.test(before) || SCENARIO_BEFORE.test(before) || reportsTrouble(text, (m.index ?? 0) + m[0].length)) continue;
+    if (reasons.some(([a, b]) => at >= a && at < b) || NAMES_A_THING.test(before) && /^\s+[a-z]/i.test(text.slice(at + m[0].length))) continue;
+    if (NEGATION_BEFORE.test(before) || SCENARIO_BEFORE.test(before) || reportsTrouble(text, at + m[0].length)) continue;
     if (name === 'pip' && /\buv\s+$/i.test(before)) continue; // `uv pip install` names uv
     used.add(TOOL_ALIASES[name] ?? name);
   }
@@ -326,8 +352,8 @@ function tellsToUse(text, tool) {
  */
 function conflictsWithReps(reps, line) {
   return reps.some((r) => {
-    const usesNew = new RegExp(`(?<![\\w@./-])${escapeRegExp(r.use)}(?![\\w@/-])`, 'i').test(line);
-    return !usesNew && tellsToUse(line, r.avoid);
+    // a line that also tells you to use the new tool is fine; one that only names it ("use pnpm, never npm") is the opposite
+    return !tellsToUse(line, r.use) && tellsToUse(line, r.avoid);
   });
 }
 

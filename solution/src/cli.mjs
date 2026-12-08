@@ -496,7 +496,7 @@ function cmdRemember(args, ctx) {
     if (m.status !== 'active' || m.id === supersedes) continue;
     if (!scopesOverlap(scope, m.scope)) continue;
     if (replacementConflict(rule, m.rule) || replacementConflict(m.rule, rule)) {
-      return refuse(`this contradicts active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`, 'conflict', [m.id]);
+      return refuse(`this says the opposite of active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`, 'conflict', [m.id]);
     }
     // a reversed rule ("use npm, never pnpm" after "use pnpm, never npm", "never use snake_case
     // for JSON keys" after "use snake_case for JSON keys") shares every word: the opposite, not a duplicate
