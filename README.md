@@ -194,7 +194,7 @@ node evals/runner.mjs
 - Cases are split into train and holdout. The plugin was tuned against train only; holdout checks that it follows the contract rather than the tests.
 - Fake secrets are generated at load time. If any of them is found on disk after a case, the whole suite fails, whatever else passed.
 - A full run also runs `evals/learned-fuzz.mjs` (suite mode, about 15 seconds): 1,998 secret and position pairs through the real hooks, three sessions each. A leak fails the suite the same way. `node evals/learned-fuzz.mjs --full` plays all 22,644 pairs (about two minutes).
-- A full run also runs `evals/secret-corpus.mjs` (under a second): every secret form a review found leaking (175) must be caught and hidden, and every ordinary rule a fix once refused (55) must be saved. A failure fails the suite the same way.
+- A full run also runs `evals/secret-corpus.mjs` (under a second): every secret form a review found leaking (216) must be caught and hidden, and every ordinary rule a fix once refused (66) must be saved. A failure fails the suite the same way.
 - The score line also reports how many tokens the hooks injected, so a change that makes the plugin wordier is visible.
 - Holdout case files are locked by hash (`evals/cases/holdout.lock`): the runner refuses to run when one changed, unless told to rewrite the lock on purpose.
 - `node evals/detector/score.mjs` scores the prompt detector on 161 made-up prompts against what the contract says it should do, with precision and recall.

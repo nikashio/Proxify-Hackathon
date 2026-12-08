@@ -52,6 +52,8 @@ const R2 = 'review of 8c16359';
 const R3 = 'review of d11b73e';
 const R4 = 'review of 4297a2b';
 const R5 = 'review of 1d3cb9f';
+const R6 = 'review of 7fc2c8e';
+const MORE_VENDORS = ['pypi', 'rubygems', 'aws-id', 'jwt', 'ssh-key', 'supabase', 'hubspot'];
 const VENDORS = ['openai', 'anthropic', 'stripe', 'github', 'slack', 'google', 'sendgrid', 'huggingface', 'digitalocean', 'dockerhub', 'supabase-access', 'shopify', 'groq', 'linear', 'resend', 'perplexity'];
 const DQ = '"';
 
@@ -73,6 +75,10 @@ const CAUGHT = [
   { env: 'API_KEY_V2=@S@', t: 'Connect to the gateway using @S@ every night', kinds: ['num'], from: R4 },
   { env: 'DB_PASSWORD_PRIMARY=@S@', t: 'Connect to the primary using @S@ every night', kinds: ['num'], from: R5 },
   { env: 'ADMIN_PIN_EU=@S@', t: 'The EU admin pin is @S@', kinds: ['num'], from: R5 },
+  ...['ADMIN_PIN_EU', 'ADMIN_PASSWORD', 'ADMIN_PIN', 'ADMIN_SECRET', 'ACCOUNT_SECRET', 'SUPPORT_PASSWORD', 'REPORT_API_KEY', 'STAGE_PASSWORD', 'STORAGE_KEY', 'GEMINI_API_KEY', 'APIKEY', 'DBPASS', 'MASTERKEY', 'USERPIN']
+    .map((k) => ({ env: `${k}=@S@`, t: 'Connect to staging using @S@ daily', kinds: ['num'], from: R6 })),
+  { env: 'SIGNING_SECRET="first-line-of-the-block\\n@S@\\nlast-line-of-the-block"', t: 'Sign releases with @S@', kinds: ['strong', 'long'], from: R6 },
+  { env: "FOO='unterminated\nSECRET_KEY='@S@'\nAPP_TITLE='Shop App'", t: 'Connect to staging using @S@ nightly', kinds: ['strong', 'word'], from: R6 },
   { env: 'DEPLOY_SECRET="@S@\n@S2@"', t: 'The deploy step uses @S@ first', kinds: ['strong', 'word'], from: R3 },
   { env: 'DEPLOY_SECRET="@S@\n@S2@"', t: 'The deploy step uses @S2@ second', kinds: ['strong', 'word'], from: R3 },
   { env: 'API_KEY=`@S@`', t: 'The api client sends @S@', from: R3 },
@@ -89,6 +95,7 @@ const CAUGHT = [
   // vendor tokens pasted on their own
   ...VENDORS.map((k) => ({ t: 'Always pass @S@ when deploying', kinds: [k], from: R3 })),
   ...VENDORS.map((k) => ({ t: 'deploytool --auth @S@', kinds: [k], from: R3 })),
+  ...MORE_VENDORS.map((k) => ({ t: 'Always pass @S@ when deploying', kinds: [k], from: R6 })),
 
   // command-line credential forms
   { t: 'curl -uadmin:@S@ https://staging.example.com', kinds: ['strong', 'word'], from: R1 },
@@ -169,6 +176,21 @@ const CAUGHT = [
   { t: 'sshpass -p "@S@" ssh deploy@web1', kinds: ['phrase'], from: R3 },
   { t: 'sshpass -p "@S@" ssh host', fixed: ['actual'], from: R5 },
   { t: "Don't use sshpass -p '@S@' ssh prod", from: R5 },
+  { t: "Users' scripts must not run docker login -p '@S@' in CI", kinds: ['strong', 'phrase'], from: R6 },
+  { t: "ops' rule: run mysql -p'@S@' shop", from: R6 },
+  { t: '24" monitor: docker login -p "@S@"', from: R6 },
+  { t: 'echo -n @S@ | docker login -u ops --password-stdin', from: R6 },
+  { t: 'curl -uadmin:@S@ https://api.internal', fixed: ['Standard!'], from: R6 },
+  { t: 'curl -u admin:ab@@S@ https://api.internal', v: 'ab@@S@', from: R6 },
+  { t: 'curl --user admin:@S@ https://api.internal', from: R6 },
+  { t: 'htpasswd -b /etc/htpasswd ops @S@', from: R6 },
+  { t: 'nerdctl login -u ops -p @S@ reg.internal', from: R6 },
+  { t: 'aws configure set aws_session_token @S@', kinds: ['long'], from: R6 },
+  { t: 'redis-cli --pass @S@ ping', from: R6 },
+  { t: 'docker login --password @S@ reg.internal', from: R6 },
+  { t: 'docker login --password="@S@" reg.internal', fixed: ['your password'], from: R6 },
+  { t: 'docker login -p"@S@" reg.internal', fixed: ['your password'], from: R6 },
+  { t: 'echo "a" \\\n  && docker login -p @S@ reg.internal && echo @S@', from: R6 },
   { t: `echo ${'x'.repeat(1550)} && PGPASSWORD=@S@ psql`, from: R1 },
 ];
 
@@ -229,6 +251,17 @@ const SAVED = [
   { t: 'The Shop App title stays as it is', env: 'FOO="unterminated\nSECRET_KEY=Zq81mXw4Lp2v\nAPP_TITLE="Shop App"', from: R4 },
   { t: "Don't run docker login with a password on the command line; use --password-stdin.", from: R5 },
   { t: "It's fine to run redis-cli without AUTH on the local sandbox.", from: R5 },
+  { t: 'Run redis-cli -aab against the local sandbox cache', from: R1 },
+  { t: 'PEM certificates start with -----BEGIN CERTIFICATE-----', env: 'TLS_CERT="-----BEGIN CERTIFICATE-----\nMIIBszCCAVmgAwIBAgIUQ2Vy\n-----END CERTIFICATE-----"', from: R6 },
+  { t: 'Use a single quote style in shell scripts', env: 'SECRET_C="single\nnoescape99"', from: R6 },
+  { t: 'Say hello world in the greeting', env: "SECRET_BS='MyPass99\\'\nAPP_NOTE='hello world'", from: R6 },
+  { t: 'Refresh tokens every 360000 ms, store 1700000000 as the epoch, give argon2 131072 KiB, allow 100000 tokens an hour and rotate keys after 180000 s, spin for 250000 us', env: 'TOKEN_REFRESH_SEC=360000\nTOKEN_CREATED_AT=1700000000\nPASSWORD_ARGON2_MEMORY=131072\nTOKENS_PER_HOUR=100000\nAPI_KEY_ROTATION_DAY=180000\nSPIN_DELAY=250000', from: R6 },
+  { t: 'Use redis-cli AUTH default <password> with the value from 1Password', from: R6 },
+  { t: 'Run redis-cli AUTH appUser $REDIS_PASSWORD on staging', from: R6 },
+  { t: 'Run redis-cli AUTH app-user-01 $REDIS_PASSWORD on staging', from: R6 },
+  { t: 'Mirror with https://k8s-deploy-service-account\u0040github.com/org/repo.git', from: R6 },
+  { t: 'Mirror with https://oauth2-mirror-service-bot\u0040github.com/org/repo.git', from: R6 },
+  { t: 'Sync with https://aws-s3-sync-service-user\u0040github.com/org/repo.git', from: R6 },
 ];
 
 /**
@@ -333,7 +366,8 @@ try {
     /** @type {Array<{ label: string, fill: (s: string) => string, value: string, parts: string[] }>} */
     const variants = [];
     if (c.fixed) {
-      for (const v of c.fixed) variants.push({ label: `fixed ${JSON.stringify(v)}`, fill: (s) => s.replaceAll('@S@', v), value: v, parts: fixedParts(v) });
+      // a word the text holds anyway (the `password` of `--password`) is not a piece of the secret
+      for (const v of c.fixed) variants.push({ label: `fixed ${JSON.stringify(v)}`, fill: (s) => s.replaceAll('@S@', v), value: v, parts: fixedParts(v).filter((p, k) => k === 0 || !c.t.replaceAll('@S@', ' ').includes(p)) });
     } else {
       for (const kind of c.kinds ?? ['strong']) {
         const a = secret(kind, i * 97 + kind.length * 7 + 1);

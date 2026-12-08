@@ -210,30 +210,58 @@ function bareValue(value) {
  * Does the quote at this offset close a quoted stretch that opened earlier on the same line?
  * When in doubt it says no, so the value after it is still treated as a secret.
  * @param {string} text
- * @param {number} at  offset of a quote character
+ * @param {number} at     offset of a quote character
+ * @param {number} start  where the match (the command) starts
  * @returns {boolean}
  */
-function closesAQuote(text, at) {
-  // walk the line as a shell reads it: an apostrophe inside a word ("Don't", "It's") opens
-  // nothing, a quote inside the other kind of quote is a plain character, a backslash escapes
-  // the next character except inside single quotes
+function closesAQuote(text, at, start) {
+  // walk the line as a shell reads it: an apostrophe after a letter or digit opens nothing, a
+  // quote inside the other kind of quote is a plain character, a backslash escapes the next
+  // character except inside single quotes. The quote closes a fragment only when that fragment
+  // opened right before the command the match starts with (`"docker login -p" or ...`); an
+  // unrelated quote earlier on the line (`24" monitor`) does not count.
   let open = '';
+  let from = -1;
   for (let i = text.lastIndexOf('\n', at - 1) + 1; i < at; i++) {
     const ch = text[i];
     if (open === '"') {
       if (ch === '\\') i++;
-      else if (ch === '"') open = '';
+      else if (ch === '"') { open = ''; from = -1; }
     } else if (open === "'") {
-      if (ch === "'") open = '';
+      if (ch === "'") { open = ''; from = -1; }
     } else if (ch === '\\') {
       i++;
     } else if (ch === '"') {
       open = '"';
-    } else if (ch === "'" && !(/[A-Za-z0-9]/.test(text[i - 1] ?? '') && /[A-Za-z]/.test(text[i + 1] ?? ''))) {
+      from = i;
+    } else if (ch === "'" && !/[A-Za-z0-9]/.test(text[i - 1] ?? '')) {
+      // after a letter or digit it is an apostrophe (Don't, users', ops'), not a quote
       open = "'";
+      from = i;
     }
   }
-  return open !== '' && open === text[at];
+  return open !== '' && open === text[at] && from >= 0 && /^\s*$/.test(text.slice(from + 1, start));
+}
+
+/**
+ * A service account name: three or more lower-case parts, each a word with at most two digits
+ * in it (`k8s`, `s3`, `oauth2`) or a number of up to 4 digits.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function serviceAccount(value) {
+  const parts = value.split(/[-_.]/);
+  return parts.length >= 3 && parts.every((p) => /^\d{1,4}$/.test(p) || (/^[a-z][a-z0-9]{0,9}$/.test(p) && (p.match(/\d/g) ?? []).length <= 2));
+}
+
+/**
+ * A user name rather than a password: a word, or words and short numbers (`default`,
+ * `appUser`, `app-user-01`), not a mix of letters and digits that looks generated.
+ * @param {string} value
+ * @returns {boolean}
+ */
+function userName(value) {
+  return /^[A-Za-z][A-Za-z0-9_-]{0,31}$/.test(value) && (!strongWord(value) || /^(?:[A-Za-z]+|\d{1,4})(?:[-_.](?:[A-Za-z]+|\d{1,4}))+$/.test(value));
 }
 
 /**
@@ -267,7 +295,7 @@ function captured(m, from, to) {
     const quoted = (before === '"' || before === "'") && (m.input ?? '')[at + m[k].length] === before;
     // `"docker login -p" or "docker login --password"`: the quote after -p closes the first
     // fragment, so what follows is not a quoted value
-    if (quoted && closesAQuote(m.input ?? '', at - 1)) return null;
+    if (quoted && closesAQuote(m.input ?? '', at - 1, m.index ?? 0)) return null;
     return { value: quoted ? m[k] : bareValue(m[k]), at, quoted };
   }
   return null;
@@ -347,9 +375,10 @@ function looksLikePath(value) {
 }
 
 /** Keys whose number is a secret: a password, PIN, passcode, OTP, secret, token or key. */
-const NUMBER_SECRET_KEY = /(?:^|_)[A-Z]*(?:PASSWORD|PASSWD|PASSCODE|SECRET|TOKEN|PWD)|(?:^|_)(?:PIN|KEY|PASS|OTP)(?:_|$)/i;
+const NUMBER_SECRET_KEY = /(?:^|_)[A-Z]*(?:PASSWORD|PASSWD|PASSCODE|SECRET|TOKEN|PWD)|(?:^|_)[A-Z]*(?:PIN|KEY|PASS|OTP)(?:_|$)/i;
 /** Keys whose number is a setting: a size, a time, a count, a limit, a port, an id or a version. */
-const NUMBER_SETTING_KEY = /MAX|MIN|LIMIT|COUNT|TTL|EXPIR|TIMEOUT|LENGTH|LEN(?:_|$)|SIZE|AGE(?:_|$)|LIFETIME|DURATION|INTERVAL|PORT|SECONDS|_MS(?:_|$)|DAYS|HOURS|MINUTES|RETR|BATCH|BUDGET|RATE|WINDOW|NUM|(?:^|_)ID(?:_|$)|VERSION|CHUNK|BYTES|BITS|ROUNDS|ITERATIONS|COST|WORKERS|THREADS|POOL/i;
+// (whole words of the key only: the MIN of ADMIN or the AGE of STORAGE say nothing)
+const NUMBER_SETTING_KEY = /(?:^|_)(?:MAX|MIN|LIMIT|COUNT|TTL|EXPIRY|EXPIRES|EXPIRE|EXPIRATION|TIMEOUT|LENGTH|LEN|SIZE|AGE|LIFETIME|DURATION|INTERVAL|PORT|SECONDS?|SECS?|MS|US|MINUTES?|MINS?|HOURS?|DAYS?|RETRY|RETRIES|BATCH|BUDGET|RATE|WINDOW|NUM|NUMBER|ID|VERSION|CHUNK|BYTES|BITS|ROUNDS|ITERATIONS|COST|WORKERS|THREADS|POOL|PER|CREATED|UPDATED|AT|TIMESTAMP|EPOCH|MEMORY|QUOTA|CAP|REFRESH|DELAY|WAIT|SLEEP|ROTATION)(?:_|$)/i;
 
 /**
  * Is this .env value worth treating as a secret, and why?
@@ -503,8 +532,15 @@ function envEntries(text) {
     if (!e) continue;
     const v = e[2].trim();
     const q = /^(["'`])((?:\\.|(?!\1).)*)\1/.exec(v); // quoted, maybe followed by a # comment
-    // a quote that is never closed on its line is dropped: the value is what follows it
-    out.push([e[1], q ? q[2] : bare(v).replace(/^["'`]/, '')]);
+    if (q || !/^["'`]/.test(v)) {
+      out.push([e[1], q ? q[2] : bare(v)]);
+      continue;
+    }
+    // a quote that is never closed on its line opens a value over several lines: its first line
+    // counts on its own only when it looks like a credential, as each line of such a value does
+    const first = bare(v).slice(1);
+    const secretKey = ENV_SECRET_KEY.test(e[1]) && !LOCATION_KEY.test(e[1]);
+    if (!/\s/.test(first) && !first.startsWith('-----') && !COMMON_VALUES.has(first.toLowerCase()) && (strongWord(first) || first.length >= 16 || (secretKey && first.length >= 8))) out.push([e[1], first]);
   }
   // a value that ends in a backslash ('pass1234\' in single quotes keeps it) counts without it too
   return out.flatMap(([k, v]) => (/\\$/.test(v) && v.replace(/\\+$/, '').length >= 4 ? [[k, v], [k, v.replace(/\\+$/, '')]] : [[k, v]]));
@@ -578,7 +614,7 @@ export function findSecrets(text, projectDir) {
       if (h.length <= 0) continue;
       const start = map[h.index];
       const end = map[h.index + h.length - 1] + 1;
-      hits.push({ kind: h.kind, index: start, length: end - start });
+      hits.push({ kind: h.kind, index: start, length: end - start, repeat: h.repeat });
     }
   }
   return hits.filter((h) => h.length > 0).sort((a, b) => a.index - b.index);
@@ -632,7 +668,7 @@ function scan(text, projectDir) {
     const second = captured(m, 4, 6);
     if (!first || (!first.quoted && first.value.startsWith('-'))) continue; // AUTH --help
     // AUTH default $REDIS_PASSWORD: a plain user name and a variable, no secret on the line
-    if (second && /^\$\{?[A-Za-z_]/.test(second.value) && !first.quoted && /^[a-z][a-z0-9_-]{0,31}$/.test(first.value) && !strongWord(first.value)) continue;
+    if (second && /^(?:\$\{?[A-Za-z_]|<[^>]*>$)/.test(second.value) && !first.quoted && userName(first.value)) continue;
     const prose = !first.quoted && sentenceWord(first.value);
     if (first.value && !prose && !isPlaceholder(first.value)) hits.push({ kind: 'secret assignment', index: first.at, length: first.value.length, repeat: !second });
     if (!second || !second.value || isPlaceholder(second.value) || (!second.quoted && (sentenceWord(second.value) || second.value.startsWith('-')))) continue;
@@ -643,7 +679,7 @@ function scan(text, projectDir) {
   }
   for (const m of text.matchAll(URL_TOKEN)) {
     // a name made of lower-case words and short numbers is a service account, not a token
-    if (!strongWord(m[1]) || lookalike(m[1]) || /^(?:[a-z]+|\d{1,4})(?:[-_.](?:[a-z]+|\d{1,4}))+$/.test(m[1])) continue;
+    if (!strongWord(m[1]) || lookalike(m[1]) || serviceAccount(m[1])) continue;
     hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].indexOf(m[1]), length: m[1].length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
