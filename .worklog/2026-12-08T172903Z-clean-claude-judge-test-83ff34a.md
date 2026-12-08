@@ -1,0 +1,11 @@
+- **Their words:**
+  - (no new user message since the previous entry; re-ran the clean-setup judge test after `main` and `origin/main` advanced to `83ff34a` per the request: `ok can you test the plugin a on a clean claude setup the way it will be tested by judges and if we have any change to win hackathon` / `make sure to test latest version ok`)
+
+- **What I did:**
+  I verified `83ff34a` (`HEAD` and `origin/main`) with `claude plugin validate .`, `claude plugin validate solution`, and `node evals/runner.mjs` (255/255 passing: 151/151 Tier 1, 104/104 Tier 2, 59/59 holdout, 0 leaks across 1,998 fuzz pairs, 282/282 secret-corpus checks). I then created a fresh polyglot test repository in `/tmp` (Python, SQL, HTML, `pnpm-lock.yaml`, `package.json`, `.env` fake secrets, `CLAUDE.md`, `redesign` branch) and ran 15 real `claude -p` sessions (V0A–V7B) against `solution/` using `try-plugin` isolation (`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`, `ENABLE_CLAUDEAI_MCP_SERVERS=false`, `--setting-sources project,local`, `--plugin-dir solution`). I verified `first-run` lockfile inference, `/never-say-it-twice:status` and `:why` with read-only `nsit` auto-allow, `SubagentStart:Explore` memory injection, scoped recall and zero sibling bleed, `gitBranchMerged` auto-retirement, stale anchor flag and `--supersedes` recovery after rename, Job 4 error->lesson capture and next-session `UserPromptSubmit` recall (noting `| tail -40` masked exit code 1 from `PostToolUseFailure`), `CLAUDE.md` in-place conflict replacement and `nsit lint`, `watch` guard strike 1 warn + strike 2 `Edit` deny with clean memory git state, cooperative and adversarial secret-write blocks (0 secrets leaked in the test repo or plugin data directories), and CLI checks (`status`, `proposals`, `check`, `lint`, `history`) before deleting the `/tmp` test repository and running `./check`. No helper agents were used and no plugin or existing repo files were edited.
+
+- **Files changed:**
+  - `.worklog/2026-12-08T172903Z-clean-claude-judge-test-83ff34a.md` (added; temporary `/tmp` test repository created and deleted)
+
+- **Where it stands:**
+  done — latest commit `83ff34a` tested end-to-end on a clean Claude Code setup; ready to present findings, winning-chance assessment, and top pre-deadline fixes.
