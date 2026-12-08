@@ -44,15 +44,16 @@ const CLI_CREDENTIALS = [
   /\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n|;&]*?\s-p['"]?([^\s'"]+)/g, // -pVALUE glued
   /\bsshpass\s+-p\s*['"]?([^\s'"]+)/g,
   /(?:\s-u|\s--user)(?:\s+|=)['"]?[^\s:'"]{0,128}:([^\s'"]+)/g, // curl -u user:VALUE (the password may hold an @)
-  /\bcurl\b[^\n|;&]{0,300}?\s-u['"]?[^\s:'"-][^\s:'"]{0,127}:([^\s'"]{3,})/g, // curl -uuser:VALUE glued
+  /\bcurl\b(?:[^'"\n|;&]|'[^'\n]*'|"[^"\n]*"){0,300}?\s-u['"]?(?:[^\s:'"-][^\s:'"]{0,127})?:([^\s'"]{3,})/g, // curl -uuser:VALUE glued (quoted ; and & before it, the user may be empty)
   /\bdocker\s+login\b[^\n|;&]{0,300}?\s(?:-p|--password)(?:\s+|=)['"]?([^\s'"]+)/g,
   /\bdocker\s+login\b[^\n|;&]{0,300}?\s-p['"]?([^\s'"=-][^\s'"]{2,})/g, // docker login -pVALUE glued (two letters are not a password)
   /\bredis-cli\b[^\n|;&]{0,300}?\s(?:-a|--pass)(?:\s+|=)['"]?([^\s'"]+)/g,
   /\bredis-cli\b[^\n|;&]{0,300}?\s-a['"]?([^\s'"=-][^\s'"]{2,})/g, // redis-cli -aVALUE glued
-  /\bprintf\s+(?:'[^'\n]*%s[^'\n]*'|"[^"\n]*%s[^"\n]*"|%s)\s+['"]?([^\s'"|]+)['"]?\s*\|[^\n|;&]{0,300}--password-stdin\b/g, // printf "%s" VALUE | ... --password-stdin
+  /\bprintf\s+(?:--\s+)?(?:'[^'\n]*%s[^'\n]*'|"[^"\n]*%s[^"\n]*"|%s)\s+['"]?([^\s'"|]+)['"]?\s*\|[^\n;&]{0,300}--password-stdin\b/g, // printf "%s" VALUE | ... | ... --password-stdin
   /--password-stdin\b[^\n|;&]{0,200}?<<<\s*['"]?([^\s'"]+)/g, // ... --password-stdin <<< VALUE
+  /<<<\s*['"]?([^\s'"]+)['"]?[^\n|;&]{0,200}--password-stdin\b/g, // ... <<< VALUE ... --password-stdin
   /\bhtpasswd\s+-[a-zA-Z]*b[a-zA-Z]*\s+\S+\s+\S+\s+['"]?([^\s'"]+)/g, // htpasswd -b file user VALUE
-  /\b(?:echo|printf)\s+(?:-n\s+)?['"]?([^\s'"|]+)['"]?\s*\|[^\n|;&]{0,300}--password-stdin\b/g, // echo VALUE | docker login --password-stdin
+  /\b(?:echo|printf)\s+(?:(?:-[neE]{1,3}|--)\s+)*['"]?([^\s'"|]+)['"]?\s*\|[^\n;&]{0,300}--password-stdin\b/g, // echo VALUE | ... | docker login --password-stdin
 ];
 
 /** `redis-cli AUTH VALUE` and `redis-cli AUTH user VALUE`. Groups: 1 the first word, 2 the second. */
@@ -66,6 +67,9 @@ const SENTENCE_WORDS = new Set([
   'only', 'if', 'when', 'then', 'before', 'after', 'instead', 'flag', 'flags', 'option', 'options',
   'value', 'command', 'commands', 'line', 'it', 'this', 'that', 'these', 'those', 'which', 'here',
   'there', 'first', 'last', 'every', 'any', 'all', 'fails', 'failed', 'works', 'worked',
+  'directly', 'manually', 'interactively', 'inline', 'locally', 'remotely', 'anywhere', 'plain',
+  'raw', 'alone', 'again', 'anymore', 'because', 'since', 'but', 'so', 'unless', 'until', 'while',
+  'where', 'how', 'what', 'itself', 'explicitly', 'yourself', 'ourselves', 'already', 'also',
 ]);
 /** A header or `name: value` line whose name looks secret. Groups: 1 name, 2 value. */
 const COLON_PAIR = /(?<![\w-])([A-Za-z][\w-]{0,63})[ \t]*:[ \t]*['"]?([^\s'",;}]+)/g;
@@ -147,13 +151,22 @@ const COMMON_VALUES = new Set([
 ]);
 
 /**
- * An ordinary sentence word, not a value: what follows a flag in prose about a command.
+ * An ordinary sentence word, not a value: what follows a spaced flag in prose about a command.
  * @param {string} value
  * @returns {boolean}
  */
 function sentenceWord(value) {
-  const v = value.replace(/[.,;:!?)]+$/, '').toLowerCase();
-  return SENTENCE_WORDS.has(v) || PROSE_PREDICATES.has(v);
+  return SENTENCE_WORDS.has(value.replace(/[.,;:?]+$/, '').toLowerCase());
+}
+
+/**
+ * A captured command-line value without the punctuation that closes what it stood in:
+ * a backtick, a parenthesis, the comma or full stop of the sentence.
+ * @param {string} value
+ * @returns {string}
+ */
+function bareValue(value) {
+  return value.replace(/[`).,;]+$/, '');
 }
 
 /**
@@ -263,15 +276,17 @@ const QUERY_CREDENTIAL = /[?&](?:password|passwd|pass|pwd|token|access_token|api
  * @returns {string[]}
  */
 function urlSecrets(value) {
-  if (!/^[a-z][a-z0-9+.-]{0,31}:\/\//i.test(value)) return [];
+  if (!/^(?:[a-z][a-z0-9+.-]{0,31}:){1,2}\/\//i.test(value)) return [];
   /** @type {string[]} */
   const out = [];
   const add = (/** @type {string} */ raw) => {
-    for (const v of new Set([raw, decode(raw)])) {
-      if (v.length >= 4 && !isPlaceholder(v) && !COMMON_VALUES.has(v.toLowerCase()) && !/^\d+$/.test(v)) out.push(v);
+    const hex = (/** @type {(h: string) => string} */ f) => raw.replace(/%[0-9a-f]{2}/gi, f);
+    for (const v of new Set([raw, decode(raw), hex((h) => h.toUpperCase()), hex((h) => h.toLowerCase())])) {
+      // a short number is a port or a count, not a password
+      if (v.length >= 4 && !isPlaceholder(v) && !COMMON_VALUES.has(v.toLowerCase()) && !/^\d{1,5}$/.test(v)) out.push(v);
     }
   };
-  const user = /^[a-z][a-z0-9+.-]{0,31}:\/\/[^\s/:@'"]{0,128}:([^\s/@'"]+)@/i.exec(value);
+  const user = /^(?:[a-z][a-z0-9+.-]{0,31}:){1,2}\/\/[^\s/:@'"]{0,128}:([^\s/@'"]+)@/i.exec(value);
   if (user) add(user[1]);
   for (const m of value.matchAll(QUERY_CREDENTIAL)) add(m[1]);
   return out;
@@ -434,19 +449,28 @@ function scan(text, projectDir) {
   }
   for (const re of CLI_CREDENTIALS) {
     for (const m of text.matchAll(re)) {
-      const v = m[1];
-      if (!v || isPlaceholder(v) || looksLikePath(v) || sentenceWord(v)) continue;
-      hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
+      const v = bareValue(m[1] ?? '');
+      if (!v || isPlaceholder(v) || looksLikePath(v)) continue;
+      const at = m[0].lastIndexOf(m[1]);
+      // prose about a flag ("never -p on the command line", "-p --username") has a space before
+      // the word; a glued value, a `user:value` pair and a value piped to stdin are never prose
+      const spaced = /\s['"]?$/.test(m[0].slice(0, at)) && !/\||<<</.test(m[0]);
+      if (spaced && (sentenceWord(v) || v.startsWith('-'))) continue;
+      hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + at, length: v.length });
     }
   }
   for (const m of text.matchAll(REDIS_AUTH)) {
-    // both words count: the first is the password, or the user when a second one follows
-    const first = m[1];
-    if (isPlaceholder(first) || sentenceWord(first)) continue; // "redis-cli auth is required"
-    const second = m[2] && !isPlaceholder(m[2]) && !sentenceWord(m[2]) ? m[2] : '';
-    const secondAt = second ? m[0].lastIndexOf(second) : m[0].length;
-    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(first, secondAt - 1), length: first.length });
-    if (second) hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + secondAt, length: second.length });
+    // `AUTH VALUE` or `AUTH USER VALUE`. Both words count, since a sentence may go on after the
+    // password; a word of the sentence itself ("auth is required") does not.
+    const first = bareValue(m[1]);
+    const second = bareValue(m[2] ?? '');
+    const secondAt = m[2] ? m[0].lastIndexOf(m[2]) : m[0].length;
+    const firstSkipped = !first || isPlaceholder(first) || sentenceWord(first);
+    if (!firstSkipped) hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[1], secondAt - 1), length: first.length });
+    if (!second || isPlaceholder(second) || sentenceWord(second)) continue;
+    // after a sentence word only a credential-looking word counts ("auth is required" is prose)
+    if (first && sentenceWord(first) && !strongWord(second)) continue;
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + secondAt, length: second.length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
     if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1]) || /^https?$/i.test(m[1])) continue;
