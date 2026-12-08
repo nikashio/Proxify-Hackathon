@@ -427,7 +427,7 @@ export function lint(projectDir) {
     if (!f.memory && count > 200) findings.push(`${f.file}: too-long: ${count} lines (over 200); split it or move scoped rules into memories`);
   }
   const parsed = files.map((f) => ({ f, items: instructionLines(f) }));
-  const lines = parsed.flatMap(({ f, items }) => items.map((l) => ({ ...l, scope: f.scope, body: stripBullet(l.text) })));
+  const lines = parsed.flatMap(({ f, items }) => items.map((l) => ({ ...l, scope: f.scope, memory: f.memory, body: stripBullet(l.text) })));
   const docLines = parsed.filter(({ f }) => !f.memory).flatMap(({ items }) => items);
   const where = (/** @type {InstructionLine} */ l) => `${l.file}:${l.line}`;
 
@@ -436,6 +436,9 @@ export function lint(projectDir) {
     for (let j = 0; j < i; j++) {
       const a = lines[j];
       const b = lines[i];
+      // a memory that says what a CLAUDE.md or rules line says is the line edited in place and the
+      // memory saved, as the skill asks: not a duplicate. Two lines of the instruction files, or two memories, are.
+      if (a.memory !== b.memory) continue;
       const same = nearDuplicate(a.body, b.body) && !replacementConflict(a.body, b.body) && !replacementConflict(b.body, a.body);
       if (same) {
         findings.push(`${where(b)}: duplicate: same instruction as ${where(a)}: "${b.body.slice(0, 100)}"`);

@@ -31,7 +31,8 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
    - `--verify "<cmd>"` to back a rule with a runnable check (exits 0 when obeyed); run all checks with `nsit verify`.
    - `--private` for machine-only facts (local paths, personal setup).
 4. If `nsit remember` prints instruction lines that now contradict the memory, edit each line in place with the Edit tool in the same turn, without asking. Never leave both versions, and never append a second line that disagrees with an existing one.
-5. Refusals (exit 3) explain themselves: a near-duplicate, contradicting, or same-topic active memory names the existing id (use `--supersedes` or `--keep-both`), a rule over 400 characters or a why over 300 must be shortened, a progress note needs `--until`, an already-met `--until` or broken `--anchors` must be fixed, and a secret must be replaced by where it lives (e.g. "the key is STRIPE_KEY in .env").
+5. If `nsit remember` prints "Related active rules", read each one against the rule just saved. If the new rule replaces one (they cannot both be true: snake_case then camelCase, pytest from the root then scripts/test.sh from backend/), the user already decided: run the `nsit retire` command printed beside it, without asking, and tell the user in one line what was replaced. Ask only when you truly cannot tell whether both hold (the new rule may be a narrower case of the old one). If both hold, do nothing. Retired rules are kept, not deleted.
+6. Refusals (exit 3) explain themselves: a near-duplicate, opposite, contradicting, or same-topic active memory names the existing id (use `--supersedes`, or `--keep-both` where offered), a rule over 400 characters or a why over 300 must be shortened, a progress note needs `--until`, an already-met `--until` or broken `--anchors` must be fixed, and a secret must be replaced by where it lives (e.g. "the key is STRIPE_KEY in .env").
 
 ## Never record
 

@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { runContext } from './context.mjs';
 import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, ignoredBy, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
-import { nearDuplicate, sameTopic, looksLikeProgress, clip } from './text.mjs';
+import { nearDuplicate, sameTopic, looksLikeProgress, clip, relatedScore, negatedRestatement } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
 import { safeRegExp, nestedRepeat, bashGuardMatches, runsItsInstead, timedTest } from './match.mjs';
 import { findFiles, SKIP_DIRS } from './walk.mjs';
@@ -476,6 +476,11 @@ function cmdRemember(args, ctx) {
     if (replacementConflict(rule, m.rule) || replacementConflict(m.rule, rule)) {
       return refuse(`this contradicts active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If it replaces it, run again with --supersedes ${m.id}.`, 'conflict', [m.id]);
     }
+    // a reversed rule ("use npm, never pnpm" after "use pnpm, never npm", "never use snake_case
+    // for JSON keys" after "use snake_case for JSON keys") shares every word: the opposite, not a duplicate
+    if (contradicts(m.rule, rule) || contradicts(rule, m.rule) || negatedRestatement(m.rule, rule)) {
+      return refuse(`this says the opposite of active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If the new rule replaces it, run again with --supersedes ${m.id}.`, 'conflict', [m.id]);
+    }
   }
 
   for (const m of all) {
@@ -538,8 +543,17 @@ function cmdRemember(args, ctx) {
   if (proposal) record('accepted', [proposal], `as ${memory.id}`);
 
   const conflicts = conflictsFor(ctx.projectDir, memory.rule).map((c) => ({ ...c, text: redact(c.text, ctx.projectDir) }));
+  // active rules on a related subject that the checks above let through ("API responses use
+  // snake_case field names" before "... camelCase ..."): shown so Claude judges whether both hold
+  const related = kind === 'lesson' ? [] : all
+    .filter((m) => m.status === 'active' && m.id !== supersedes && m.kind !== 'lesson' && !beside.includes(m.id) && scopesOverlap(scope, m.scope))
+    .map((m) => ({ m, score: relatedScore(m.rule, rule) }))
+    .filter((x) => x.score > 0)
+    .sort((x, y) => y.score - x.score)
+    .slice(0, 2)
+    .map(({ m }) => ({ id: m.id, rule: redact(m.rule, ctx.projectDir).replace(/\s+/g, ' ') }));
   if (wantsJson(args)) {
-    out(JSON.stringify({ id: memory.id, file: path.relative(ctx.projectDir, memory.file), tier, supersedes: old?.id ?? null, conflicts }));
+    out(JSON.stringify({ id: memory.id, file: path.relative(ctx.projectDir, memory.file), tier, supersedes: old?.id ?? null, conflicts, related }));
   } else {
     const ignored = tier === 'shared' ? ignoredBy(ctx.projectDir, memory.file) : null;
     if (ignored) out(`note: git ignores .claude/memory/ (${ignored}), so this memory stays on this machine and will not reach teammates through git.`);
@@ -550,6 +564,10 @@ function cmdRemember(args, ctx) {
     if (rebased) out(`scope: paths ${paths.join(',')} (relative to the project root; given from ${sub})`);
     if (conflicts.length) {
       out(`${CONFLICT_HEADING}\n${conflicts.map((c) => `${c.file}:${c.line}: ${c.text}`).join('\n')}`);
+    }
+    if (related.length) {
+      out(`Related active rules:\n${related.map((r) => `${r.id}: "${clip(r.rule, 160)}" (to retire: nsit retire ${r.id} --reason "replaced by ${memory.id}")`).join('\n')}`);
+      out('If the new rule replaces one of them (they cannot both be true), retire it now with that command and tell the user in one line what was replaced. Do not ask first. If you cannot tell whether both hold, ask the user. If both hold, do nothing.');
     }
   }
   return EXIT_OK;

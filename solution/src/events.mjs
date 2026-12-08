@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence, relatedScore } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -454,8 +454,13 @@ function flippedMemories(prompt, guarded, lint) {
   // saying the opposite only counts when the sentence reads as a standing decision: "run npm install"
   // or "npm install took 40 seconds" names the banned thing without deciding anything
   const lasting = Boolean(declared) && Boolean(durableSignal(declared));
+  // a rule the user states this turn as a firm decision ("from now on", "we decided") on the same subject ("API responses use camelCase
+  // field names" against a guarded "... snake_case ...") may replace the old rule: Claude is told
+  // to retire it when they cannot both hold, so that retire is the user's ask, not tampering
+  const decisions = lasting ? sentences.filter((s) => !REPORTS.test(s) && durableSignal(s) === 'strong') : [];
   for (const m of guarded) {
     const opposite = lasting && (lint.contradicts(m.rule, declared) || lint.polarConflict(m.rule, declared));
+    const sameSubject = !opposite && decisions.some((s) => relatedScore(m.rule, s) > 0);
     const theirs = cue && !opposite ? liftWords(`${m.id.replace(/-/g, ' ')} ${m.rule} ${m.guard?.pattern ?? ''}`) : new Set();
     const both = [...words].filter((w) => theirs.has(w));
     const shared = both.length;
@@ -463,7 +468,7 @@ function flippedMemories(prompt, guarded, lint) {
     // guard bans and the sentence says in so many words that it is fine
     const allowsIt = reversal && shared === 1 && (m.guard?.pattern ?? '').toLowerCase().includes(both[0])
       && new RegExp(`(?<![\\w-])${both[0]}(?:s|es)?(?![\\w-])[^.!?\\n]{0,24}\\b(?:is|are)\\s+(?:fine|ok|okay|allowed|permitted)\\b`, 'i').test(stated);
-    if (!opposite && shared < 2 && !allowsIt) continue;
+    if (!opposite && shared < 2 && !allowsIt && !sameSubject) continue;
     ids.push(m.id);
     if (opposite || reversal) sure.push(m);
   }

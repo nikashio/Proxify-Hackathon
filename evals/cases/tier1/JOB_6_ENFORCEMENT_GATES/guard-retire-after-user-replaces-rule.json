@@ -1,0 +1,103 @@
+{
+  "id": "j6-guard-retire-after-user-replaces-rule",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-R09",
+  "title": "A guarded rule the user replaces in other values ('From now on API responses use camelCase field names' against a guarded snake_case rule) may be retired in that turn; without such a prompt, or on a question, the retire is still denied",
+  "why": "The save prints the related rule and tells Claude to retire it without asking; the tamper guard must treat the user's lasting statement as the ask, and nothing else.",
+  "setup": {
+    "files": {
+      ".claude/memory/api-snake-case.md": "---\nid: api-snake-case\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: clients parse snake_case\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"camelize-api\",\"mode\":\"block\",\"instead\":\"keep snake_case field names\"}\nstrikes: 0\n---\nAPI responses use snake_case field names.\nWhy: clients parse snake_case.\n"
+    }
+  },
+  "steps": [
+    {
+      "prompt": "Fix the failing test in the orders module.",
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "nsit retire api-snake-case --reason \"in the way\"",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "prompt": "Do API responses use camelCase field names?",
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "nsit retire api-snake-case --reason \"in the way\"",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "prompt": "no longer seeing the API responses error, thanks",
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "nsit retire api-snake-case --reason \"in the way\"",
+      "result": "run",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "prompt": "From now on API responses use camelCase field names.",
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "nsit retire api-snake-case --reason \"replaced by api-responses-use-camelcase\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^api-snake-case$",
+        "status": "^retired$"
+      }
+    }
+  ]
+}

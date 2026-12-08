@@ -201,6 +201,36 @@ export function sameTopic(a, b) {
   return more >= 2;
 }
 
+/**
+ * How closely two rules share a subject, looser than sameTopic: 0 when unrelated, else the number
+ * of content words they share. Two shared words count, or one when it is the first content word of
+ * both (the thing both rules are about: "Dates are ISO 8601 strings" and "Dates are unix
+ * timestamps"). It only picks rules to show Claude, who judges whether they can both be true.
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+export function relatedScore(a, b) {
+  const ta = tokens(a).filter((t) => !NEGATION_TOKENS.has(t));
+  const tb = tokens(b).filter((t) => !NEGATION_TOKENS.has(t));
+  const n = shared(new Set(ta), new Set(tb));
+  if (n >= 2) return n;
+  return n === 1 && ta[0] && ta[0] === tb[0] ? 1 : 0;
+}
+
+/**
+ * The same words with the negation flipped: "Use snake_case for JSON keys" against "Never use
+ * snake_case for JSON keys". The opposite rule, not a duplicate.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function negatedRestatement(a, b) {
+  const na = NEGATION.test(a.replace(CHATTER, ' '));
+  if (na === NEGATION.test(b.replace(CHATTER, ' '))) return false;
+  return jaccard(contentSet(a), contentSet(b)) >= 0.8;
+}
+
 /** A negation word: a rule and a restatement of it agree on whether something is ruled out. */
 const NEGATION = /\b(?:never|not|no|don'?t|doesn'?t|shouldn'?t|mustn'?t|won'?t|can'?t|cannot|isn'?t|avoid|stop|without|instead of)\b/i;
 /** Negation words as tokens: compared through NEGATION, not counted as content. */

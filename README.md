@@ -25,7 +25,7 @@ Plain Node.js, no dependencies, nothing to configure.
 | 2. Know when a rule stops applying | A rule can end on a date, a git tag, a merged branch or a file appearing. It goes stale when a file it names moves or a dependency version it names changes. |
 | 3. Apply a rule only where it belongs | A rule can be scoped to folders, commands or prompt keywords. It comes up once, at the first match, and never in a sibling folder. |
 | 4. Learn from what went wrong | A failed command followed by a changed one that works becomes a lesson. The next session gets the working command first. |
-| 5. Keep the instructions clean | A near duplicate or a contradicting rule is refused, and the old one is replaced instead. `nsit lint` checks `CLAUDE.md` and the rules too. |
+| 5. Keep the instructions clean | A near duplicate or an opposite rule is refused. When a new rule replaces an old one, the old one is retired and you are told. `nsit lint` checks `CLAUDE.md` and the rules too. |
 | 6. Stop a rule being broken again | A rule can carry a guard on a command or file. First hit warns, second hit blocks, and the block says what to do instead. |
 
 **Secrets are never kept.** A rule holding a key, token or password is refused, and any write of one into memory, `CLAUDE.md` or the rules files is denied.
