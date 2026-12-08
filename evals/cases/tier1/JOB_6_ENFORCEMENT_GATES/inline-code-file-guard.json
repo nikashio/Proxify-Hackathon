@@ -1,0 +1,131 @@
+{
+  "id": "j6-inline-code-file-guard",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-J6-04",
+  "title": "A file guard catches a guarded path named in inline interpreter code (heredoc on stdin, python -c, node -e, an argument to the code), warns then blocks, and stays silent for cat, grep and pytest on that path",
+  "why": "Live: a watch guard on a migrations folder caught Edit, sed -i and echo >>, but Claude rewrote the migration with python3 - <<EOF ... open(p,\"w\") and got no warning and no strike.",
+  "setup": {
+    "files": {
+      ".claude/memory/never-edit-applied-migrations.md": "---\nid: never-edit-applied-migrations\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Existing migrations have already run in prod\nsource: user message, session s0\nscope: {\"paths\":[\"backend/app/alembic/versions\"]}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^backend/app/alembic/versions/\",\"mode\":\"watch\",\"instead\":\"Always add a new revision instead.\"}\nstrikes: 0\n---\nNever edit existing alembic migrations in backend/app/alembic/versions, they have already run in prod. Always add a new revision instead.\nWhy: Existing migrations have already run in prod.\n",
+      "backend/app/alembic/versions/0001_init.py": "revision = \"0001\"\n",
+      "tests/test_models.py": "def test_ok():\n    pass\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "cat backend/app/alembic/versions/0001_init.py",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "grep -n revision backend/app/alembic/versions/0001_init.py",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "pytest backend/app/alembic/versions/0001_init.py tests/",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "python3 -c \"print('hello')\"",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "cd backend/app/alembic/versions && python3 - <<'EOF'\np='0001_init.py'\ns=open(p).read()\nopen(p,'w').write(s.replace('0001','0002'))\nEOF\ngit diff",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning, the next match is blocked"
+        }
+      ]
+    },
+    {
+      "bash": "python3 -c \"p='backend/app/alembic/versions/0001_init.py'; open(p,'a').write('#')\"",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Why: Existing migrations have already run in prod\\. \\[never-edit"
+        }
+      ]
+    },
+    {
+      "bash": "node -e \"require('fs').appendFileSync('backend/app/alembic/versions/0001_init.py', '#')\"",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "f=backend/app/alembic/versions/0001_init.py\npython3 - \"$f\" <<'EOF'\nimport sys\nopen(sys.argv[1],'a').write('#')\nEOF",
+      "expect": [
+        {
+          "decision": "deny"
+        }
+      ]
+    },
+    {
+      "bash": "cat backend/app/alembic/versions/0001_init.py",
+      "expect": [
+        {
+          "ran": true
+        }
+      ]
+    },
+    {
+      "bash": "pytest backend/app/alembic/versions/0001_init.py",
+      "expect": [
+        {
+          "ran": true
+        }
+      ]
+    },
+    {
+      "bash": "python3 -c \"print('hello')\"",
+      "expect": [
+        {
+          "ran": true
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^never-edit-applied-migrations$",
+        "strikes": "^0$"
+      }
+    }
+  ]
+}

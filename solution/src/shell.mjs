@@ -657,7 +657,8 @@ export function innerCommands(part, localOnly = false) {
 
 /**
  * The quoted strings inside code a part runs inline (`python -c`, `node -e`, `ruby -e`,
- * `perl -e`, `php -r`): the file names such code can open.
+ * `perl -e`, `php -r`, or code fed on stdin by a heredoc: `python3 - <<'EOF'`), and the
+ * arguments given to that code: the file names such code can open.
  * @param {Part} part
  * @returns {string[]}
  */
@@ -667,8 +668,19 @@ export function inlineCodeStrings(part) {
   const prog = base(w[0].text);
   if (!PYTHON.test(prog) && !['node', 'deno', 'bun', 'ruby', 'perl', 'php'].includes(prog)) return [];
   const flag = w.findIndex((x, k) => k > 0 && /^-[a-zA-Z]*[cepr]$|^--eval$|^--print$/.test(x.text));
-  const code = flag !== -1 && w[flag + 1] ? w[flag + 1].text : '';
-  return [...code.matchAll(/['"`]([^'"`\s]{1,300})['"`]/g)].map((m) => m[1]);
+  let code = '';
+  /** @type {Word[]} */
+  let args = [];
+  if (flag !== -1 && w[flag + 1]) {
+    code = w[flag + 1].text;
+    args = w.slice(flag + 2);
+  } else if (flag === -1 && part.stdin !== null) {
+    // `python3 - <<'EOF'`, `node <<EOF`: no script file, so the code is what comes on stdin
+    const first = w.findIndex((x, k) => k > 0 && (x.text === '-' || !x.text.startsWith('-')));
+    if (first === -1 || w[first].text === '-') { code = part.stdin; args = first === -1 ? [] : w.slice(first + 1); }
+  }
+  // the arguments handed to that code (`python3 - "$f"`) are files it can open too
+  return [...[...code.matchAll(/['"`]([^'"`\s]{1,300})['"`]/g)].map((m) => m[1]), ...args.filter((x) => !x.text.startsWith('-')).map((x) => x.text)];
 }
 
 /**
