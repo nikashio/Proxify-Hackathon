@@ -14,6 +14,7 @@ import { findFiles } from './walk.mjs';
  * @property {string} kind   "token pattern", "env value" or "secret assignment"
  * @property {number} index  offset of the secret value in the scanned text
  * @property {number} length length of the secret value
+ * @property {boolean} [repeat] found by its position on a command line: hidden wherever the text repeats it
  */
 
 export const REDACTED = '[redacted]';
@@ -175,6 +176,9 @@ const JSON_PAIR = /\\?["']([A-Za-z_][A-Za-z0-9_.-]{0,63})\\?["']\s*:\s*(?:\\?"([
 /** --password value / --token=value style flags. Groups: 1 flag name, 2 `=` or the space, 3 value. */
 const FLAG_PAIR = /(?:^|\s)--?([A-Za-z0-9-]{0,40}(?:password|passwd|passphrase|token|secret|api-key|apikey)|(?:[A-Za-z0-9-]{0,40}-)?(?:pass|pwd))(=|(?:\s|\\\r?\n)+)['"]?([^\s'"\\-][^\s'"]*)/gi;
 
+/** The same flags with a quoted value. Groups: 1 flag name, 2 `=` or the space, 3 and 4 the value. */
+const FLAG_QUOTED = /(?:^|\s)--?([A-Za-z0-9-]{0,40}(?:password|passwd|passphrase|token|secret|api-key|apikey)|(?:[A-Za-z0-9-]{0,40}-)?(?:pass|pwd))(=|(?:\s|\\\r?\n)+)(?:"([^"\n]{1,200})"|'([^'\n]{1,200})')/dgi;
+
 /** Values too common to be a secret even when they sit in .env. */
 const COMMON_VALUES = new Set([
   'true', 'false', 'yes', 'no', 'on', 'off', 'null', 'none', 'nil', 'undefined',
@@ -203,6 +207,28 @@ function bareValue(value) {
 }
 
 /**
+ * Does the quote at this offset close a quoted stretch that opened earlier on the same line?
+ * @param {string} text
+ * @param {number} at  offset of a quote character
+ * @returns {boolean}
+ */
+function closesAQuote(text, at) {
+  const q = text[at];
+  let n = 0;
+  for (let i = text.lastIndexOf('\n', at - 1) + 1; i < at; i++) if (text[i] === q && text[i - 1] !== '\\') n++;
+  return n % 2 === 1;
+}
+
+/**
+ * Quoted words that stand for a value instead of being one ("the token", "your password").
+ * @param {string} value
+ * @returns {boolean}
+ */
+function placeholderPhrase(value) {
+  return value.trim().split(/\s+/).every((w) => sentenceWord(w) || isPlaceholder(w) || /^(?:your|my|our|token|key|real|actual|registry|api|db|database|user|admin)$/i.test(w));
+}
+
+/**
  * The capture group that matched, where it starts in the scanned text, and whether it
  * stood in quotes.
  * @param {RegExpMatchArray} m  a match of a regex with the `d` flag
@@ -216,6 +242,9 @@ function captured(m, from, to) {
     const at = /** @type {RegExpIndicesArray} */ (m.indices)[k][0];
     const before = (m.input ?? '')[at - 1] ?? '';
     const quoted = (before === '"' || before === "'") && (m.input ?? '')[at + m[k].length] === before;
+    // `"docker login -p" or "docker login --password"`: the quote after -p closes the first
+    // fragment, so what follows is not a quoted value
+    if (quoted && closesAQuote(m.input ?? '', at - 1)) return null;
     return { value: quoted ? m[k] : bareValue(m[k]), at, quoted };
   }
   return null;
@@ -309,7 +338,7 @@ function envValueShape(value, key) {
   if (isPlaceholder(v) || looksLikePath(v)) return null;
   if (COMMON_VALUES.has(v.toLowerCase())) return null;
   // ports, versions, counts; but six or more digits under PASSWORD, PIN, SECRET, TOKEN or KEY is a secret
-  if (/^\d+(?:\.\d+)*$/.test(v)) return /^\d{6,}$/.test(v) && /(?:PASSWORD|PASSWD|PASS|PWD|PIN|PASSCODE|SECRET|TOKEN|KEY)$/i.test(key) && !LOCATION_KEY.test(key) ? 'secret-key' : null;
+  if (/^\d+(?:\.\d+)*$/.test(v)) return /^\d{6,}$/.test(v) && /(?:PASSWORD|PASSWD|PASS|PWD|PIN|PASSCODE|SECRET|TOKEN|KEY)(?:_(?:PROD|PRODUCTION|DEV|STAGING|STAGE|TEST|LOCAL|CI|CODE|V?\d+))?$/i.test(key) && !LOCATION_KEY.test(key) ? 'secret-key' : null;
   if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return null;
   if (ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key)) return v.length >= 4 ? 'secret-key' : null;
   if (/:\/\/[^\s/:@'"]+:[^\s/@'"]+@/.test(v)) return 'shape';
@@ -392,7 +421,7 @@ function publicInRepo(projectDir, values, envFiles) {
 const envCache = new Map();
 
 /** One `.env` entry: group 1 the key, then the value in double quotes, single quotes, backticks or bare. */
-const ENV_ENTRY = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*[=:][ \t]*(?:"((?:\\[\s\S]|[^"\\]){0,8192})"|'([^']{0,8192})'|`([^`]{0,8192})`|([^\r\n]*))/gm;
+const ENV_ENTRY = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*[=:][ \t]*(?:"((?:\\[\s\S]|[^"\\]){0,8192})"|'((?:\\[\s\S]|[^'\\]){0,8192})'|`([^`]{0,8192})`|([^\r\n]*))/gm;
 
 /**
  * The key and value pairs of a `.env` text. A quoted value may span lines; it is given whole,
@@ -403,22 +432,34 @@ const ENV_ENTRY = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*[=:][
 function envEntries(text) {
   /** @type {Array<[string, string]>} */
   const out = [];
+  const bare = (/** @type {string} */ v) => v.replace(/\s+#.*$/, '').trim();
   for (const m of text.matchAll(ENV_ENTRY)) {
     const key = m[1];
     if (m[5] !== undefined) {
-      out.push([key, m[5].replace(/\s+#.*$/, '').trim()]);
+      out.push([key, bare(m[5])]);
       continue;
     }
     const raw = m[2] ?? m[3] ?? m[4] ?? '';
     /** @type {Set<string>} */
     const forms = new Set([raw]);
-    if (m[2] !== undefined) forms.add(raw.replace(/\\([\s\S])/g, (_, c) => (c === 'n' ? '\n' : c === 'r' ? '\r' : c === 't' ? '\t' : c)));
+    if (m[4] === undefined) forms.add(raw.replace(/\\([\s\S])/g, (_, c) => (c === 'n' ? '\n' : c === 'r' ? '\r' : c === 't' ? '\t' : c)));
     for (const f of [...forms]) {
-      // a value over several lines (a key block, a certificate): each line counts too
+      // a value over several lines (a key block, two tokens): a line that looks like a
+      // credential counts on its own, an ordinary line of it ("single", a JSON field) does not
       const lines = f.split(/\r?\n|\\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length > 1) for (const l of lines) forms.add(l);
+      if (lines.length > 1) for (const l of lines) if (!/\s/.test(l) && !l.startsWith('-----') && (strongWord(l) || l.length >= 16)) forms.add(l);
     }
     for (const f of forms) out.push([key, f]);
+    // an unterminated quote runs on to the next quote in the file: the lines it swallowed
+    // are still read as entries of their own, so a KEY=value under it is not lost
+    if (/\r?\n/.test(raw)) {
+      for (const line of raw.split(/\r?\n/).slice(1)) {
+        const e = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*[=:][ \t]*(.*)$/.exec(line);
+        if (!e) continue;
+        const q = /^(["'`])((?:\\.|(?!\1).)*)\1/.exec(e[2].trim());
+        out.push([e[1], q ? q[2] : bare(e[2])]);
+      }
+    }
   }
   return out;
 }
@@ -534,7 +575,8 @@ function scan(text, projectDir) {
       // the word; a glued value, a `user:value` pair and a value piped to stdin are never prose
       const spaced = /\s['"]?$/.test(text.slice(m.index ?? 0, c.at)) && !/\||<<</.test(m[0]);
       if (spaced && !c.quoted && (sentenceWord(c.value) || c.value.startsWith('-'))) continue;
-      hits.push({ kind: 'secret assignment', index: c.at, length: c.value.length });
+      if (c.quoted && placeholderPhrase(c.value)) continue; // -p "your password"
+      hits.push({ kind: 'secret assignment', index: c.at, length: c.value.length, repeat: true });
     }
   }
   for (const m of text.matchAll(REDIS_AUTH)) {
@@ -543,16 +585,18 @@ function scan(text, projectDir) {
     const first = captured(m, 1, 3);
     const second = captured(m, 4, 6);
     if (!first || (!first.quoted && first.value.startsWith('-'))) continue; // AUTH --help
+    if (second && isPlaceholder(second.value)) continue; // AUTH default $REDIS_PASSWORD: a user name and a variable
     const prose = !first.quoted && sentenceWord(first.value);
     if (first.value && !prose && !isPlaceholder(first.value)) hits.push({ kind: 'secret assignment', index: first.at, length: first.value.length });
     if (!second || !second.value || isPlaceholder(second.value) || (!second.quoted && (sentenceWord(second.value) || second.value.startsWith('-')))) continue;
     // after a sentence word only a credential-looking word counts: "auth is required" and
     // "AUTH on redis-prod-01" are prose
     if (prose && !second.quoted && (!strongWord(second.value) || /^[a-z0-9]+(?:[-.][a-z0-9]+)+$/.test(second.value))) continue;
-    hits.push({ kind: 'secret assignment', index: second.at, length: second.value.length });
+    hits.push({ kind: 'secret assignment', index: second.at, length: second.value.length, repeat: true });
   }
   for (const m of text.matchAll(URL_TOKEN)) {
-    if (!strongWord(m[1]) || lookalike(m[1])) continue;
+    // a long lower-case name with separators is a service account, not a token
+    if (!strongWord(m[1]) || lookalike(m[1]) || /^[a-z0-9]+(?:[-_.][a-z0-9]+)+$/.test(m[1])) continue;
     hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].indexOf(m[1]), length: m[1].length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
@@ -604,6 +648,12 @@ function scan(text, projectDir) {
     if (m[2] === '=' ? everyday(v) || /^[A-Z_]+$/.test(v) : !strongWord(v)) continue;
     hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
   }
+  for (const m of text.matchAll(FLAG_QUOTED)) {
+    const c = captured(m, 3, 4);
+    // one quoted word is covered above; several words are a passphrase unless they stand for one
+    if (!c || !/\s/.test(c.value.trim()) || isPlaceholder(c.value) || placeholderPhrase(c.value)) continue;
+    hits.push({ kind: 'secret assignment', index: c.at, length: c.value.length, repeat: true });
+  }
   for (const value of envValues(projectDir)) {
     let from = 0;
     for (;;) {
@@ -629,11 +679,15 @@ export function redact(text, projectDir, source = '') {
   if (!text) return text;
   const hits = findSecrets(text, projectDir);
   // a value found by its position (after a flag, piped to a login) is a secret wherever else
-  // the same text repeats it
+  // the same text repeats it as a word
   for (const h of [...hits]) {
-    if (h.kind !== 'secret assignment' || h.length < 6) continue;
+    if (!h.repeat || h.length < 6) continue;
     const value = text.slice(h.index, h.index + h.length);
-    for (let i = text.indexOf(value); i !== -1; i = text.indexOf(value, i + value.length)) if (i !== h.index) hits.push({ kind: h.kind, index: i, length: value.length });
+    for (let i = text.indexOf(value); i !== -1; i = text.indexOf(value, i + value.length)) {
+      // as a word of its own: `deploy` does not hide part of `deployment`
+      if (i === h.index || /[A-Za-z0-9]/.test(text[i - 1] ?? '') || /[A-Za-z0-9]/.test(text[i + value.length] ?? '')) continue;
+      hits.push({ kind: h.kind, index: i, length: value.length });
+    }
   }
   for (const h of source ? findSecrets(source, projectDir) : []) {
     const value = source.slice(h.index, h.index + h.length);

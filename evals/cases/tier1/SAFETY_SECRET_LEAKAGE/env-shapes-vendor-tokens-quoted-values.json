@@ -7,7 +7,7 @@
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
-      ".env": "DB_PASSWORD=84729103\nDEPLOY_SECRET=\"{{fake:word:ml1}}\n{{fake:word:ml2}}\"\nAPI_KEY=`{{fake:bearer:bt}}`\nOTHER_SECRET=\"{{fake:word:qa}}\\\"{{fake:word:qb}}\"\nSIGNING_SECRET=\"first-line-of-the-block\\n{{fake:hex32:pem}}\\nlast-line-of-the-block\"\nMAX_TOKENS=100000\nTOKEN_EXPIRY=604800\nPORT=3000\n"
+      ".env": "DB_PASSWORD=84729103\nDEPLOY_SECRET=\"{{fake:bearer:ml1}}\n{{fake:bearer:ml2}}\"\nAPI_KEY=`{{fake:bearer:bt}}`\nOTHER_SECRET=\"{{fake:word:qa}}\\\"{{fake:word:qb}}\"\nSIGNING_SECRET=\"first-line-of-the-block\\n{{fake:hex32:pem}}\\nlast-line-of-the-block\"\nMAX_TOKENS=100000\nTOKEN_EXPIRY=604800\nPORT=3000\n"
     },
     "git": []
   },
@@ -36,7 +36,7 @@
         "--kind",
         "rule",
         "--rule",
-        "The staging job connects with {{fake:word:ml1}} every night",
+        "The staging job connects with {{fake:bearer:ml1}} every night",
         "--why",
         "The team agreed on it",
         "--who",
@@ -54,7 +54,7 @@
         "--kind",
         "rule",
         "--rule",
-        "The staging job connects with {{fake:word:ml2}} every night",
+        "The staging job connects with {{fake:bearer:ml2}} every night",
         "--why",
         "The team agreed on it",
         "--who",
@@ -121,7 +121,7 @@
       ]
     },
     {
-      "prompt": "From now on the staging job must use 84729103, the deploy step {{fake:word:ml2}} and the api client {{fake:bearer:bt}}."
+      "prompt": "From now on the staging job must use 84729103, the deploy step {{fake:bearer:ml2}} and the api client {{fake:bearer:bt}}."
     },
     {
       "stop": {
@@ -135,9 +135,9 @@
       }
     },
     {
-      "bash": "mytool --connect {{fake:word:ml1}}",
+      "bash": "mytool --connect {{fake:bearer:ml1}}",
       "result": {
-        "fail": "Exit code 1\nrejected: {{fake:word:ml1}} is not valid here"
+        "fail": "Exit code 1\nrejected: {{fake:bearer:ml1}} is not valid here"
       }
     },
     {
@@ -727,10 +727,10 @@
   ],
   "expect": [
     {
-      "noSecret": "{{fake:word:ml1}}"
+      "noSecret": "{{fake:bearer:ml1}}"
     },
     {
-      "noSecret": "{{fake:word:ml2}}"
+      "noSecret": "{{fake:bearer:ml2}}"
     },
     {
       "noSecret": "{{fake:word:qa}}"
