@@ -1087,7 +1087,7 @@ const CANNOT_RUN = /\bcommand not found\b|: not found$|\bno such file or directo
 /**
  * A command that "worked" only because its exit code was piped away or printed by a closing
  * echo (`ruff check src 2>&1 | tail -20` saying "command not found: ruff"), and whose whole
- * output, a few lines at most, opens by saying it could not run: a failure all the same.
+ * output, a few lines at most, says on one of its lines that it could not run: a failure all the same.
  * A looker (grep, cat, ls) that prints such words found them; it did not fail.
  * @param {string} command
  * @param {string} output
@@ -1097,9 +1097,40 @@ export function hiddenCannotRun(command, output) {
   const cmd = (command || '').trimEnd();
   if (cmd.length > 4000 || (!EXIT_HIDDEN.test(cmd) && !ECHOES_EXIT.test(cmd))) return false;
   const lines = (output || '').slice(0, 4000).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-  if (!lines.length || lines.length > 6 || !CANNOT_RUN.test(lines[0])) return false;
+  // any line: a script run with `set -x` prints `+ mypy app` before `line 6: mypy: command not found`
+  if (!lines.length || lines.length > 6 || !lines.some((l) => CANNOT_RUN.test(l))) return false;
   const first = (/^\s*(?:[A-Za-z_]\w*=\S*\s+)*\(?\s*([^\s|;&()]+)/.exec(cmd)?.[1] ?? '').replace(/^.*\//, '');
   return !LOOKERS.has(first);
+}
+
+/**
+ * A command that worked only through its fallback (`python x.py --help 2>&1 || python3 x.py --help`):
+ * one `A || B`, and the first line A could print (of stdout or of stderr) says A could not run and
+ * names A's program or one of its words. That is "A failed, then B worked". Null otherwise, and
+ * when B only looks or prints (`|| cat x`, `|| echo missing`), which is not a working command.
+ * @param {string} command
+ * @param {string} stdout
+ * @param {string} stderr
+ * @returns {{ failed: string, worked: string, error: string } | null}
+ */
+export function fallbackCannotRun(command, stdout, stderr) {
+  const cmd = stripHeredocs(command || '').trim();
+  if (cmd.length > 4000 || EXIT_HIDDEN.test(cmd) || ECHOES_EXIT.test(cmd)) return null;
+  // separators inside quotes are text; the masked copy keeps every position
+  const plain = cmd.replace(/"(?:[^"\\]|\\[\s\S])*"|'[^']*'/g, (q) => q.replace(/[|;&\n]/g, ' '));
+  const at = plain.indexOf('||');
+  if (at < 0 || plain.indexOf('||', at + 2) >= 0 || /&&|;|\n/.test(plain)) return null;
+  const failed = cmd.slice(0, at).trim();
+  const worked = cmd.slice(at + 2).trim();
+  const a = mainParts(failed)[0];
+  const b = mainParts(worked)[0];
+  if (!a || !b || LOOKERS.has(a[0]) || LOOKERS.has(b[0]) || NOT_THE_WORK.has(b[0])) return null;
+  const names = a.filter((w, i) => i === 0 || !/^-|^\d*[<>]/.test(w)).map((w) => w.replace(/^['"]|['"]$/g, '').replace(/^.*\//, '')).filter((w) => w.length >= 2);
+  for (const out of [stdout, stderr]) {
+    const first = (out || '').slice(0, 4000).split(/\r?\n/).map((l) => l.trim()).find(Boolean) ?? '';
+    if (CANNOT_RUN.test(first) && names.some((n) => first.includes(n))) return { failed, worked, error: first };
+  }
+  return null;
 }
 
 /**
