@@ -15,7 +15,7 @@
     ]
   },
   "steps": [
-    {"sessionStart": {"source": "startup"}, "expect": [{"contextTokensMax": 1500}, {"noContext": "packages/billing"}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"contextTokensMax": 1500}, {"noContext": "\\(note \\d+\\)|Package review note"}]},
     {"edit": {"file": "packages/billing/src/x.js", "old": "x = 1", "new": "x = 2"}, "expect": [{"context": "note 1\\b"}, {"context": "note 7\\b"}, {"noContext": "packages/cart"}, {"noContext": "packages/search"}, {"noContext": "packages/users"}, {"contextTokensMax": 400}]},
     {"cli": ["list"], "expect": [{"exit": 0}, {"stdout": "global-rule-1\\b"}, {"stdout": "global-rule-10\\b"}, {"stdout": "billing-note-1\\b"}, {"stdout": "admin-note-30\\b"}]},
     {"cli": ["lint"], "expect": [{"exit": 0}]}

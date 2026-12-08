@@ -1,0 +1,17 @@
+{
+  "id": "j3-context-path-shows-content-guarded-rule",
+  "job": 3,
+  "split": "train",
+  "title": "nsit context --path lists a scoped rule whose guard only checks content as coming up, like the hook does at the first plain edit or read",
+  "why": "/why hid every scoped rule that also had a guard, while the hook still brought it up whenever the guard did not fire.",
+  "setup": {
+    "files": {
+      ".claude/memory/api-no-console-log.md": "---\nid: api-no-console-log\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-12-01\nwhy: Logs go through the shared logger\nscope: {\"paths\":[\"api\"]}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^api/\",\"content\":\"console\\\\.log\",\"mode\":\"block\"}\nstrikes: 0\n---\nIn api/ never call console.log; use the shared logger.\nWhy: Logs go through the shared logger.\n",
+      "api/a.js": "x\n"
+    }
+  },
+  "steps": [
+    {"cli": ["context", "--path", "api/a.js"], "expect": [{"exit": 0}, {"stdout": "^  guard \\[api-no-console-log\\] would block an edit of it adding"}, {"stdout": "^  brings up \\[api-no-console-log\\] \\(once per session\\): paths glob api$"}]},
+    {"edit": {"file": "api/a.js", "old": "x", "new": "y"}, "expect": [{"context": "never call console\\.log"}]}
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "j3-command-output-names-scoped-file",
+  "job": 3,
+  "split": "train",
+  "title": "A command that finds its file in a subshell gets the folder's rule right after it runs, read from the folder it changed to; once per session, never for a sibling folder or a path that does not exist",
+  "why": "In a live session Claude read the file with cat $(git ls-files | grep routes/items.py) after cd backend, so no path was visible before the command and the rule came up only with the edit.",
+  "setup": {
+    "files": {
+      ".claude/memory/routes-session-dep.md": "---\nid: routes-session-dep\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Hand-made sessions leaked connections\nscope: {\"paths\":[\"backend/app/api/routes\"]}\nstrikes: 0\n---\nAPI routes take SessionDep, never their own DB session.\nWhy: Hand-made sessions leaked connections.\n",
+      "backend/app/api/routes/items.py": "x = 1\n",
+      "backend/app/apiold/routes/items.py": "x = 1\n"
+    }
+  },
+  "steps": [
+    {"bash": "cd backend; git ls-files | grep -E 'apiold' ; cat $(git ls-files | grep 'apiold/routes/items.py')", "result": {"ok": "app/apiold/routes/items.py\napp/api/routes/missing.py\nx = 1\n"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "cd backend 2>/dev/null || true; git ls-files | grep -E 'routes/items' ; cat $(git ls-files | grep 'routes/items.py')", "result": {"ok": "app/api/routes/items.py\napp/apiold/routes/items.py\nx = 1\n"}, "expect": [{"context": "SessionDep"}, {"notice": "recalled \\[routes-session-dep\\] for backend/app/api/routes/items\\.py"}]},
+    {"edit": {"file": "backend/app/api/routes/items.py", "old": "x = 1", "new": "x = 2"}, "expect": [{"contextTokensMax": 0}]}
+  ]
+}

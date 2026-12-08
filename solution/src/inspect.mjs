@@ -253,7 +253,10 @@ function explainPath(projectDir, cwd, given) {
   const active = all.filter((m) => m.status === 'active');
   const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Edit', { rel, exists: (r) => fs.existsSync(path.join(projectDir, r)), projectDir, ignoreContent: true }, projectDir);
   r.guards = guards.hits;
-  const guardIds = new Set(guards.hits.map((g) => g.id));
+  // the hook leaves a rule out only where its guard fires and warns instead: a guard on the path alone
+  // fires at the first edit, one on content only when the edit adds that content (and a Read never fires one)
+  const contentGuard = new Set(clones.filter((m) => m.guard?.content).map((m) => m.id));
+  const guardIds = new Set(guards.hits.map((g) => g.id).filter((id) => !contentGuard.has(id)));
   const scoped = partition(memoriesForRelPaths(clones, [rel]).filter((m) => !m.scope.global), original, projectDir);
   r.inject = scoped.live.filter((m) => !guardIds.has(m.id)).map((m) => injection(m, `paths glob ${(m.scope.paths ?? []).find((g) => globMatch(rel, g))}`));
   r.skipped = dedupe([...guards.skipped, ...scoped.skipped]);

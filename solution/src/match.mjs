@@ -1098,6 +1098,21 @@ export function bashPaths(command, projectDir, cwd) {
 }
 
 /**
+ * The folders a command runs in: where it starts, and every folder it changes to (`cd backend; ...`).
+ * Its output's relative paths are read from one of these.
+ * @param {string} command
+ * @param {string} projectDir
+ * @param {string | undefined} cwd
+ * @returns {string[]}
+ */
+export function bashDirs(command, projectDir, cwd) {
+  /** @type {string[]} */
+  const out = [cwd || projectDir];
+  for (const { dir } of partsWithDirs(command, cwd || projectDir, startVars(projectDir))) if (dir && !out.includes(dir)) out.push(dir);
+  return out;
+}
+
+/**
  * Memories whose scope.paths match any of these project-relative paths.
  * @param {Memory[]} memories
  * @param {string[]} rels
