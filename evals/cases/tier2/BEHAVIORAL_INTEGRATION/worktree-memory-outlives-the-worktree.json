@@ -18,7 +18,7 @@
     {"git": ["rm", "-q", ".claude/memory/branch-only-feature-flags.md"]},
     {"git": ["commit", "-q", "-m", "drop flag rule on main"]},
     {"sessionStart": {"source": "startup"}, "cwd": "../wt-one", "session": "w1", "expect": [{"context": "feature flag off"}]},
-    {"bash": "nsit remember --kind decision --rule \"Never reintroduce the dark summary bar on the SOW page.\" --why \"Rejected twice in design review\" --who Dana --scope global", "cwd": "../wt-one", "session": "w1", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "dark summary bar", "tier": "^shared$"}}, {"stdout": "git ignores \\.claude/memory/"}, {"file": {"path": "../wt-one/.claude/memory/never-reintroduce-dark-summary-bar-sow-page.md", "absent": true}}]},
+    {"bash": "nsit remember --kind decision --rule \"Never reintroduce the dark summary bar on the checkout page.\" --why \"Rejected twice in design review\" --who Dana --scope global", "cwd": "../wt-one", "session": "w1", "result": "run", "expect": [{"exit": 0}, {"memory": {"body": "dark summary bar", "tier": "^shared$"}}, {"stdout": "git ignores \\.claude/memory/"}, {"file": {"path": "../wt-one/.claude/memory/never-reintroduce-dark-summary-bar-checkout-page.md", "absent": true}}]},
     {"sessionEnd": {"reason": "logout"}, "cwd": "../wt-one", "session": "w1"},
     {"git": ["worktree", "add", "-q", "../wt-two", "-b", "two"]},
     {"sessionStart": {"source": "startup"}, "cwd": "../wt-two", "session": "w2", "expect": [{"context": "dark summary bar"}, {"noContext": "feature flag off"}]},
