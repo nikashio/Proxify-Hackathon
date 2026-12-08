@@ -18,7 +18,6 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { EVALS, REPO, defaultConcurrency, hasTimedStep, loadCases, runAll, staticSessionTokens } from './lib/engine.mjs';
 import { LOCK_NAME, verifyLock, writeLock } from './lib/holdout-lock.mjs';
-import { detectorSummary } from './detector/score.mjs';
 
 const TIER1_BUDGET_MS = 3000;
 const USAGE = 'usage: node evals/runner.mjs [--tier 1|2|all] [--category NAME] [--job N] [--split train|holdout|all] [--case ID] [--verbose] [--json] [--save FILE] [--compare FILE] [--relock]';
@@ -392,9 +391,7 @@ export async function main(argv) {
   if (opts.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   } else {
-    // The detector table is a measurement beside the scoreboard: it never changes the scoreboard or the exit code.
-    const detector = await detectorSummary(pluginRoot).catch((e) => `Detector table: not run (${e instanceof Error ? e.message : String(e)})`);
-    const lines = humanReport(results, report, opts, [lockLine, ...(detector ? [detector] : [])]);
+    const lines = humanReport(results, report, opts, [lockLine]);
     if (compareLines.length) lines.push('', ...compareLines);
     if (fuzz) lines.push(fuzz.line);
     if (corpus) lines.push(corpus.line);
