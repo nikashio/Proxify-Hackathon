@@ -1,0 +1,63 @@
+{
+  "id": "j5-yarn-npm-flip-is-opposite",
+  "job": 5,
+  "split": "holdout",
+  "mode": "FM-J5-04",
+  "title": "'Use npm instead of yarn' after 'Use yarn, never npm' is refused as the opposite, though both rules name both tools",
+  "why": "Live test job5: both saved with exit 0 and both stayed active.",
+  "setup": {
+    "files": {}
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use yarn, never npm.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use npm instead of yarn.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "says the opposite of active memory use-yarn-never-npm"
+        },
+        {
+          "stderr": "--supersedes use-yarn-never-npm"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 1
+      }
+    }
+  ]
+}

@@ -1,0 +1,229 @@
+{
+  "id": "j5-related-rules-shown-after-save",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-04",
+  "title": "A new rule that changes a value of an old one (snake_case then camelCase, ISO dates then unix timestamps, pytest from the root then scripts/test.sh from backend/) saves, and the save prints the old rule with the exact retire command and tells Claude to retire a clear replacement without asking; an unrelated rule prints nothing",
+  "why": "Live test job5: 'API responses use camelCase field names.' saved beside 'API responses use snake_case field names.' with exit 0 and nothing said, so both stayed active and were recalled together.",
+  "setup": {
+    "files": {}
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "API responses use snake_case field names.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*Related active rules)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "API responses use camelCase field names.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "Related active rules:"
+        },
+        {
+          "stdout": "api-responses-use-snake-case-field: \"API responses use snake_case field names\\.\""
+        },
+        {
+          "stdout": "nsit retire api-responses-use-snake-case-field --reason \"replaced by api-responses-use-camelcase-field-names\""
+        },
+        {
+          "stdout": "Do not ask first"
+        },
+        {
+          "stdout": "If you cannot tell whether both hold, ask the user"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Dates are ISO 8601 strings.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*Related active rules)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Dates are unix timestamps.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana",
+        "--json"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "\"related\":\\[\\{\"id\":\"dates-iso-8601-strings\""
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Run tests with pytest from the repo root.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*Related active rules)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Run tests from backend/ with scripts/test.sh, never from the root.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "run-tests-pytest-repo-root"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Deploy only from the main branch.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*Related active rules)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Release notes live in docs/releases.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana",
+        "--paths",
+        "docs/**"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*Related active rules)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "retire",
+        "api-responses-use-snake-case-field",
+        "--reason",
+        "replaced by api-responses-use-camelcase-field-names"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^api-responses-use-snake-case-field$",
+        "status": "^retired$"
+      }
+    },
+    {
+      "memory": {
+        "id": "^api-responses-use-camelcase-field-names$",
+        "status": "^active$"
+      }
+    },
+    {
+      "memory": {
+        "id": "^dates-iso-8601-strings$",
+        "status": "^active$"
+      }
+    }
+  ]
+}

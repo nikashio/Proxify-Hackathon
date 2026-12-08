@@ -1,0 +1,66 @@
+{
+  "id": "j5-memory-mirroring-claude-md-is-clean",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-05",
+  "title": "A memory saved for a CLAUDE.md line that was edited in place (the skill's own workflow) is not a lint duplicate; two equal lines inside CLAUDE.md still are",
+  "why": "Live test job5: after the skill edited the CLAUDE.md line and saved the memory, nsit lint said 'duplicate: same instruction as CLAUDE.md:4' and exited 1 on a clean project.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Project\n\n- Keep commits small.\n- API responses use camelCase field names.\n"
+    }
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "API responses use camelCase field names.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "fs": {
+        "write": {
+          "CLAUDE.md": "# Project\n\n- Keep commits small.\n- API responses use camelCase field names.\n- Keep commits small.\n"
+        }
+      }
+    },
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "exit": 1
+        },
+        {
+          "stdout": "CLAUDE\\.md:5: duplicate: same instruction as CLAUDE\\.md:3"
+        },
+        {
+          "stdout": "^(?![\\s\\S]*memory/)"
+        }
+      ]
+    }
+  ]
+}

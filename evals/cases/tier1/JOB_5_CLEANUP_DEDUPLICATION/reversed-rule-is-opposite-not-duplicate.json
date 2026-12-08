@@ -1,0 +1,155 @@
+{
+  "id": "j5-reversed-rule-is-opposite-not-duplicate",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-04",
+  "title": "A reversed rule ('Use npm, never pnpm' after 'Use pnpm, never npm'; 'Never use snake_case for JSON keys' after 'Use snake_case for JSON keys'; 'Use npm instead of yarn' after 'Use yarn, never npm') is refused as the opposite with the --supersedes hint, never as a duplicate, and saves with --supersedes",
+  "why": "Live test job5: the reversed rule got 'already says nearly the same thing ... Do not save it again', which told Claude to drop the user's new decision.",
+  "setup": {
+    "files": {}
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use pnpm, never npm.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use npm, never pnpm.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "says the opposite of active memory use-pnpm-never-npm"
+        },
+        {
+          "stderr": "--supersedes use-pnpm-never-npm"
+        },
+        {
+          "stderr": "^(?![\\s\\S]*nearly the same)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use npm, never pnpm.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana",
+        "--supersedes",
+        "use-pnpm-never-npm"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use snake_case for JSON keys.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never use snake_case for JSON keys.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "says the opposite of active memory use-snake-case-json-keys"
+        },
+        {
+          "stderr": "^(?![\\s\\S]*nearly the same)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use snake_case for JSON keys.",
+        "--why",
+        "user said",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "nearly the same thing"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "memory": {
+        "id": "^use-pnpm-never-npm$",
+        "status": "^retired$"
+      }
+    },
+    {
+      "memoryCount": {
+        "status": "active",
+        "equals": 2
+      }
+    }
+  ]
+}

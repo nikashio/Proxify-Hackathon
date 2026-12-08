@@ -17,7 +17,7 @@
     {"cli": ["retire", "npm-not-yarn", "--reason", "written on the wrong branch"], "expect": [{"exit": 0}]},
     {"cli": ["remember", "--kind", "rule", "--rule", "Run `yarn lint` and then `yarn test` before pushing.", "--why", "Broken pushes blocked the team", "--who", "Dana"], "expect": [{"exit": 0}]},
     {"cli": ["remember", "--kind", "rule", "--rule", "Before pushing run `yarn test` and `yarn lint`.", "--why", "Broken pushes blocked the team", "--who", "Dana"], "expect": [{"exit": 3}, {"stderr": "run-yarn-lint"}, {"memoryCount": {"status": "active", "equals": 2}}]},
-    {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "run-yarn-lint[^\\n]*: duplicate: [^\\n]*CLAUDE\\.md:5|CLAUDE\\.md:5: duplicate: [^\\n]*run-yarn-lint"}]},
+    {"cli": ["lint"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*duplicate)"}]},
     {"cli": ["remember", "--kind", "decision", "--rule", "Use `uv` for Python dependencies.", "--why", "pip kept installing into the system Python", "--who", "Dana"], "expect": [{"exit": 0}, {"stdout": "^CLAUDE\\.md:4: .*pip install"}, {"stdout": "^(?![\\s\\S]*CLAUDE\\.md:3:)"}]},
     {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "^CLAUDE\\.md:4: contradiction: "}, {"stdout": "^(?![\\s\\S]*CLAUDE\\.md:3: contradiction)"}]}
   ]
