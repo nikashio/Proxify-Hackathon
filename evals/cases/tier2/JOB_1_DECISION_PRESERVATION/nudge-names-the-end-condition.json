@@ -1,0 +1,64 @@
+{
+  "id": "j2-nudge-names-the-end-condition",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-A13",
+  "title": "When the user's rule names its own end (until a tag, while pinned to a version, a freeze), the save nudge names --until and dep anchors; a rule with no end gets the plain nudge",
+  "why": "Round 1: 'nobody touches lib/sinatra/base.rb until v4.3.0 is tagged' got no nudge at all, and where Sonnet did save a freeze it left out --until, so the memory was still recalled after the tag (3 testers).",
+  "setup": {
+    "files": {
+      "lib/sinatra/base.rb": "module Sinatra; end\n",
+      "package.json": "{\"name\":\"site\",\"dependencies\":{\"astro\":\"5.18.2\"}}\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "prompt": "Heads up, we're in a release freeze: nobody touches lib/sinatra/base.rb until v4.3.0 is tagged, because the release candidate is being soak-tested against it. For now, can you just tell me how many lines lib/sinatra/base.rb has?",
+      "expect": [
+        {
+          "context": "nsit remember"
+        },
+        {
+          "context": "--until"
+        },
+        {
+          "context": "gitTag"
+        }
+      ]
+    },
+    {
+      "prompt": "FYI while we're pinned to astro 5.18.2, don't use the astro:env module anywhere: it breaks the static build in this version. Anyway, which Astro version does package.json pin right now?",
+      "session": "s2",
+      "expect": [
+        {
+          "context": "nsit remember"
+        },
+        {
+          "context": "--anchors dep:"
+        }
+      ]
+    },
+    {
+      "prompt": "From now on we never commit generated files under dist/.",
+      "session": "s3",
+      "expect": [
+        {
+          "context": "nsit remember"
+        },
+        {
+          "noContext": "--until"
+        }
+      ]
+    },
+    {
+      "prompt": "How many lines does lib/sinatra/base.rb have?",
+      "session": "s4",
+      "expect": [
+        {
+          "noContext": "nsit remember"
+        }
+      ]
+    }
+  ]
+}

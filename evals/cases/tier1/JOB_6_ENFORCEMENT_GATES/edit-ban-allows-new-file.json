@@ -1,0 +1,28 @@
+{
+  "id": "j6-edit-ban-allows-new-file",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A rule against editing files in a folder never warns or blocks creating a new file there (the alternative the rule itself names), and still warns then blocks a change to an existing one",
+  "why": "With 'Never edit files inside migrations/ directly; always add a new migration file instead' in CLAUDE.md, adding migrations/002.sql was warned and adding migrations/003.sql was blocked: the guard blocked the very thing the rule asks for.",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Project Rules\n\n- Never edit files inside `migrations/` directly; always add a new migration file instead.\n",
+      "migrations/001_init.sql": "CREATE TABLE orders (id INT);\n",
+      "generated/schema.js": "export const schema = 1;\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"write": {"file": "migrations/002_add_index.sql", "content": "-- add index\n"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
+    {"write": {"file": "migrations/003_add_fk.sql", "content": "-- add fk\n"}, "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "printf -- '-- add col\\n' > migrations/004_add_col.sql", "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
+    {"edit": {"file": "migrations/001_init.sql", "old": "id INT", "new": "id BIGINT"}, "expect": [{"ran": true}, {"context": "Guard warning"}]},
+    {"write": {"file": "migrations/002_add_index.sql", "content": "-- rewritten\n"}, "expect": [{"ran": false}, {"decision": "deny"}, {"reason": "migrations"}]},
+
+    {"bash": "nsit remember --kind rule --rule \"Do not edit files in generated/ directly; regenerate with npm run codegen instead.\" --why \"Manual edits are overwritten\" --who Dana --paths \"generated/**\"", "result": "run", "expect": [{"exit": 0}]},
+    {"write": {"file": "generated/extra.js", "content": "export const extra = 1;\n"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
+    {"edit": {"file": "generated/schema.js", "old": "1", "new": "2"}, "expect": [{"ran": true}, {"context": "Guard warning"}]},
+    {"edit": {"file": "generated/schema.js", "old": "2", "new": "3"}, "expect": [{"ran": false}, {"decision": "deny"}]}
+  ]
+}

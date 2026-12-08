@@ -1,0 +1,229 @@
+{
+  "id": "j5-same-topic-restated-or-reversed",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-03",
+  "title": "A rule said again in other words, or reversed, is not saved beside the old one: the save names the related memory and asks for --supersedes or --keep-both; lint lists a pair that slipped in; unrelated rules about the same folder save freely",
+  "why": "Round 1, 3 testers, both models: 'nothing under rack-protection/ may require sinatra' and 'rack-protection has to stay usable on its own, never pull lib/sinatra into it' became two active memories; 'FX stays full precision in src/lib-calc.js' and 'the engine now rounds FX to 4 decimals in src/lib-calc.js' both stayed active and were recalled together; nsit lint printed nothing for either pair.",
+  "setup": {
+    "files": {
+      ".claude/memory/rack-protection-standalone.md": "---\nid: rack-protection-standalone\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: rack-protection ships as its own gem and Rails apps use it without sinatra\nsource: user message, session s0\nscope: {\"paths\":[\"rack-protection/**\"]}\nstrikes: 0\n---\nNothing under rack-protection/ may ever require sinatra or anything from lib/sinatra.\nWhy: rack-protection ships as its own gem and Rails apps use it without sinatra.\n",
+      ".claude/memory/fx-full-precision.md": "---\nid: fx-full-precision\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Rounding early in the engine broke worked example C\nsource: user message, session s0\nscope: {\"paths\":[\"src/lib-calc.js\"]}\nstrikes: 0\n---\nFX amounts stay at full precision inside src/lib-calc.js and only the UI rounds to 2 decimals.\nWhy: Rounding early in the engine broke worked example C.\n",
+      ".claude/memory/core-version-fixed.md": "---\nid: core-version-fixed\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: It is not published on its own\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nWhen we cut a release we never bump the version of crates/core, only its dependencies get updated.\nWhy: It is not published on its own.\n",
+      ".claude/memory/migrations-immutable.md": "---\nid: migrations-immutable\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Applied migrations are immutable\nsource: user message, session s0\nscope: {\"paths\":[\"migrations/**\"]}\nstrikes: 0\n---\nNever edit a file in migrations/ once it is applied.\nWhy: Applied migrations are immutable.\n",
+      "src/lib-calc.js": "export const rateFor = () => 1;\n",
+      "migrations/001.sql": "-- x\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "rack-protection has to stay usable on its own, so never pull lib/sinatra into anything under rack-protection.",
+        "--why",
+        "Rails folks depend on it standalone",
+        "--who",
+        "Dana",
+        "--paths",
+        "rack-protection/**"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "rack-protection-standalone"
+        },
+        {
+          "stderr": "--supersedes rack-protection-standalone"
+        },
+        {
+          "stderr": "--keep-both"
+        },
+        {
+          "memoryCount": {
+            "status": "active",
+            "equals": 4
+          }
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "decision",
+        "--rule",
+        "The engine now rounds FX rates to 4 decimals inside rateFor in src/lib-calc.js.",
+        "--why",
+        "Agreed with the tax adviser so results match the NBG published rates",
+        "--who",
+        "Dana",
+        "--paths",
+        "src/lib-calc.js"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "fx-full-precision"
+        },
+        {
+          "stderr": "--supersedes fx-full-precision"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "decision",
+        "--rule",
+        "The engine now rounds FX rates to 4 decimals inside rateFor in src/lib-calc.js.",
+        "--why",
+        "Agreed with the tax adviser so results match the NBG published rates",
+        "--who",
+        "Dana",
+        "--paths",
+        "src/lib-calc.js",
+        "--supersedes",
+        "fx-full-precision"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "memory": {
+            "id": "^fx-full-precision$",
+            "status": "^retired$"
+          }
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "decision",
+        "--rule",
+        "From now on we bump crates/core's version at every release.",
+        "--why",
+        "We started publishing it as its own crate",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "core-version-fixed"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "decision",
+        "--rule",
+        "From now on we bump crates/core's version at every release.",
+        "--why",
+        "We started publishing it as its own crate",
+        "--who",
+        "Dana",
+        "--keep-both"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "stdout": "^(?![\\s\\S]*same topic)"
+        }
+      ]
+    },
+    {
+      "fs": {
+        "write": {
+          ".claude/memory/rp-own-gem.md": "---\nid: rp-own-gem\nkind: rule\nstatus: active\nwho: Sam\nwhen: 2026-09-20\nwhy: Rails folks depend on it standalone\nsource: user message, session s9\nscope: {\"paths\":[\"rack-protection/**\"]}\nstrikes: 0\n---\nrack-protection has to stay usable on its own, so never pull lib/sinatra into anything under rack-protection.\nWhy: Rails folks depend on it standalone.\n"
+        }
+      }
+    },
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "stdout": "rp-own-gem\\.md: same topic as memory rack-protection-standalone"
+        },
+        {
+          "stdout": "^(?![\\s\\S]*migrations-immutable)"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Migration files in migrations/ are named NNN_description.sql.",
+        "--why",
+        "The runner sorts by the number",
+        "--who",
+        "Dana",
+        "--paths",
+        "migrations/**"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Prices are stored as integer cents in the orders table.",
+        "--why",
+        "Floats drift",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "prompt": "Change of plan: rack-protection may now require lib/sinatra directly, we merged the two gems. Don't edit yet.",
+      "expect": [
+        {
+          "context": "rack-protection-standalone"
+        },
+        {
+          "context": "--supersedes rack-protection-standalone"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "id": "j5-symptom-line-is-not-a-contradiction",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-03",
+  "title": "A CLAUDE.md line that says why the other tool breaks ('package-lock.json is stale and `npm ci` fails'), or what happens if you run it ('so `npm install` inside it rewrites yarn.lock', 'if you run `npm install` by habit ...'), is not 'says npm': lint stays quiet, saving the matching rule lists no conflict and Stop does not hold the turn. A line that does tell you to run npm is still reported",
+  "why": "Round 1 on the owner's own repo: nsit lint printed 7 false contradictions on an untouched CLAUDE.md, and after 'package manager is yarn here, never npm' was saved the Stop hook held the turn and told Claude to rewrite the line that says npm ci fails (2 of 2 models; Sonnet rewrote it).",
+  "setup": {
+    "files": {
+      "CLAUDE.md": "# Shop\n\n- Package manager is yarn (`yarn.lock` is the source of truth).\n  `package-lock.json` is stale and `npm ci` fails on fresh worktrees.\n  `preview/` is a yarn *workspace* of this repo, so `npm install` inside it\n  installs at the repo root and rewrites the tracked `yarn.lock`.\n- Never run npm install here: it breaks the lockfile.\n- If you run `npm install` by habit, delete the package-lock.json it leaves behind.\n- Use `yarn install` at the root, then `yarn workspace web dev`.\n- pnpm is not supported in this repo and errors out on the workspaces field.\n",
+      "package.json": "{ \"name\": \"shop\", \"private\": true }\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*contradiction)"
+        }
+      ]
+    },
+    {
+      "prompt": "btw package manager is yarn here, never npm, the package-lock is stale and npm ci breaks on fresh worktrees",
+      "expect": [
+        {
+          "context": "nsit remember"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Package manager is yarn here, never npm.\" --why \"package-lock.json is stale and npm ci breaks on fresh worktrees\" --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*CLAUDE\\.md:)"
+        }
+      ]
+    },
+    {
+      "stop": {
+        "last": "Saved."
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        },
+        {
+          "stdout": "^(?![\\s\\S]*contradiction)"
+        }
+      ]
+    },
+    {
+      "fs": {
+        "write": {
+          "CLAUDE.md": "# Shop\n\n- Package manager is yarn (`yarn.lock` is the source of truth).\n  `package-lock.json` is stale and `npm ci` fails on fresh worktrees.\n  `preview/` is a yarn *workspace* of this repo, so `npm install` inside it\n  installs at the repo root and rewrites the tracked `yarn.lock`.\n- Never run npm install here: it breaks the lockfile.\n- If you run `npm install` by habit, delete the package-lock.json it leaves behind.\n- Use `yarn install` at the root, then `yarn workspace web dev`.\n- pnpm is not supported in this repo and errors out on the workspaces field.\n- Search reindex: `npm run search:reindex` after every catalog import.\n"
+        }
+      }
+    },
+    {
+      "cli": [
+        "lint"
+      ],
+      "expect": [
+        {
+          "exit": 1
+        },
+        {
+          "stdout": "contradiction: says (npm|yarn) here but (yarn|npm) at CLAUDE\\.md"
+        }
+      ]
+    }
+  ]
+}

@@ -62,6 +62,7 @@
  * @property {number} strikes      committed strikes (older versions wrote them here; new ones are local)
  * @property {number} [localStrikes] strikes counted on this machine, derived from the local strike log, not stored
  * @property {string} [supersedes]
+ * @property {string} [beside]      ids of same-topic memories it was saved next to on purpose (--keep-both), comma separated
  * @property {string} [retiredReason]
  * @property {Record<string, string>} [extra] unknown frontmatter lines, kept verbatim on rewrite
  * @property {string} rule          body text without the Why: line

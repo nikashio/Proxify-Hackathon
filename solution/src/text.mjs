@@ -131,6 +131,44 @@ export function nearDuplicate(a, b) {
 }
 
 /** A negation word: a rule and a restatement of it agree on whether something is ruled out. */
+/**
+ * The names a rule is about: paths, file names and code names (`src/lib-calc.js`, `crates/core`,
+ * `lib/sinatra`, `rateFor`), lower-case, without quotes, a possessive or a trailing slash.
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function topicNames(text) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const m of (text || '').matchAll(/[A-Za-z0-9_@][\w@./-]*[A-Za-z0-9_]/g)) {
+    const w = m[0].replace(/'s$/i, '').replace(/[./-]+$/, '');
+    if (w.length < 4 || /^v?\d+(?:\.\d+)*$/.test(w)) continue; // a version number is not a name
+    // a path, a file name, a snake_case or camelCase name; a hyphenated word or a product name is not one
+    if (/[/_]|\.[a-z]{1,5}$|^[a-z]+(?:[A-Z][a-z0-9]+)+$/.test(w) && !/^(?:e\.g|i\.e)$/i.test(w)) out.add(w.toLowerCase());
+  }
+  return [...out];
+}
+
+/**
+ * Two rules are about the same thing without saying it the same way (a rule restated in other
+ * words, or reversed): they share two names, or one name and two more content words.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function sameTopic(a, b) {
+  const na = topicNames(a);
+  const nb = new Set(topicNames(b));
+  const names = na.filter((n) => nb.has(n));
+  if (!names.length) return false;
+  if (names.length >= 2) return true;
+  const inNames = new Set(names.flatMap((n) => tokens(n)));
+  const sb = tokenSet(b);
+  let more = 0;
+  for (const t of tokenSet(a)) if (sb.has(t) && !inNames.has(t) && t.length > 2) more++;
+  return more >= 2;
+}
+
 const NEGATION = /\b(?:never|not|no|don'?t|doesn'?t|shouldn'?t|mustn'?t|won'?t|can'?t|cannot|isn'?t|avoid|stop|without|instead of)\b/i;
 /** Negation words as tokens: compared through NEGATION, not counted as content. */
 const NEGATION_TOKENS = new Set(['never', 'avoid', 'stop', 'without', 'instead', 'don', 'doesn', 'dont', 'doesnt', 'shouldn', 'mustn', 'won', 'cannot', 'isn']);
@@ -439,6 +477,36 @@ function weakSignal(x) {
   });
 }
 
+/** Said on the side of something else: "btw ...", "fyi ...", "heads up, ...". */
+const ASIDE = /^\s*(?:(?:oh|and|also|ok(?:ay)?|anyway)[, ]+)*(?:btw|by the way|fyi|heads[- ]up|quick reminder|reminder|for the record|just so you know)\b[,:]?\s+/i;
+/** A hold on something: "don't touch X", "nobody merges", "nothing under X may ...". */
+const HOLD = /(?:^|[,;:(]\s*|\b(?:and|but|so|also|please|btw|fyi|then)\s+)(?:(?:do not|don't|never)\s+(?:touch|edit|change|modify|use|merge|push|deploy|run|commit|bump|upgrade|delete|rename|move|add|import|require)\b|(?:nobody|no one|no-one|none of us)\s+(?:ever\s+)?(?:touch|edit|chang|modif|use|merg|push|deploy|run|commit|bump|upgrad|delet|renam|mov)\w*\b|nothing\b[^.!?]{0,60}\b(?:may|must|should|can)\s+(?:ever\s+)?\w+)/i;
+/** What bounds a hold: an end condition, or a named file or folder. */
+const HOLD_BOUND = /\b(?:until|till|while|as long as|before|once)\b(?! you(?:'re| are)\b)|(?<![\w.])[\w-]+\/[\w./-]*|\b[\w-]+\.(?:md|mdx|js|mjs|cjs|ts|tsx|jsx|json|ya?ml|toml|rb|py|go|rs|php|sql|sh|css|scss|html|lock|txt)\b/i;
+/** A limit said as a fact: "max 46 chars", "at most 3 retries". */
+const LIMIT = /\b(?:max|maximum|at most|at least|min|minimum|no more than|no less than|capped at|limited to)\b/i;
+
+/**
+ * A hold with what bounds it ("don't touch DESIGN.md until the branch is merged", "nobody
+ * touches lib/base.rb until v4 is tagged"): a rule for later sessions, not for this task.
+ * @param {string} x a sentence
+ * @returns {boolean}
+ */
+function boundedHold(x) {
+  return HOLD.test(x) && HOLD_BOUND.test(x) && !taskScoped(x);
+}
+
+/**
+ * A rule said on the side of something else ("btw we only ever ...", "fyi seoTitle is max 46 chars").
+ * @param {string} x a sentence
+ * @returns {boolean}
+ */
+function asideRule(x) {
+  if (!ASIDE.test(x) || taskScoped(x)) return false;
+  const body = x.replace(ASIDE, '');
+  return standing(body) !== null || weakSignal(body) || HOLD.test(body) || LIMIT.test(body);
+}
+
 /** A statement closed by a confirmation tag: a rule said in passing, weak even though it ends in "?". */
 const CONFIRMATION_TAG = /,\s*(?:right|okay|ok|no|correct|yeah|yes)\s*\?+\s*$|^\s*(?:didn'?t|did not) we (?:agree|decide|say)\b/i;
 
@@ -543,7 +611,9 @@ function isQuestion(sentence) {
  * @returns {{ typed: string, p: string, fenced: boolean }}
  */
 function typedText(raw) {
-  const typed = raw.replace(/[’‘]/g, "'").replace(/\b(?:don't|do not)\s+ever\b/gi, 'never').replace(PASTED, ' ').trim(); // "don't ever" reads like "never"
+  // negations typed without their apostrophe ("dont", "doesnt": dictated or fast-typed) read like the spelled form
+  const typed = raw.replace(/[’‘]/g, "'").replace(/\b(do|does|did|should|must|is|are|was|ca)nt\b/gi, "$1n't")
+    .replace(/\b(?:don't|do not)\s+ever\b/gi, 'never').replace(PASTED, ' ').trim(); // "don't ever" reads like "never"
   const fenced = /```/.test(typed);
   const p = typed
     .replace(FENCED, ' ')
@@ -675,11 +745,16 @@ function signalOf(p, spec, brief) {
     else if (kind === 'statement') statement = true;
   }
   if (order) return spec ? 'weak' : 'strong';
-  if (statements.length < sentences.length) return tagged.length ? 'weak' : null; // a question; the rest shapes the answer
+  if (statements.length < sentences.length) {
+    // a question, and the rest shapes its answer: unless it is plainly a rule said on the side
+    // ("btw we never ...") or a hold with its bound ("don't touch X until Y")
+    const besides = statements.some((x) => !keepDeclined(x) && (boundedHold(hedgeless(x)) || asideRule(hedgeless(x))));
+    return tagged.length || besides ? 'weak' : null;
+  }
   if (tagged.length || statement) return 'weak';
   for (const x of statements) {
     if (taskScoped(x) || keepDeclined(x)) continue;
-    if (weakSignal(hedgeless(x))) return 'weak';
+    if (weakSignal(hedgeless(x)) || boundedHold(hedgeless(x))) return 'weak';
   }
   return null;
 }
@@ -803,7 +878,8 @@ const COMPARERS = new Set(['diff', 'cmp']);
  */
 export function comparisonOnly(command, error) {
   if (/^\s*Exit code (?!1\b)\d+/i.test(error || '')) return false;
-  return mainParts(command).some((words) => COMPARERS.has(words[0]));
+  // `git diff --quiet` and `git diff --exit-code` answer with 1 too
+  return mainParts(command).some((words) => COMPARERS.has(words[0]) || (words[0] === 'git' && words[1] === 'diff' && words.some((w) => w === '--quiet' || w === '--exit-code')));
 }
 
 /**
@@ -875,6 +951,97 @@ export function similarCommands(a, b) {
         const at = extra === -1 ? long.length - 1 : extra;
         if (long[at].startsWith('-') && [...long.slice(0, at), ...long.slice(at + 1)].join(' ') === short.join(' ')) return true;
       }
+    }
+  }
+  return false;
+}
+
+/** An error that says the name was wrong: a script, subcommand, task or target that does not exist. */
+const WRONG_NAME = /\bMissing script\b|ERR_PNPM_NO_SCRIPT|\bNo rule to make target\b|\bno such (?:command|subcommand|task|target|script)\b|\bunknown (?:command|subcommand|script|task|target)\b|\bunrecognized (?:command|subcommand)\b|\bis not a (?:\w+ )?command\b|\bCommand "[^"\n]+" (?:is not defined|not found)|\bCould(?: not|n't) find (?:a )?(?:task|script|command)\b|\bTask '[^'\n]+' not found\b|\bscript not found\b/i;
+
+/**
+ * Does an error (or the output of a command whose failure was piped away) say a name was wrong?
+ * @param {string} text
+ * @returns {boolean}
+ */
+export function wrongName(text) {
+  return WRONG_NAME.test((text || '').slice(0, 4000));
+}
+
+/** Is the failing program's exit code hidden behind an output filter (`... 2>&1 | tail -40`)? */
+const EXIT_HIDDEN = /\|\s*(?:head|tail|cut|wc|sort|uniq|tee|less|more|column|nl|tr|fold|cat|grep|sed|awk)\b|\|\|\s*true\b/;
+
+/**
+ * A command that "worked" only because its exit code was piped away, with output that names
+ * a wrong script, subcommand or target: a failure all the same.
+ * @param {string} command
+ * @param {string} output
+ * @returns {boolean}
+ */
+export function hiddenFailure(command, output) {
+  return EXIT_HIDDEN.test(command || '') && wrongName(output);
+}
+
+/** The command prints its own exit code as its last act (`node x.mjs; echo "exit: $?"`), so the call itself always exits 0. */
+const ECHOES_EXIT = /(?:;|\|\||\n)\s*echo\b[^;&|\n]*\$\?[^;&|\n]*$/;
+
+/**
+ * A command that ends by printing its own exit code, and printed one that is not 0: the
+ * command without that echo, and the code. Null when it printed 0 or does not end that way.
+ * @param {string} command
+ * @param {string} stdout
+ * @returns {{ command: string, code: number } | null}
+ */
+export function echoedFailure(command, stdout) {
+  const cmd = (command || '').trimEnd();
+  if (cmd.length > 4000) return null;
+  const m = ECHOES_EXIT.exec(cmd);
+  if (!m) return null;
+  const last = (stdout || '').trimEnd().split(/\r?\n/).pop() ?? '';
+  const n = /(?:^|[^\d.])(\d{1,3})\W*$/.exec(last.slice(-80));
+  if (!n || Number(n[1]) === 0) return null;
+  return { command: cmd.slice(0, m.index).trim(), code: Number(n[1]) };
+}
+
+/** Programs that only look: what they print is never the fix. */
+const LOOKERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'ls', 'find', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk', 'jq', 'which', 'type', 'file', 'stat', 'wc', 'tree', 'bat']);
+
+/**
+ * Is the second command the failed one cut short (`npm run` after `npm run check`, `make` after
+ * `make chekc`)? That lists what exists; it is not what the user wanted to run.
+ * @param {string} failed
+ * @param {string} worked
+ * @returns {boolean}
+ */
+export function asksWhatExists(failed, worked) {
+  const work = (/** @type {string[][]} */ parts) => parts.map((w) => w.filter((x) => !/^\d*[<>]/.test(x))).filter((w) => w.length && !NOT_THE_WORK.has(w[0]));
+  const xs = work(mainParts(failed));
+  const all = work(mainParts(worked));
+  // a program that only prints (ls, cat, grep) beside it changes nothing: it is still a look around
+  const ys = all.filter((y) => !LOOKERS.has(y[0]));
+  return all.length > 0 && ys.every((y) => xs.some((x) => y.length < x.length && y.every((w, i) => w === x[i])));
+}
+
+/**
+ * After a wrong name, is this the command that did the job instead? Yes when it runs the same
+ * program with other words (`npm run check` then `npm test`), or another program on a word of
+ * the failed command (`node scripts/check-calc.mjs`). Never when it only looks around: a
+ * program that prints (cat, ls, grep), or the failed command cut short to list what exists (`npm run`).
+ * @param {string} failed
+ * @param {string} worked
+ * @returns {boolean}
+ */
+export function fixesWrongName(failed, worked) {
+  if (asksWhatExists(failed, worked)) return false;
+  const work = (/** @type {string[][]} */ parts) => parts.filter((w) => !NOT_THE_WORK.has(w[0]));
+  /** @param {string[]} words */
+  const names = (words) => words.slice(1).flatMap((w) => w.toLowerCase().split(/[^a-z0-9]+/)).filter((w) => w.length >= 4);
+  for (const x of work(mainParts(failed))) {
+    for (const y of work(mainParts(worked))) {
+      if (LOOKERS.has(y[0]) || y.join(' ') === x.join(' ')) continue;
+      if (y[0] === x[0] && y.length > 1) return true;
+      const said = new Set(names(x));
+      if (y[0] !== x[0] && names(y).some((w) => said.has(w))) return true;
     }
   }
   return false;

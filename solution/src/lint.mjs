@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories } from './store.mjs';
-import { tokenSet, jaccard, shared, nearDuplicate } from './text.mjs';
+import { tokenSet, jaccard, shared, nearDuplicate, sameTopic } from './text.mjs';
 
 /**
  * @typedef {object} InstructionLine
@@ -149,7 +149,21 @@ const MANAGER = new RegExp(String.raw`(?<![\w@./-])(${[...TOOL_FAMILIES.flat(), 
 function familyOf(tool) {
   return TOOL_FAMILIES.find((f) => f.includes(tool)) ?? null;
 }
+/** After a tool's name: the line reports that it breaks or is not used here, it does not tell you to use it. */
+const SYMPTOM_AFTER = /^[^.;!?]{0,48}?\b(?:fails?|failed|failing|breaks?|broke|broken|errors?(?: out)?|crash(?:es|ed)?|hangs?|does(?:n't| not) work|won't work|will not work|(?:is|are) (?:stale|deprecated|forbidden|banned|gone|not (?:used|allowed|supported|installed)))\b/i;
+
+/**
+ * @param {string} text
+ * @param {number} end index after a tool's name
+ * @returns {boolean}
+ */
+function reportsTrouble(text, end) {
+  return SYMPTOM_AFTER.test(text.slice(end).replace(/`/g, ''));
+}
+
 const NEGATION_BEFORE = /\b(?:not|never|no|don't|do not|avoid|instead of|rather than|nor|without)\b[^.;,]{0,20}$/i;
+/** Right before a tool's name: the line describes what happens when it is run ("so `npm install` inside it rewrites the lockfile", "if you run npm install"), it does not tell you to run it. */
+const SCENARIO_BEFORE = /\b(?:so|because|since|if|when|whenever|otherwise|while)\s+(?:(?:you|we|they|someone|anyone|it|claude|an? agent)\s+(?:run|runs|ran|use|uses|used|do|does|did|call|calls|called)\s+|(?:running|using|calling)\s+)?[`'"]?$/i;
 
 /**
  * Tools of any family a line tells you to use (negated mentions excluded).
@@ -162,7 +176,7 @@ function managersUsed(text) {
   for (const m of text.matchAll(MANAGER)) {
     const before = text.slice(0, m.index ?? 0);
     const name = m[1].toLowerCase();
-    if (NEGATION_BEFORE.test(before)) continue;
+    if (NEGATION_BEFORE.test(before) || SCENARIO_BEFORE.test(before) || reportsTrouble(text, (m.index ?? 0) + m[0].length)) continue;
     if (name === 'pip' && /\buv\s+$/i.test(before)) continue; // `uv pip install` names uv
     used.add(TOOL_ALIASES[name] ?? name);
   }
@@ -280,7 +294,7 @@ function tellsToUse(text, tool) {
   const phrase = new RegExp(`\\b(?:use|uses|using|run|runs|with|via|install(?:ed)? with|prefer)\\s+(?:the\\s+)?${t}${TOOL_END}`, 'i');
   const m = phrase.exec(text) ?? (inTicks ? word.exec(text) : null);
   if (!m) return false;
-  return !NEGATION_BEFORE.test(text.slice(0, m.index));
+  return !NEGATION_BEFORE.test(text.slice(0, m.index)) && !SCENARIO_BEFORE.test(text.slice(0, m.index)) && !reportsTrouble(text, m.index + m[0].length);
 }
 
 /**
@@ -425,6 +439,19 @@ export function lint(projectDir) {
       if (replacementConflict(a.rule, b.rule) || replacementConflict(b.rule, a.rule)) {
         findings.push(`${rel(projectDir, b.file)}: contradiction: conflicts with memory ${a.id} ("${a.rule.replace(/\s+/g, ' ').slice(0, 80)}")`);
       }
+    }
+  }
+
+  // two active memories about the same thing in different words (a restated or reversed rule),
+  // unless one was saved next to the other on purpose (--keep-both)
+  for (let i = 0; i < active.length; i++) {
+    for (let j = 0; j < i; j++) {
+      const a = active[j];
+      const b = active[i];
+      if (a.kind === 'lesson' || b.kind === 'lesson') continue;
+      const onPurpose = (b.beside ?? '').split(',').includes(a.id) || (a.beside ?? '').split(',').includes(b.id);
+      if (onPurpose || !sameTopic(a.rule, b.rule) || replacementConflict(a.rule, b.rule) || replacementConflict(b.rule, a.rule)) continue;
+      findings.push(`${rel(projectDir, b.file)}: same topic as memory ${a.id} ("${a.rule.replace(/\s+/g, ' ').slice(0, 80)}"); if one replaces the other, save it again with --supersedes, else --keep-both`);
     }
   }
 

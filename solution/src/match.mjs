@@ -239,11 +239,12 @@ export function timedMatches(re, text, flags = '') {
  * Does a pattern from a memory file match a text (time limited)?
  * @param {string} source
  * @param {string} text
+ * @param {string} [flags] extra flags (`i` on a disk that ignores letter case)
  * @returns {boolean}
  */
-export function timedTest(source, text) {
+export function timedTest(source, text, flags = '') {
   const re = safeRegExp(source);
-  return !!re && timedMatches(re, text).length > 0;
+  return !!re && timedMatches(re, text, flags).length > 0;
 }
 
 /**
@@ -413,6 +414,103 @@ export function nsitGuardTamperIds(command) {
  * @returns {boolean}
  */
 export function bashGuardMatches(pattern, command, depth = 0) {
+  if (matchesAsWritten(pattern, command, depth)) return true;
+  return spellings(command).some((s) => matchesAsWritten(pattern, s, depth));
+}
+
+/** command -> its other spellings, kept for the patterns tested against the same command. */
+/** @type {Map<string, string[]>} */
+const spellingCache = new Map();
+
+/**
+ * Other spellings of a command that run the same thing, so a guard reads what runs and not
+ * only what is written: variables the command sets itself filled in (`F=-w; gofmt $F`,
+ * `G=gofmt; $G -w`), `$(echo x)` replaced by x, a `for` loop's variable replaced by each of
+ * its items, and every wrapper and program word as its lower-case base name
+ * (`/usr/bin/env curl`, and `CURL` on a disk that ignores letter case).
+ * @param {string} command
+ * @returns {string[]}
+ */
+export function spellings(command) {
+  if (!command || command.length > 8000) return [];
+  const cached = spellingCache.get(command);
+  if (cached) return cached;
+  /** @type {Set<string>} */
+  const out = new Set();
+  if (/[$`]/.test(command)) {
+    /** @type {Map<string, string>} */
+    const single = new Map();
+    /** @type {[string, string[]][]} */
+    const loops = [];
+    for (const p of parseCommand(command).parts) {
+      const set = assignments(p);
+      if (set) {
+        for (const [n, v] of set) { if (/[$`]/.test(v)) single.delete(n); else single.set(n, v); }
+        continue;
+      }
+      const ws = p.words.filter((w) => !(!w.quoted && w.text === 'do'));
+      if (ws[0]?.text === 'for' && ws[2]?.text === 'in' && /^[A-Za-z_]\w*$/.test(ws[1]?.text ?? '')) {
+        loops.push([ws[1].text, ws.slice(3).filter((w) => !w.op && !/[$`]/.test(w.text)).map((w) => w.text).slice(0, 12)]);
+      }
+    }
+    /**
+     * @param {string} text
+     * @param {Map<string, string>} vars
+     */
+    const fill = (text, vars) => text.replace(/\$\{([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)/g, (m, a, b) => vars.get(a ?? b) ?? m);
+    let filled = single.size ? fill(command, single) : command;
+    filled = filled.replace(/\$\(\s*(?:echo|printf)\s+(?:-n\s+)?["']?([^"'()$`|;&<>\n]*?)["']?\s*\)|`\s*(?:echo|printf)\s+(?:-n\s+)?["']?([^"'()$`|;&<>\n]*?)["']?\s*`/g, (m, a, b) => a ?? b ?? m);
+    if (filled !== command) out.add(filled);
+    for (const [name, items] of loops.slice(0, 2)) for (const item of items) out.add(fill(filled, new Map([[name, item]])));
+  }
+  for (const text of [command, ...out]) {
+    let cur = text;
+    for (let k = 0; k < 3; k++) {
+      const next = plainPrograms(cur);
+      if (next === cur) break;
+      out.add(next);
+      cur = next;
+    }
+  }
+  out.delete(command);
+  const list = [...out].slice(0, 40);
+  if (spellingCache.size >= 16) spellingCache.clear();
+  spellingCache.set(command, list);
+  return list;
+}
+
+/**
+ * The command with each wrapper, runner and program word reduced to its lower-case base name.
+ * @param {string} command
+ * @returns {string}
+ */
+function plainPrograms(command) {
+  /** @type {[number, number, string][]} */
+  const edits = [];
+  for (const p of parseCommand(command).parts) {
+    const { heads, program } = commandHeads(p.words);
+    for (const i of program === -1 ? heads : [...heads, program]) {
+      const w = p.words[i];
+      if (!w || w.op || /[$`]/.test(w.text)) continue;
+      const plain = w.text.replace(/^.*\//, '').toLowerCase();
+      if (plain && plain !== w.text && /^[\w.@+-]+$/.test(plain)) edits.push([w.start, w.end, plain]);
+    }
+  }
+  if (!edits.length) return command;
+  edits.sort((a, b) => b[0] - a[0]);
+  let out = command;
+  for (const [s, e, t] of edits) out = out.slice(0, s) + t + out.slice(e);
+  return out;
+}
+
+/**
+ * bashGuardMatches for the command exactly as written.
+ * @param {string} pattern
+ * @param {string} command
+ * @param {number} depth
+ * @returns {boolean}
+ */
+function matchesAsWritten(pattern, command, depth) {
   const re = safeRegExp(pattern);
   if (!re || !command) return false;
   const program = programGuardName(pattern);
@@ -671,16 +769,144 @@ export function bashWritesAnywhere(command, projectDir, cwd) {
   const out = new Set();
   /** @type {Set<string>} */
   const seen = new Set();
-  for (const { part, dir, vars } of partsWithDirs(command, cwd || projectDir, startVars(projectDir))) {
-    for (const t of writeTargets(part)) {
-      const abs = resolveWord(dir, t.path, vars);
-      const key = `${abs}\u0000${t.tree ? 1 : 0}${t.ifExists ? 1 : 0}\u0000${t.from ? t.from.join('\u0000') : ''}`;
-      if (!abs || seen.has(key)) continue;
-      seen.add(key);
-      for (const one of targetPaths(abs, t)) out.add(one);
+  const start = cwd || projectDir;
+  /** @type {{ text: string, dir: string | null }[]} */
+  const sources = [command, ...spellings(command)].map((text) => ({ text, dir: start }));
+  for (const s of bashScripts(command, projectDir, cwd)) sources.push({ text: s.body, dir: s.dir }, ...spellings(s.body).map((text) => ({ text, dir: s.dir })));
+  for (const src of sources) {
+    for (const { part, dir, vars } of partsWithDirs(src.text, src.dir, startVars(projectDir))) {
+      for (const t of writeTargets(part)) {
+        const abs = resolveWord(dir, t.path, vars);
+        const key = `${abs}\u0000${t.tree ? 1 : 0}${t.ifExists ? 1 : 0}\u0000${t.from ? t.from.join('\u0000') : ''}`;
+        if (!abs || seen.has(key)) continue;
+        seen.add(key);
+        for (const one of targetPaths(abs, t)) out.add(one);
+      }
     }
+    for (const one of findWrites(src.text, src.dir)) out.add(one);
   }
   return [...out];
+}
+
+/**
+ * Files a `find` hands to something that changes them: `-delete`, `-exec <writer> {}`, or a
+ * pipe into `xargs <writer>` (sed -i, rm, tee ...). The files are the ones under find's
+ * folders that match its `-name`, bounded.
+ * @param {string} command
+ * @param {string | null} dir folder the command starts in
+ * @returns {string[]}
+ */
+function findWrites(command, dir) {
+  if (dir === null || command.length > 8000 || !/\bfind\b/.test(command)) return [];
+  /** @param {string} inner a command that gets the found files as its last arguments or at `{}` */
+  const changes = (inner) => {
+    const part = parseCommand(inner.includes('{}') ? inner : `${inner} {}`).parts[0];
+    return !!part && writeTargets(part).some((t) => t.path === '{}');
+  };
+  /** @type {string[]} */
+  const out = [];
+  const parts = parseCommand(command).parts;
+  for (let k = 0; k < parts.length; k++) {
+    const w = programWords(parts[k]);
+    if (!w.length || w[0].text.replace(/^.*\//, '') !== 'find') continue;
+    const args = w.slice(1).map((x) => x.text);
+    let writes = args.includes('-delete') || innerCommands(parts[k], true).some(changes);
+    const next = parts[k + 1];
+    if (!writes && parts[k].sep === '|' && next) writes = innerCommands(next, true).some(changes);
+    if (!writes) continue;
+    const firstOption = args.findIndex((a) => a.startsWith('-') || a === '(' || a === '!');
+    const roots = (firstOption === -1 ? args : args.slice(0, firstOption)).filter((a) => !/[$`]/.test(a));
+    const nameAt = args.findIndex((a) => a === '-name' || a === '-iname');
+    const nameRe = nameAt !== -1 && args[nameAt + 1] ? globToRegExp(args[nameAt + 1]) : null;
+    for (const root of roots.length ? roots : ['.']) {
+      const abs = path.resolve(dir, expandHome(root));
+      /** @type {fs.Stats | null} */
+      let stat = null;
+      try { stat = fs.statSync(abs); } catch { stat = null; }
+      if (!stat) continue;
+      if (stat.isFile()) { out.push(abs); continue; }
+      out.push(...findFiles(abs, 8, (f) => !nameRe || nameRe.test(path.basename(f)), 300));
+    }
+  }
+  return out;
+}
+
+/** Shells that run a script file given as their first plain argument. */
+const SCRIPT_SHELLS = new Set(['bash', 'sh', 'zsh', 'dash', 'ksh', 'source', '.']);
+
+/**
+ * The shell scripts a Bash command runs from a file (`bash t.sh`, `./t.sh`, `source env.sh`),
+ * with the folder each runs in: a guard reads them like the command itself. Small text files
+ * only, at most three; a file run directly counts when it has a shell shebang or a shell extension.
+ * @param {string} command
+ * @param {string} projectDir
+ * @param {string} [cwd]
+ * @returns {{ body: string, dir: string | null }[]}
+ */
+export function bashScripts(command, projectDir, cwd) {
+  /** @type {{ body: string, dir: string | null }[]} */
+  const out = [];
+  /** @type {Set<string>} */
+  const seen = new Set();
+  if (!command || command.length > 8000) return out;
+  let root = projectDir;
+  try { root = fs.realpathSync(projectDir); } catch { /* keep the given folder */ }
+  for (const text of [command, ...spellings(command)]) {
+    for (const { part, dir, vars } of partsWithDirs(text, cwd || projectDir, startVars(projectDir))) {
+      if (out.length >= 3) return out;
+      const w = programWords(part);
+      if (!w.length) continue;
+      const prog = w[0].text;
+      const name = prog.replace(/^.*\//, '');
+      let file = '';
+      const viaShell = SCRIPT_SHELLS.has(name);
+      if (viaShell) {
+        const args = w.slice(1);
+        if (args.some((x) => /^-[a-z]*c[a-z]*$/.test(x.text))) continue;
+        file = args.find((x) => !x.text.startsWith('-'))?.text ?? '';
+      } else if (prog.includes('/')) file = prog;
+      if (!file) continue;
+      const abs = resolveWord(dir, file, vars);
+      if (!abs || seen.has(abs)) continue;
+      seen.add(abs);
+      try {
+        // only a script of this project is read: where a link leads counts, not where it sits
+        const real = fs.realpathSync(abs);
+        if (real !== root && !real.startsWith(root + path.sep)) continue;
+        const stat = fs.statSync(real);
+        if (!stat.isFile() || stat.size > 65536) continue;
+        const body = fs.readFileSync(real, 'utf8');
+        if (body.includes('\u0000')) continue;
+        if (!viaShell && !/^#!.*\b(?:ba|z|da|k)?sh\b/.test(body) && !/\.(?:sh|bash|zsh|ksh)$/.test(abs)) continue;
+        out.push({ body, dir });
+      } catch { /* not readable: nothing to read */ }
+    }
+  }
+  return out;
+}
+
+/** Folder -> whether its volume ignores letter case. */
+/** @type {Map<string, boolean>} */
+const caseFolds = new Map();
+
+/**
+ * Does the volume holding this existing folder ignore letter case (macOS and Windows
+ * defaults)? The folder reached with every letter's case flipped is then the same inode.
+ * @param {string} dir
+ * @returns {boolean}
+ */
+export function foldsCase(dir) {
+  let v = caseFolds.get(dir);
+  if (v === undefined) {
+    const flipped = dir.replace(/[a-z]/gi, (ch) => (ch === ch.toLowerCase() ? ch.toUpperCase() : ch.toLowerCase()));
+    try {
+      const a = fs.statSync(dir);
+      const b = flipped === dir ? a : fs.statSync(flipped);
+      v = flipped !== dir && a.ino === b.ino && a.dev === b.dev;
+    } catch { v = false; }
+    caseFolds.set(dir, v);
+  }
+  return v;
 }
 
 /**
@@ -735,22 +961,81 @@ export function memoriesForRelPaths(memories, rels) {
 }
 
 /**
+ * A ban on editing (edit, modify, change, alter, touch) is about files that exist. Creating a
+ * new file is not an edit, and is often the very thing the rule asks for ("never edit files in
+ * migrations/; always add a new migration instead"). False when the banned part of the rule also
+ * names adding or creating.
+ * @param {string} rule
+ * @returns {boolean}
+ */
+export function editOnlyBan(rule) {
+  const m = /\b(?:never|do not|don't|don’t|must not|mustn't)\s+(?:hand[- ]?edit|manually\s+edit|edit|modify|change|alter|touch)\b([^.;!?]*)/i.exec(rule || '');
+  if (!m) return false;
+  const clause = m[1].split(/,\s*(?=(?:always|instead|but|use|regenerate|run|make)\b)/i)[0];
+  return !/\b(?:add|create|write|put|place|save|commit|generate)\b/i.test(clause);
+}
+
+/**
+ * Is every part of the command that the guard matches spelled the way the guard's own `instead`
+ * says to run it? A guard on bare `pytest` whose instead is "use poetry run pytest" reads
+ * `poetry run pytest` through its runner and would block the very command it recommends.
+ * Only a part with a wrapper or runner in front can be the instead; the bare program never is.
+ * @param {Guard} guard
+ * @param {string} command
+ * @returns {boolean}
+ */
+export function runsItsInstead(guard, command) {
+  // bounded time: a long generated script is never "the instead"
+  if (!guard.instead || !command || command.length > 4000) return false;
+  const parsed = parseCommand(command);
+  if (parsed.parts.length > 40) return false;
+  let matched = 0;
+  for (const p of parsed.parts) {
+    if (!p.words.length || isCdOnly(p) || assignments(p)) continue;
+    const text = parsed.code.slice(p.words[0].start, p.end).replace(/[\s;&|]+$/, '');
+    if (!bashGuardMatches(guard.pattern, text)) continue;
+    matched++;
+    const { heads, program } = commandHeads(p.words);
+    if (!heads.length || program === -1) return false;
+    const phrase = p.words.slice(heads[0], program + 1).map((w) => w.text).join(' ');
+    if (!new RegExp(`(?:^|[\\s\`'"(])${escapeRegExp(phrase)}(?:$|[\\s\`'".,;:)])`).test(guard.instead)) return false;
+  }
+  return matched > 0;
+}
+
+/**
  * Every guard that fires for a tool call. A Bash guard tests the command; a file
  * guard (tool Edit or Write) applies to every tool that changes the file: Edit,
- * Write, MultiEdit, NotebookEdit, and a Bash command that writes to it.
+ * Write, MultiEdit, NotebookEdit, and a Bash command that writes to it. A file guard whose
+ * rule only bans editing does not fire for a file that does not exist yet (`subject.exists`).
  * @param {Memory[]} memories
  * @param {string} toolName
- * @param {{ command?: string, rel?: string | null, writes?: string[] }} subject
+ * @param {{ command?: string, rel?: string | null, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ownNsit?: boolean }} subject
+ *   `ownNsit`: the command is nothing but this plugin's own CLI; `projectDir` (and `cwd` for a Bash command) lets a guard read the script files a command runs and follow the disk's letter case
  * @returns {Memory[]}
  */
 export function firingGuards(memories, toolName, subject) {
   const isFileTool = ['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(toolName);
+  // on a disk that ignores letter case, SRC/A.JS is src/a.js
+  const fold = !!subject.projectDir && foldsCase(subject.projectDir);
+  /** @type {string[] | null} */
+  let bodies = null;
+  /** the script files the command runs, read once and only when a Bash guard is tested */
+  const scripts = () => (bodies ??= toolName === 'Bash' && subject.projectDir && subject.command ? bashScripts(subject.command, subject.projectDir, subject.cwd).map((x) => x.body) : []);
   return memories.filter((m) => {
     const g = m.guard;
     if (!g || m.status !== 'active') return false;
-    if (g.tool === 'Bash') return toolName === 'Bash' && bashGuardMatches(g.pattern, subject.command ?? '');
-    if (isFileTool) return subject.rel != null && timedTest(g.pattern, subject.rel);
-    if (toolName === 'Bash') return (subject.writes ?? []).some((r) => timedTest(g.pattern, r));
+    if (g.tool === 'Bash') {
+      if (toolName !== 'Bash') return false;
+      // the plugin's own CLI only quotes a command (`nsit context --command "gem install x"`)
+      if (subject.ownNsit && !/nsit/.test(g.pattern)) return false;
+      if (bashGuardMatches(g.pattern, subject.command ?? '') && !runsItsInstead(g, subject.command ?? '')) return true;
+      return scripts().some((body) => bashGuardMatches(g.pattern, body) && !runsItsInstead(g, body));
+    }
+    /** @param {string} rel */
+    const applies = (rel) => timedTest(g.pattern, rel, fold ? 'i' : '') && (!subject.exists || subject.exists(rel) || !editOnlyBan(m.rule));
+    if (isFileTool) return subject.rel != null && applies(subject.rel);
+    if (toolName === 'Bash') return (subject.writes ?? []).some(applies);
     return false;
   });
 }

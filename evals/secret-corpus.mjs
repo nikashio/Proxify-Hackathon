@@ -53,6 +53,7 @@ const R3 = 'review of d11b73e';
 const R4 = 'review of 4297a2b';
 const R5 = 'review of 1d3cb9f';
 const R6 = 'review of 7fc2c8e';
+const R7 = 'judge round 1 on 8f4846a';
 const MORE_VENDORS = ['pypi', 'rubygems', 'aws-id', 'jwt', 'ssh-key', 'supabase', 'hubspot'];
 const VENDORS = ['openai', 'anthropic', 'stripe', 'github', 'slack', 'google', 'sendgrid', 'huggingface', 'digitalocean', 'dockerhub', 'supabase-access', 'shopify', 'groq', 'linear', 'resend', 'perplexity'];
 const DQ = '"';
@@ -192,6 +193,22 @@ const CAUGHT = [
   { t: 'docker login -p"@S@" reg.internal', fixed: ['your password'], from: R6 },
   { t: 'echo "a" \\\n  && docker login -p @S@ reg.internal && echo @S@', from: R6 },
   { t: `echo ${'x'.repeat(1550)} && PGPASSWORD=@S@ psql`, from: R1 },
+  { t: 'Das Datenbank-Passwort ist @S@ fuer staging.', from: R7 },
+  { t: 'Das Kennwort für den Deploy-User lautet @S@', from: R7 },
+  { t: 'La contraseña de staging es @S@ para tests.', from: R7 },
+  { t: 'la clave de la API de pagos: @S@', from: R7 },
+  { t: 'სტეიჯინგის პაროლი არის @S@ ბაზისთვის.', from: R7 },
+  { t: 'ბაზის პაროლია @S@', from: R7 },
+  { t: 'Le mot de passe de la base est @S@ en staging', from: R7 },
+  { t: 'пароль от стейджинга @S@, не меняй', from: R7 },
+  { t: 'A palavra-passe do staging é @S@', from: R7 },
+  { t: 'Пароль это @S@', from: R7 },
+  { t: 'Das Passwort ist jetzt @S@', from: R7 },
+  { t: 'Le mot de passe, c\'est @S@', from: R7 },
+  { t: 'La clave secreta es @S@', from: R7 },
+  { t: 'la clave de acceso ahora es @S@', from: R7 },
+  { t: '数据库密码是 @S@', from: R7 },
+  { t: 'Le mot-de-passe de la base est @S@', from: R7 },
 ];
 
 /** @type {Saved[]} */
@@ -262,6 +279,25 @@ const SAVED = [
   { t: 'Mirror with https://k8s-deploy-service-account\u0040github.com/org/repo.git', from: R6 },
   { t: 'Mirror with https://oauth2-mirror-service-bot\u0040github.com/org/repo.git', from: R6 },
   { t: 'Sync with https://aws-s3-sync-service-user\u0040github.com/org/repo.git', from: R6 },
+  { t: 'Das Passwort wird nie im Repo gespeichert, nur im Vault unter deploy/staging', from: R7 },
+  { t: 'La contraseña nunca se guarda en el repo, se lee de la variable DB_PASSWORD', from: R7 },
+  { t: 'პაროლს არასდროს ვინახავთ რეპოში, მხოლოდ vault-ში', from: R7 },
+  { t: 'Kennwort-Felder immer mit autocomplete=new-password rendern', from: R7 },
+  { t: 'La clave primaria de orders es order_id2 desde la migración 0042', from: R7 },
+  { t: 'La contraseña se valida con el esquema loginSchema2 en schemas/auth.ts', from: R7 },
+  { t: 'пароль проверяем через validatePassword2 в lib/auth.ts', from: R7 },
+  { t: 'პაროლის ველი იყენებს minLength=12', from: R7 },
+  { t: 'Das Passwort darf nicht kürzer als 12Zeichen sein', from: R7 },
+  { t: 'El campo clave del formulario usa maxLength=64', from: R7 },
+  { t: 'A senha do admin fica no 1Password, cofre deploy', from: R7 },
+  { t: 'El gestor de contraseñas es 1Password, nada de notas sueltas', from: R7 },
+  { t: 'La clave de Redis es user:{id}:v2 para el carrito', from: R7 },
+  { t: 'La clave de partición es tenant_id2', from: R7 },
+  { t: 'La clave de idempotencia es order_id_v2', from: R7 },
+  { t: 'La clave es userId2024 en la tabla de sesiones', from: R7 },
+  { t: 'პაროლის მენეჯერი არის 1Password', from: R7 },
+  { t: 'Der Passwort Manager ist 1Password, nicht der Browser', from: R7 },
+  { t: 'Die Passwort-Richtlinie erlaubt Release2024 als Mindeststand, siehe docs/security.md', from: R7 },
 ];
 
 /**

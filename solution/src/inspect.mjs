@@ -6,6 +6,7 @@
 // answer cannot disagree with them; where a hook would write (a point-of-use status change,
 // a strike), it says what would be written instead.
 
+import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, guardMode, totalStrikes } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, globMatch, bashWrites, bashPaths } from './match.mjs';
@@ -218,7 +219,7 @@ function guardHit(m, from) {
  * @param {Map<Memory, Memory>} original
  * @param {Memory[]} docGuards
  * @param {string} tool
- * @param {{ command?: string, rel?: string, writes?: string[] }} subject
+ * @param {{ command?: string, rel?: string, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string }} subject
  * @param {string} projectDir
  * @returns {{ hits: GuardHit[], skipped: Skipped[] }}
  */
@@ -246,7 +247,7 @@ function explainPath(projectDir, cwd, given) {
   }
   const { clones, original } = asActive(all);
   const active = all.filter((m) => m.status === 'active');
-  const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Edit', { rel }, projectDir);
+  const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Edit', { rel, exists: (r) => fs.existsSync(path.join(projectDir, r)), projectDir }, projectDir);
   r.guards = guards.hits;
   const guardIds = new Set(guards.hits.map((g) => g.id));
   const scoped = partition(memoriesForRelPaths(clones, [rel]).filter((m) => !m.scope.global), original, projectDir);
@@ -325,7 +326,7 @@ function explainCommand(projectDir, cwd, command) {
     return r;
   }
   const { clones, original } = asActive(all);
-  const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Bash', { command, writes: bashWrites(command, projectDir, cwd) }, projectDir);
+  const guards = guardsFor(clones, original, claudeMdGuards(projectDir, active), 'Bash', { command, writes: bashWrites(command, projectDir, cwd), exists: (r) => fs.existsSync(path.join(projectDir, r)), projectDir, cwd }, projectDir);
   r.guards = guards.hits;
   r.skipped = guards.skipped;
   if (guards.hits.some((g) => g.action === 'block')) {

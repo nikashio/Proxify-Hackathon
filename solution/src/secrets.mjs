@@ -109,10 +109,16 @@ const SENTENCE_WORDS = new Set([
 const COLON_PAIR = /(?<![\w-])([A-Za-z][\w-]{0,63})[ \t]*:[ \t]*['"]?([^\s'",;}]+)/g;
 /** Credential words for the prose forms. */
 const CRED = String.raw`(?:passwords?|passwd|passphrase|passcode|pwd|pw|secrets?|tokens?|creds|credentials|apikeys?|(?:api|access|secret|private|auth|encryption|signing|license|master|deploy)[ _-]?keys?)`;
+/** The word for password in other languages. Spanish "clave" alone is any key (a cache key, a primary key): only "clave secreta", "clave de acceso", "clave de API" count. */
+const CRED_INTL = String.raw`(?:passwort(?:e|es|s)?|passwörter[n]?|kennwort(?:e|es|s)?|kennwörter[n]?|contraseñas?|contrasenas?|clave[ \t]+(?:secreta|privada|maestra|de[ \t]+acceso|(?:de[ \t]+(?:la[ \t]+)?)?api\b)|mot[- \t]+de[- \t]+passe|mots[- \t]+de[- \t]+passe|palavra[- \t]+passe|palavras[- \t]+passe|senhas?|парол[ьяюеи]|паролем|პაროლ[ა-ჰ]{0,8}|wachtwoord|has[łl]o|[şs]ifre|lösenord|heslo|salasana|密码|密碼|パスワード|비밀번호)`;
 /** After a credential word these make it something else ("token lifetime", "password field"). */
 const NOT_A_CREDENTIAL = String.raw`(?![ \t]+(?:fields?|hash|hashes|hasher|hashing|policy|length|format|prompt|input|column|param|parameter|manager|file|path|name|variable|var|header|type|lifetime|expiry|expiration|ttl|limit|count|budget|rotation|strength|rules?|requirements?|validation|encoding|algorithm|scheme|endpoint|url|page|form|screen|dialog|reset|store|vault)\b)`;
 /** A strong word (8+ characters with a letter and a digit), so the pattern itself moves on past a weak one. */
 const STRONG = String.raw`(?=[^\s'"]{0,199}[A-Za-z])(?=[^\s'"]{0,199}\d)[^\s'"]{8,200}`;
+/** "is" after the word for password in other languages, or = : or a dash. */
+const INTL_IS = String.raw`(?:[ \t]*[=:：]|,?[ \t]+(?:ist|lautet|war|hei(?:ß|ss)t|es|ser[áa]|era|est|c'est|é|is|jest|to|är|je|on|это|არის|იყო|[-–—]{1,2}>?)(?=[ \t]))(?:[ \t]+(?:jetzt|nun|maintenant|ahora|agora|теперь|сейчас|now))?`;
+/** A code setting with a short value (minLength=12, maxLength=64) is not a password. */
+const NOT_A_SETTING = String.raw`(?![A-Za-z_][\w.-]{0,40}=[^\s'"]{0,7}(?![^\s'"]))`;
 /** Up to n plain words of one clause. */
 const words = (/** @type {number} */ n) => String.raw`(?:[ \t]+[^\s.,!?;:=()]{1,40}){0,${n}}?`;
 /** What may sit between "is" and the value: a colon, a filler word, an opening quote. */
@@ -133,6 +139,14 @@ const PROSE = [
   new RegExp(String.raw`\b[A-Z][A-Z0-9_]{0,63}(?:KEY|TOKEN|SECRET|PASSWORD|PASSPHRASE)[A-Z0-9_]{0,63}\s+(?:is|to|as)\s+['"]?(${STRONG})`, 'g'),
   new RegExp(String.raw`(?<![^\s'"(])(${STRONG})['")]?\s+(?:is|as|for)\s+(?:(?:the|our|my|your|a)\s+)?(?:[^\s.,!?;:=()]{1,40}\s+){0,3}?${CRED}\b(?=[ \t]*(?:$|[.,;:!?)\n]|[ \t](?:for|on|in|to|of|when|if|and|we|you|i|here|there|now)\b))`, 'gim'),
   new RegExp(String.raw`\b(?:login|user|username|credentials|creds)\b(?:\s+(?:is|are|with)|\s*[:=])?\s+[^\s/:]{1,64}\s*[/:]\s*['"]?(${STRONG})`, 'gi'),
+  // the same said in another language: the word for password (German, Spanish, French, Portuguese,
+  // Russian, Georgian, Dutch, Polish, Turkish, Swedish, Czech, Finnish, Chinese, Japanese, Korean),
+  // up to six words, then is/=/:/a dash in that language and the value; or the value right after the word;
+  // or Russian "пароль от <something> <value>". A setting such as minLength=12 is never the value.
+  new RegExp(String.raw`(?<![\p{L}\p{N}_])${CRED_INTL}(?![\p{L}\p{N}_])${words(6)}${INTL_IS}[ \t]*['"(«„“]?[ \t]?${NOT_A_SETTING}(${STRONG})`, 'giu'),
+  new RegExp(String.raw`(?:密码|密碼|パスワード|비밀번호)[ \t]*(?:是|は|는|은|[:：=])?[ \t]*['"「『]?${NOT_A_SETTING}(${STRONG})`, 'gu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}_])${CRED_INTL}(?![\p{L}\p{N}_])[ \t]+['"(«„“]?${NOT_A_SETTING}(${STRONG})`, 'giu'),
+  new RegExp(String.raw`(?<![\p{L}\p{N}_])парол[\p{L}]{0,3}[ \t]+(?:от|для|к|на)(?:[ \t]+[^\s.,!?;:=()]{1,40}){1,3}?[ \t]+['"(«]?${NOT_A_SETTING}(${STRONG})`, 'giu'),
 ];
 
 /** Plain-word passwords or passphrases (8+ letters, no digit required) after explicit prose assignment (`is`/`was`/`:`/`->`). */
@@ -340,7 +354,7 @@ function strongWord(value) {
  * @returns {boolean}
  */
 function proseTerm(value) {
-  return /^(?:argon2|pbkdf2|bcrypt|scrypt|sha-?\d|md5|hmac|hs\d|rs\d|es\d|ed25519|base(?:32|58|64)|utf-?(?:8|16)|oauth|aes-?\d|x509|pkcs|rfc\d|iso-?\d)/i.test(value)
+  return /^(?:1password\b|argon2|pbkdf2|bcrypt|scrypt|sha-?\d|md5|hmac|hs\d|rs\d|es\d|ed25519|base(?:32|58|64)|utf-?(?:8|16)|oauth|aes-?\d|x509|pkcs|rfc\d|iso-?\d)/i.test(value)
     || /^\d+(?:\.\d+)?(?:ms|s|secs?|seconds?|mins?|minutes?|h|hrs?|hours?|d|days?|weeks?|months?|years?|b|kb|mb|gb|tb|bytes?|chars?|characters?|digits?|bits?|words?|lines?|tokens?|requests?)$/i.test(value);
 }
 

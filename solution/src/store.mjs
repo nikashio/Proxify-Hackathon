@@ -26,7 +26,7 @@ export const KINDS = /** @type {MemoryKind[]} */ (['decision', 'rule', 'lesson',
 const STATUSES = /** @type {MemoryStatus[]} */ (['active', 'retired', 'stale']);
 
 /** Frontmatter keys in the order they are written. */
-const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'verify', 'strikes', 'supersedes', 'retiredReason'];
+const FIELD_ORDER = ['id', 'kind', 'status', 'who', 'when', 'why', 'source', 'scope', 'until', 'anchors', 'guard', 'verify', 'strikes', 'supersedes', 'beside', 'retiredReason'];
 
 /**
  * The git dir of a checkout folder (its `.git` folder, or where a `.git` file points), or null.
@@ -468,6 +468,7 @@ export function parseMemory(text, file, tier) {
   if (guard) memory.guard = guard;
   if (fm.verify !== undefined && fm.verify !== '') memory.verify = asString(fm.verify);
   if (fm.supersedes !== undefined && fm.supersedes !== '') memory.supersedes = asString(fm.supersedes);
+  if (fm.beside !== undefined && fm.beside !== '') memory.beside = asString(fm.beside);
   if (fm.retiredReason !== undefined && fm.retiredReason !== '') memory.retiredReason = asString(fm.retiredReason);
   if (Object.keys(extra).length) memory.extra = extra;
   return memory;
@@ -519,6 +520,7 @@ export function formatMemory(memory) {
     verify: memory.verify,
     strikes: memory.strikes,
     supersedes: memory.supersedes,
+    beside: memory.beside,
     retiredReason: memory.retiredReason,
   };
   const lines = ['---'];

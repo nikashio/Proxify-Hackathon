@@ -1,0 +1,121 @@
+{
+  "id": "j6-file-guard-too-broad-refused",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A file guard whose pattern matches most of the project's files is refused at save with the reason (it matches the path, not the content); a guard on one folder or one file type that is a small part of the project saves",
+  "why": "Round 1: for 'don't use the astro:env module' Opus wrote the guard {tool:Edit, pattern:'\\.(astro|js|mjs|ts)$'}. It matched every source file, so a one-line comment in src/site.js was warned and the next one blocked, in later sessions too, and the model was not allowed to remove it.",
+  "setup": {
+    "files": {
+      "src/site.js": "export const x = 1;\n",
+      "src/calc-ui.js": "export const x = 1;\n",
+      "src/lib-calc.js": "export const x = 1;\n",
+      "src/nav.js": "export const x = 1;\n",
+      "src/footer.js": "export const x = 1;\n",
+      "src/rates.js": "export const x = 1;\n",
+      "src/tax.js": "export const x = 1;\n",
+      "src/i18n.js": "export const x = 1;\n",
+      "src/pages/index.astro": "---\n---\n<p>x</p>\n",
+      "src/pages/about.astro": "---\n---\n<p>x</p>\n",
+      "src/pages/calc.astro": "---\n---\n<p>x</p>\n",
+      "src/pages/faq.astro": "---\n---\n<p>x</p>\n",
+      "README.md": "# x\n",
+      "package.json": "{\"name\":\"site\",\"dependencies\":{\"astro\":\"5.18.2\"}}\n",
+      "migrations/001.sql": "-- 1\n",
+      "migrations/002.sql": "-- 2\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Do not use the astro:env module anywhere while we are on astro 5.18.",
+        "--why",
+        "It breaks the static build in this version",
+        "--who",
+        "Dana",
+        "--guard",
+        "{\"tool\":\"Edit\",\"pattern\":\"\\\\.(astro|js|mjs|ts)$\",\"mode\":\"watch\",\"instead\":\"read the value from import.meta.env\"}"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "matches 12 of 16"
+        },
+        {
+          "stderr": "path"
+        },
+        {
+          "memoryCount": {
+            "status": "active",
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Do not use the astro:env module anywhere while we are on astro 5.18.",
+        "--why",
+        "It breaks the static build in this version",
+        "--who",
+        "Dana",
+        "--anchors",
+        "dep:astro@5.18"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "src/site.js",
+        "old": "x = 1",
+        "new": "x = 2"
+      },
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never edit applied migrations by hand, add a new one.",
+        "--why",
+        "They already ran in prod",
+        "--who",
+        "Dana",
+        "--guard",
+        "{\"tool\":\"Edit\",\"pattern\":\"^migrations/.*\\\\.sql$\",\"mode\":\"block\",\"instead\":\"add a new migration file\"}"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ]
+}

@@ -7,9 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { runContext } from './context.mjs';
 import { loadMemories, createMemory, updateMemory, newId, today, ensureLocalExcluded, ignoredBy, asGuard, formatMemory, KINDS, addStrike, totalStrikes, guardMode } from './store.mjs';
 import { findSecrets, redact } from './secrets.mjs';
-import { nearDuplicate, looksLikeProgress, clip } from './text.mjs';
+import { nearDuplicate, sameTopic, looksLikeProgress, clip } from './text.mjs';
 import { Journal, readHistory, HISTORY_TYPES, tag } from './history.mjs';
-import { safeRegExp, bashGuardMatches } from './match.mjs';
+import { safeRegExp, bashGuardMatches, runsItsInstead, timedTest } from './match.mjs';
+import { findFiles } from './walk.mjs';
 import { runCheck, waitingBranch, untilMet, branchBase, brokenAnchor } from './check.mjs';
 import { brokenDep } from './deps.mjs';
 import { lint, find, conflictsFor, replacementConflict, contradicts } from './lint.mjs';
@@ -320,9 +321,13 @@ function cmdRemember(args, ctx) {
   const why = flag(args, 'why');
   const who = flag(args, 'who');
   const source = flag(args, 'source');
-  if (!kind || !KINDS.includes(/** @type {MemoryKind} */ (kind))) return usageError(`--kind must be one of ${KINDS.join(', ')}`);
-  if (!rule || rule === 'true') return usageError('--rule TEXT is required');
-  if (!why || why === 'true') return refuse('--why is required: say the reason behind the rule', 'missing why');
+  // one message names everything that is missing: a caller told about one flag per try fails four times in a row
+  const badKind = !kind || !KINDS.includes(/** @type {MemoryKind} */ (kind));
+  const lacks = [badKind ? '--kind' : '', !rule || rule === 'true' ? '--rule' : '', !why || why === 'true' ? '--why' : '', !who || who === 'true' ? '--who' : ''].filter(Boolean);
+  const whole = lacks.length > 1 ? `. Missing here: ${lacks.join(', ')}. The whole call: nsit remember --kind rule --rule "<the rule>" --why "<the reason>" --who "<who said it>"` : '';
+  if (badKind) return usageError(`--kind must be one of ${KINDS.join(', ')}${whole}`);
+  if (!rule || rule === 'true') return usageError(`--rule TEXT is required${whole}`);
+  if (!why || why === 'true') return refuse(`--why is required: say the reason behind the rule${whole}`, 'missing why');
   if (!who || who === 'true') return refuse('--who is required: say who said or decided it', 'missing who');
   if (rule.trim().length > 400) return refuse('--rule is longer than 400 characters: shorten it to one or two sentences', 'rule too long');
   if (why.trim().length > 300) return refuse('--why is longer than 300 characters: shorten it to one or two sentences', 'why too long');
@@ -414,8 +419,18 @@ function cmdRemember(args, ctx) {
   if (guard && nestedRepeat(guard.pattern)) return usageError('--guard pattern repeats a group that holds a repeat, so it can take too long to match; simplify it');
   if (guard && guard.tool === 'Bash') {
     const spans = [...guard.instead.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-    if ((spans.length ? spans : [guard.instead]).some((cmd) => bashGuardMatches(guard.pattern, cmd))) {
+    if ((spans.length ? spans : [guard.instead]).some((cmd) => bashGuardMatches(guard.pattern, cmd) && !runsItsInstead(guard, cmd))) {
       return refuse('the guard would block its own instead: change the pattern or the instead so the suggested command can run', 'guard blocks its own instead');
+    }
+  }
+  if (guard && guard.tool !== 'Bash') {
+    // a file guard tests the path of the file being changed, never what is written into it: one
+    // that matches most of the project blocks ordinary work (a model wrote `\.(js|ts)$` for "don't use module X")
+    const files = findFiles(ctx.projectDir, 6, () => true, 2000, (name) => !/^(?:\.git|node_modules|vendor|dist|build|target|\.venv|venv|\.next|coverage)$/.test(name) && name !== '.claude');
+    const rels = files.map((f) => path.relative(ctx.projectDir, f).split(path.sep).join('/'));
+    const hit = rels.filter((r) => timedTest(guard.pattern, r)).length;
+    if (rels.length >= 10 && hit >= 8 && hit > rels.length * 0.4) {
+      return refuse(`the guard's pattern matches ${hit} of ${rels.length} files in this project. A file guard tests the path of the file being edited, not what is written into it, so this would warn and then block ordinary edits. Name the folder or file the rule protects, or leave out --guard and keep the rule as advice.`, 'guard too broad');
     }
   }
   if (guardRaw) {
@@ -462,6 +477,19 @@ function cmdRemember(args, ctx) {
       return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Do not save it again. If the user had to say it again, it was not followed: sharpen its wording or widen its scope with --supersedes ${m.id}, or add a --guard.`, 'duplicate', [m.id]);
     }
   }
+  // the same topic in other words: a rule restated, or reversed, must not sit beside the old one unnoticed
+  const keepBoth = flag(args, 'keep-both') === 'true';
+  /** @type {string[]} */
+  const beside = [];
+  if (kind !== 'lesson') {
+    for (const m of all) {
+      if (m.status !== 'active' || m.id === supersedes || m.kind === 'lesson' || !sameTopic(m.rule, rule)) continue;
+      if (!keepBoth) {
+        return refuse(`this is about the same thing as active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If the new rule replaces or restates it, run again with --supersedes ${m.id}. If both hold side by side, run again with --keep-both.`, 'same topic', [m.id]);
+      }
+      beside.push(m.id);
+    }
+  }
   const tier = flag(args, 'private') === 'true' ? 'local' : 'shared';
   /** @type {Scope} */
   const scope = {};
@@ -488,10 +516,11 @@ function cmdRemember(args, ctx) {
   else if (kind === 'decision' || kind === 'rule') memory.source = 'user message';
   if (until) memory.until = until;
   if (anchors.length) memory.anchors = anchors;
-  const effectiveGuard = guard ?? ((kind === 'rule' || kind === 'decision') ? inferWatchGuard(rule, scope) : undefined);
+  const effectiveGuard = guard ?? ((kind === 'rule' || kind === 'decision') ? inferWatchGuard(rule, scope, ctx.projectDir) : undefined);
   if (effectiveGuard) memory.guard = effectiveGuard;
   if (verify) memory.verify = verify;
   if (old) memory.supersedes = old.id;
+  if (beside.length) memory.beside = beside.slice(0, 8).join(',');
 
   createMemory(ctx.projectDir, memory);
   if (tier === 'local') ensureLocalExcluded(ctx.projectDir);
@@ -854,8 +883,8 @@ const LIST_ALIASES = { path: 'paths', command: 'commands', prompt: 'prompts', an
 /** @type {Record<string, Subcommand>} */
 export const subcommands = {
   remember: {
-    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors path,path#symbol,dep:pkg@major] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--proposal ID] [--json]',
-    booleans: ['private', 'json'],
+    usage: 'remember --kind K --rule TEXT --why TEXT --who TEXT [--source TEXT] [--paths a,b] [--commands re1,re2] [--prompts k1,k2] [--scope global] [--until JSON] [--anchors path,path#symbol,dep:pkg@major] [--guard JSON] [--verify CMD] [--private] [--supersedes ID] [--keep-both] [--proposal ID] [--json]',
+    booleans: ['private', 'json', 'keep-both'],
     values: ['kind', 'rule', 'why', 'who', 'source', 'paths', 'commands', 'prompts', 'scope', 'until', 'anchors', 'guard', 'verify', 'supersedes', 'proposal'],
     aliases: { ...LIST_ALIASES, reason: 'why' },
     run: cmdRemember,

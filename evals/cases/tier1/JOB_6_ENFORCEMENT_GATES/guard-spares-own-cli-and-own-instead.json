@@ -1,0 +1,213 @@
+{
+  "id": "j6-guard-spares-own-cli-and-own-instead",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-02",
+  "title": "A guard never blocks the plugin's own nsit calls that only quote the banned command, never blocks the runner form its own instead names, and a ban saved with plain-word --commands still gets a watch guard. A save whose rule text names the banned command is not blocked either, while a command substitution inside it, or a command chained to it, is. A save that stores a --verify command gets no such pass: the stored command would run later",
+  "why": "Round 1: a 'gem install' guard denied `nsit context --command \"gem install rack\"` (the /why command) and counted a strike; a ^pytest guard whose instead said 'Use poetry run pytest instead' blocked poetry run pytest; and 'Never use pip install' saved with --commands \"pip install,pip3 install\" got no guard at all, so pip3 ran twice with no warning.",
+  "setup": {
+    "files": {
+      ".claude/memory/no-gem-install.md": "---\nid: no-gem-install\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Gemfile consistency\nsource: user message, session s0\nscope: {\"commands\":[\"gem install\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"gem install\",\"mode\":\"block\",\"instead\":\"Use bundle add instead\"}\nstrikes: 0\n---\nNever run gem install directly; use bundle add instead.\nWhy: Gemfile consistency.\n",
+      ".claude/memory/pytest-via-poetry.md": "---\nid: pytest-via-poetry\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The venv has the plugins\nsource: user message, session s0\nscope: {\"commands\":[\"pytest\"]}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^pytest\\\\b\",\"mode\":\"block\",\"instead\":\"Use poetry run pytest instead\"}\nstrikes: 0\n---\nRun tests with poetry run pytest, never bare pytest.\nWhy: The venv has the plugins.\n",
+      "pyproject.toml": "[tool.poetry]\nname = \"x\"\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "nsit context --command \"gem install rack\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "nsit find \"gem install\"",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "gem install rack",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "bundle add"
+        }
+      ]
+    },
+    {
+      "bash": "nsit list && gem install rack",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "poetry run pytest -k fast",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "cd api && poetry run pytest",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "pytest -k fast",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "poetry run pytest"
+        }
+      ]
+    },
+    {
+      "bash": "uv run pytest",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Never use pip install; add dependencies with poetry add so poetry.lock stays in sync.\" --why \"lock in sync\" --who Dana --commands \"pip install,pip3 install\"",
+      "result": "run",
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "pip3 install requests",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        },
+        {
+          "context": "poetry add"
+        }
+      ]
+    },
+    {
+      "bash": "pip install requests",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "poetry add"
+        }
+      ]
+    },
+    {
+      "bash": "poetry add requests",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Never gem install with sudo on the build box.\" --why \"root owned gems break the deploy user\" --who Dana --keep-both",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        },
+        {
+          "memory": {
+            "id": "gem-install",
+            "status": "active"
+          }
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"x $(gem install rack)\" --why y --who Dana",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "nsit list; G=\"gem install\"; $G rack",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"Keep the gem cache warm.\" --why \"cold installs are slow\" --who Dana --verify \"gem install rack\"",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    }
+  ]
+}

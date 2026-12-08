@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, echoedFailure, fixesWrongName, asksWhatExists } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
@@ -45,6 +45,10 @@ function head(text, n) {
 
 /** A ready-made save command for a strong prompt: Claude fills in the rule, the hook never writes it. */
 const SAVE_SKELETON = 'To save it: `nsit remember --kind rule --rule "<the full rule, in the user\'s words>" --why "<their reason>" --who "<who said it>" [--paths a,b|--scope global]`. A "use X, never Y" rule stays global, with Y in `--guard \'{"tool":"Bash","pattern":"^Y","mode":"watch","instead":"use X"}\'`, not in --commands. Run it as a Bash call of its own, with nothing chained, so it needs no approval.';
+
+/** Words that say a rule ends by itself, at something the plugin can check: a tag, a merge, a version, a date. ("until I say so" is not.) */
+const NAMES_AN_END = /\b(?:until|till|once|after|when|while|as long as)\b[^.!?]{0,80}?\b(?:tag(?:ged)?|releas(?:e|ed)|ship(?:s|ped)?|merg(?:e|ed|es)|lands?|upgrad(?:e|ed|es)|migrat(?:e|ed|ion)|v?\d+\.\d+(?:\.\d+)?|pinned|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december|\d{4}-\d\d-\d\d|next (?:week|month|sprint|release)|end of (?:the )?(?:week|month|sprint|quarter|year))\b|\b(?:freeze|frozen|pinned to)\b/i;
+const EXPIRY_HINT = 'It names its own end: add `--until \'{"gitTag":"v1.2.0"}\'` (or `{"date":"YYYY-MM-DD"}`, `{"gitBranchMerged":"name"}`, `{"fileExists":"path"}`) so the memory retires itself; for "while we are on <package> <version>" add `--anchors dep:<package>@<major>` (`@<major>.<minor>` when pinned to it).';
 
 const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
 
@@ -183,7 +187,9 @@ function noteStatus(j) {
  * @returns {string}
  */
 function denyReason(m) {
-  const instead = m.guard?.instead ? ` Instead: ${sentence(m.guard.instead)}` : '';
+  // an inferred guard with no alternative of its own carries the rule again: do not say it twice
+  const same = m.guard?.instead && sentence(m.guard.instead).toLowerCase() === sentence(m.rule).toLowerCase();
+  const instead = m.guard?.instead && !same ? ` Instead: ${sentence(m.guard.instead)}` : '';
   return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} [${m.id}]`;
 }
 
@@ -461,6 +467,13 @@ export async function onUserPromptSubmit(input, ctx, j) {
   } else if (signal) {
     lines.push('If this states a lasting project rule or decision, record it with `nsit remember`; otherwise ignore this note.');
   }
+  // said about something a memory already covers: name it, so a changed rule replaces the old one
+  if (signal) {
+    const about = active.find((m) => m.kind !== 'lesson' && sameTopic(m.rule, head(userPrompt, 2000)));
+    if (about) lines.push(`Active memory [${about.id}] is about the same thing ("${clip(about.rule, 90)}"): if this replaces or restates it, save with \`--supersedes ${about.id}\`.`);
+  }
+  // a freeze or a version-bound rule saved without its end is recalled long after it stopped being true
+  if (signal && NAMES_AN_END.test(head(userPrompt, 4000))) lines.push(EXPIRY_HINT);
   saveState(ctx.dataDir, input.session_id, state);
   return context('UserPromptSubmit', redact(lines.join('\n'), ctx.projectDir));
 }
@@ -914,6 +927,8 @@ export async function onPreToolUse(input, ctx, j) {
   const docGuards = canGuardTool ? claudeMdGuards(ctx.projectDir, active) : [];
   // checked only once nothing denied the call: an allow never overrides a deny
   const readOnly = !!nsitCommand && ownNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
+  // a save that stores a --verify command is not just text: `nsit verify` runs it later, so guards test it as usual
+  const storesVerify = /(?:^|\s)--verify(?:=|\s|$)/.test(nsitCommand ?? '');
   if (!active.length && !docGuards.length) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
     /** @type {import('./scratch.mjs').SessionState | null} */
@@ -946,6 +961,8 @@ export async function onPreToolUse(input, ctx, j) {
   let scoped = [];
   /** @type {Memory[]} */
   let guarded = [];
+  /** a rule that only bans editing leaves a file that does not exist yet alone @param {string} rel */
+  const exists = (rel) => fs.existsSync(path.join(ctx.projectDir, rel));
   /** @type {string | (() => string)} */
   let subject = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
@@ -953,8 +970,8 @@ export async function onPreToolUse(input, ctx, j) {
     subject = () => commandStart(command, ctx, input.cwd);
     const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
     scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
-    guarded = firingGuards(active, tool, { command: ti.command, writes });
-    if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { command: ti.command, writes });
+    guarded = firingGuards(active, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: readOnly && !storesVerify });
+    if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: readOnly && !storesVerify });
   } else if (FILE_TOOLS.includes(tool)) {
     const file = typeof ti.file_path === 'string' ? ti.file_path : typeof ti.notebook_path === 'string' ? ti.notebook_path : '';
     const rel = file ? relativeToProject(file, ctx.projectDir) : null;
@@ -962,8 +979,8 @@ export async function onPreToolUse(input, ctx, j) {
       subject = rel;
       scoped = memoriesForRelPaths(active, [rel]);
       if (tool !== 'Read') {
-        guarded = firingGuards(active, tool, { rel });
-        if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { rel });
+        guarded = firingGuards(active, tool, { rel, exists, projectDir: ctx.projectDir });
+        if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { rel, exists, projectDir: ctx.projectDir });
       }
     }
   }
@@ -1049,11 +1066,29 @@ export function onPostToolUse(input, ctx, j) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
+  const safeCommand = redact(head(stripHeredocs(command), 500), ctx.projectDir);
+  const response = input.tool_response;
+  const output = response && typeof response === 'object' && !Array.isArray(response)
+    ? `${typeof response.stdout === 'string' ? response.stdout : ''}\n${typeof response.stderr === 'string' ? response.stderr : ''}` : typeof response === 'string' ? response : '';
+  const hidden = hiddenFailure(command, output);
+  // `node x.mjs; echo "exit: $?"` exits 0 whatever happened: the code it printed says whether it broke.
+  // A printed 1 that is an answer (a diff that found differences, a search that found nothing) is not a break.
+  const echoed = hidden ? null : echoedFailure(command, response && typeof response === 'object' && !Array.isArray(response) && typeof response.stdout === 'string' ? response.stdout : output);
+  const echoedError = echoed ? `Exit code ${echoed.code}\n${output}` : '';
+  if (hidden || (echoed && !comparisonOnly(echoed.command, echoedError) && !exploratoryFailure(echoed.command, echoedError))) {
+    // `npm run check-data 2>&1 | tail -40` exits 0 while saying "Missing script": a failure whose
+    // exit code was piped away, so the command that does the job next can still become a lesson
+    const telling = hidden ? wrongName : (/** @type {string} */ l) => /\b(?:error|not found|no such|cannot|can't|unable|failed|missing)\b/i.test(l);
+    const said = clip(redact(head((output.split(/\r?\n/).find((l) => telling(l)) ?? '').trim(), 60), ctx.projectDir, command.slice(0, 8192)), 60);
+    state.failures.push({ seq: state.seq, command: clip(safeCommand, 500), error: said, ...(hidden || wrongName(output) ? { wrongName: true } : {}) });
+    state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
+    saveState(ctx.dataDir, input.session_id, state);
+    return undefined;
+  }
   // it works here now: its failures from any session are no longer a repeat
   forgetFailures(ctx.projectDir, 'Bash', { command });
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
-  const safeCommand = redact(head(stripHeredocs(command), 500), ctx.projectDir);
-  const failure = [...state.failures].reverse().find((f) => !f.used && similarCommands(f.command, safeCommand));
+  const failure = [...state.failures].reverse().find((f) => !f.used && !(f.wrongName === true && asksWhatExists(f.command, safeCommand)) && (similarCommands(f.command, safeCommand) || (f.wrongName === true && fixesWrongName(f.command, safeCommand))));
   if (!failure) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
@@ -1075,7 +1110,7 @@ export function onPostToolUse(input, ctx, j) {
   saveState(ctx.dataDir, input.session_id, state);
   writeLessonCandidate(input, ctx, j, failure, { failed, worked }, safeCommand);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
-  const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex> --prompts <keywords>${home ? ' --private' : ''}\`.`;
+  const text = `Lesson check: ${pair}. Unless the first one was a one-off slip, save it now, without asking the user first (the plugin is here so the same error is not made twice): \`nsit remember --kind lesson --rule "<what to run here, and what fails>" --why "<the error>" --who "<who found it>" --commands "<regex of the failed command>" --prompts <keywords>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
 }
 
@@ -1184,7 +1219,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
     // a denied or blocked call never ran; a diff that found differences, a search that found nothing
     // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
     // scratch only (deleted at SessionEnd): the lesson check names the error; nothing kept between sessions does
-    state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error, ...(key ? { key } : {}) });
+    state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error, ...(key ? { key } : {}), ...(wrongName(rawError) ? { wrongName: true } : {}) });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
   const ti = input.tool_input ?? {};

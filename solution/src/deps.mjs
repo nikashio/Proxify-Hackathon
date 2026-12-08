@@ -1,5 +1,5 @@
 // @ts-check
-// Dependency anchors `dep:<name>@<major>` (docs/CONTRACT.md section 1). Manifests are
+// Dependency anchors `dep:<name>@<major>` or `dep:<name>@<major>.<minor>` (docs/CONTRACT.md section 1). Manifests are
 // read line by line, tolerantly; no TOML or YAML library. Whatever a line holds, reading
 // goes on to the end of the file: a requirement such as "celery[redis]" closes nothing.
 
@@ -12,6 +12,7 @@ import { findFiles } from './walk.mjs';
  * @property {string} name     as written
  * @property {string} version  as written ('' when none)
  * @property {string} [major]  set when the name carries it (a Go module path ending in /vN)
+ * @property {boolean} [inherits]  a Cargo `workspace = true` entry: the version is in [workspace.dependencies]
  */
 
 /**
@@ -148,11 +149,11 @@ function tomlKeyValue(line) {
   const v = m[2].trim();
   const q = /^["']([^"']*)["']/.exec(v);
   const dotted = /^(.+)\.(version|workspace|path|git)$/.exec(m[1]);
-  if (dotted) return { name: dotted[1], version: dotted[2] === 'version' && q ? q[1] : '' };
+  if (dotted) return { name: dotted[1], version: dotted[2] === 'version' && q ? q[1] : '', ...(dotted[2] === 'workspace' && /^true\b/.test(v) ? { inherits: true } : {}) };
   if (v.startsWith('{') || v.startsWith('[')) {
     const versions = [...v.matchAll(/(?<![\w-])version\s*=\s*["']([^"']*)["']/g)].map((x) => x[1]);
     const renamed = /(?<![\w-])package\s*=\s*["']([^"']+)["']/.exec(v);
-    return { name: renamed ? renamed[1] : m[1], version: versions.join(' || ') };
+    return { name: renamed ? renamed[1] : m[1], version: versions.join(' || '), ...(!versions.length && /(?<![\w-])workspace\s*=\s*true\b/.test(v) ? { inherits: true } : {}) };
   }
   return { name: m[1], version: q ? q[1] : '' };
 }
@@ -186,6 +187,7 @@ function tomlTables(text, isDeps) {
       const field = /^\s*(version|package)\s*=\s*["']([^"']*)["']/.exec(line);
       if (field && field[1] === 'version') table.version = field[2];
       else if (field) table.name = field[2];
+      else if (/^\s*workspace\s*=\s*true\b/.test(line)) table.inherits = true;
     } else if (isDeps(section)) {
       const d = tomlKeyValue(line);
       if (d) out.push(d);
@@ -248,7 +250,8 @@ function allowsMajor(version, major) {
   return v.split(/\s*\|\|?\s*/).some((alt) => {
     let lo = -Infinity;
     let hi = Infinity;
-    const range = alt.replace(/(\S+)\s+-\s+(\S+)/, '>=$1 <=$2'); // 1.2.3 - 2.3.4
+    // `~> 4.2` (Ruby) and `~=4.2` (Python) stay inside their own major: the `>` is not "or later"
+    const range = alt.replace(/~[>=]\s*/g, '').replace(/(\S+)\s+-\s+(\S+)/, '>=$1 <=$2'); // 1.2.3 - 2.3.4
     for (const m of range.matchAll(/(<=|>=|<|>|!=)?\s*(?<![\w.])v?(\d+)((?:\.(?:\d+|[*xX]))*)(?:[-+][0-9A-Za-z.+-]*)?/g)) {
       const n = Number(m[2]);
       if (m[1] === '!=') continue;
@@ -259,6 +262,19 @@ function allowsMajor(version, major) {
     }
     return lo <= major && major <= hi;
   });
+}
+
+/**
+ * Does the first version a declaration names start with these numbers (`5.18.2` and `^5.18.0`
+ * with [5, 18])? A declaration with no version, or with fewer numbers than asked, cannot say no.
+ * @param {string} version as written
+ * @param {string[]} parts major, minor and maybe patch
+ * @returns {boolean}
+ */
+function pinnedAt(version, parts) {
+  const v = /(?<![\w.])v?(\d+)(?:\.(\d+))?(?:\.(\d+))?/.exec(version.replace(/^npm:.*@/, ''));
+  if (!v) return true;
+  return parts.every((n, i) => v[i + 1] === undefined || v[i + 1] === n);
 }
 
 /** @type {Map<string, { file: string, fold: RegExp | undefined, decls: Declaration[] }[]>} */
@@ -290,13 +306,15 @@ function manifests(projectDir) {
  * @returns {string | null}
  */
 export function brokenDep(anchor, projectDir) {
-  const m = /^dep:(.+)@(\d+)$/.exec(anchor);
-  if (!m) return `anchor ${anchor} is broken: not of the form dep:<package>@<major>`;
+  const m = /^dep:(.+)@(\d+)((?:\.\d+){0,2})$/.exec(anchor);
+  if (!m) return `anchor ${anchor} is broken: not of the form dep:<package>@<major> (or @<major>.<minor> for a pinned version)`;
   const [, want, major] = m;
+  // dep:astro@5.18 holds only while the manifest pins that minor ("while we are pinned to 5.18.2")
+  const pinned = m[3] ? [major, ...m[3].slice(1).split('.')] : null;
   const all = manifests(projectDir);
   if (!all.length) return `anchor ${anchor} is broken: no manifest found`;
   /** @type {{ file: string, d: Declaration }[]} */
-  const found = [];
+  let found = [];
   for (const mf of all) {
     const norm = (/** @type {string} */ s) => (mf.fold ? s.toLowerCase().replace(mf.fold, '-') : s.toLowerCase());
     for (const d of mf.decls) {
@@ -305,7 +323,14 @@ export function brokenDep(anchor, projectDir) {
     }
   }
   if (!found.length) return `anchor ${anchor} is broken: ${all.slice(0, 3).map((x) => x.file).join(', ')} has no ${want}`;
+  // `name = { workspace = true }` takes its version from [workspace.dependencies]: that entry decides
+  const own = found.filter((x) => !x.d.inherits);
+  if (own.length) found = own;
   for (const { d } of found) {
+    if (pinned) {
+      if (pinnedAt(d.version, pinned)) return null;
+      continue;
+    }
     if (d.major !== undefined ? d.major === major : allowsMajor(d.version, Number(major))) return null;
   }
   return `anchor ${anchor} is broken: ${found[0].file} has ${found[0].d.name} ${found[0].d.version}`;
