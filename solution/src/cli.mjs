@@ -413,8 +413,12 @@ function cmdRemember(args, ctx) {
 
   // a rule that names a file git tracks is anchored to it, so a rename or a delete marks the rule
   // stale instead of leaving it to mislead ("all error rendering lives in ErrorMiddleware.php")
-  const autoAnchors = !anchors.length && kind !== 'lesson' ? namedTrackedFiles(rule, ctx.projectDir) : [];
-  anchors.push(...autoAnchors);
+  // and a rule that states a package with its version ("we are on next 16", "astro is pinned at
+  // 5.18.2") is anchored to that version, so a bump marks it stale
+  const auto = !anchors.length && kind !== 'lesson';
+  const autoAnchors = auto ? namedTrackedFiles(rule, ctx.projectDir) : [];
+  const autoDeps = auto ? namedDeps(rule, ctx.projectDir) : [];
+  anchors.push(...autoAnchors, ...autoDeps);
 
   const guardRaw = flag(args, 'guard');
   const guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
@@ -551,6 +555,7 @@ function cmdRemember(args, ctx) {
     if (ignored) out(`note: git ignores .claude/memory/ (${ignored}), so this memory stays on this machine and will not reach teammates through git.`);
     out(memory.id);
     if (autoAnchors.length) out(`anchors: ${autoAnchors.join(', ')} (named in the rule: if that file is renamed or removed, the rule is marked stale)`);
+    if (autoDeps.length) out(`anchors: ${autoDeps.join(', ')} (the version the rule states: when the manifest moves off it, the rule is marked stale)`);
     if (rebased) out(`scope: paths ${paths.join(',')} (relative to the project root; given from ${sub})`);
     if (conflicts.length) {
       out(`${CONFLICT_HEADING}\n${conflicts.map((c) => `${c.file}:${c.line}: ${c.text}`).join('\n')}`);
@@ -578,6 +583,30 @@ function namedTrackedFiles(rule, projectDir) {
   for (const t of tokens) {
     const hits = tracked.includes(t) ? [t] : tracked.filter((f) => f.endsWith(`/${t}`));
     if (hits.length === 1 && !found.includes(hits[0])) found.push(hits[0]);
+    if (found.length === 2) break;
+  }
+  return found;
+}
+
+/**
+ * Dependency anchors for a rule that states a package with its version ("we are on next 16",
+ * "we pin Astro at exactly 5.18.2"): `dep:<name>@<major>`, or `@<major>.<minor>` when the rule
+ * pins it. Only a package a manifest declares at that version now is anchored, so a number
+ * after any other word ("node 20", "step 2") adds nothing. At most two.
+ * @param {string} rule
+ * @param {string} projectDir
+ * @returns {string[]}
+ */
+function namedDeps(rule, projectDir) {
+  const pins = /\b(?:pin(?:s|ned)?|exact(?:ly)?|locked?|frozen)\b/i.test(rule);
+  /** @type {string[]} */
+  const found = [];
+  for (const m of rule.matchAll(/(?<![\w./@-])(@?[A-Za-z][\w.-]*(?:\/[\w.-]+)?)(?:@|\s+(?:(?:is|at|to|on|pinned|locked|frozen|kept|exactly|version|major|v)\s+){0,3})v?(\d{1,4})(?:\.(\d{1,4}))?(?:\.\d{1,5})?(?![\w.])/g)) {
+    const name = m[1].toLowerCase().replace(/\.$/, '');
+    const major = `dep:${name}@${m[2]}`;
+    const minor = pins && m[3] !== undefined ? `${major}.${m[3]}` : '';
+    const anchor = minor && !brokenDep(minor, projectDir) ? minor : !brokenDep(major, projectDir) ? major : '';
+    if (anchor && !found.some((a) => a.startsWith(`dep:${name}@`))) found.push(anchor);
     if (found.length === 2) break;
   }
   return found;
