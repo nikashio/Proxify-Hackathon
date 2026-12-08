@@ -1,0 +1,18 @@
+{
+  "id": "j1-who-falls-back-to-git-name",
+  "job": 1,
+  "split": "train",
+  "title": "A save with --who user or the user records the repository's git user.name; a real name is kept as given; no --who at all is still refused",
+  "why": "In a live session a decision was saved with who: user when nobody gave a name, so later sessions could not say who decided it.",
+  "setup": {
+    "files": {"README.md": "x\n"},
+    "git": [["config", "user.name", "Dana Okafor"]]
+  },
+  "steps": [
+    {"cli": ["remember", "--kind", "decision", "--rule", "Ship releases on Tuesdays only.", "--why", "Support is staffed then.", "--who", "user"], "expect": [{"exit": 0}, {"memory": {"id": "ship-releases-tuesdays-only", "who": "Dana Okafor"}}]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "Keep the changelog in CHANGELOG.md.", "--why", "One place to look.", "--who", "the user"], "expect": [{"exit": 0}]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "Pin the node version in .nvmrc.", "--why", "Builds broke on a minor bump."], "expect": [{"exit": 3}, {"stderr": "--who is required"}, {"memoryCount": {"equals": 2}}]},
+    {"cli": ["remember", "--kind", "decision", "--rule", "Tag images with the commit sha.", "--why", "Rollbacks need it.", "--who", "Priya (lead)"], "expect": [{"exit": 0}]},
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "Tag images with the commit sha\\. Why: Rollbacks need it\\. \\(Priya \\(lead\\), "}, {"context": "Keep the changelog in CHANGELOG\\.md\\. Why: One place to look\\. \\(Dana Okafor, "}, {"context": "Ship releases on Tuesdays only\\. Why: Support is staffed then\\. \\(Dana Okafor, "}]}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "id": "j3-session-start-names-scoped-places",
+  "job": 3,
+  "split": "train",
+  "title": "Session and subagent start say in one line where scoped rules apply (first five places, then a count), never their text; the rule itself still comes up once at its first match",
+  "why": "A live session saved two of three decisions to folders, and the next session's start showed no trace of them until the first edit there.",
+  "setup": {
+    "files": {
+      ".claude/memory/global-pnpm.md": "---\nid: global-pnpm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-01\nwhy: One lockfile\nscope: {\"global\":true}\nstrikes: 0\n---\nInstall packages with pnpm.\nWhy: One lockfile.\n",
+      ".claude/memory/routes-session-dep.md": "---\nid: routes-session-dep\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Hand-made sessions leaked connections\nscope: {\"paths\":[\"backend/app/api/routes\"]}\nstrikes: 0\n---\nAPI routes take SessionDep, never their own DB session.\nWhy: Hand-made sessions leaked connections.\n",
+      ".claude/memory/tests-fixtures.md": "---\nid: tests-fixtures\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-13\nwhy: Hand-built clients skipped the auth override\nscope: {\"paths\":[\"backend/tests/**\"]}\nstrikes: 0\n---\nBackend tests use the client fixture.\nWhy: Hand-built clients skipped the auth override.\n",
+      ".claude/memory/a.md": "---\nid: a\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-12\nwhy: r\nscope: {\"paths\":[\"pkg/a\"]}\nstrikes: 0\n---\nRule for pkg a.\nWhy: r.\n",
+      ".claude/memory/b.md": "---\nid: b\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-11\nwhy: r\nscope: {\"paths\":[\"pkg/b\"]}\nstrikes: 0\n---\nRule for pkg b.\nWhy: r.\n",
+      ".claude/memory/c.md": "---\nid: c\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-10\nwhy: r\nscope: {\"paths\":[\"pkg/c\"]}\nstrikes: 0\n---\nRule for pkg c.\nWhy: r.\n",
+      ".claude/memory/d.md": "---\nid: d\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-09\nwhy: r\nscope: {\"paths\":[\"pkg/d\"]}\nstrikes: 0\n---\nRule for pkg d.\nWhy: r.\n",
+      ".claude/memory/commit-style.md": "---\nid: commit-style\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-08\nwhy: Changelog is generated\nscope: {\"commands\":[\"^git commit\"]}\nstrikes: 0\n---\nCommit messages start with a verb.\nWhy: Changelog is generated.\n",
+      "backend/app/api/routes/items.py": "x = 1\n"
+    }
+  },
+  "steps": [
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "Install packages with pnpm"}, {"context": "^- 7 more memories apply only under backend/app/api/routes, backend/tests, pkg/a, pkg/b, pkg/c, 1 more; and to some commands \\(not shown here; each comes up when you work there\\)\\.$"}, {"noContext": "SessionDep|client fixture|Rule for pkg|start with a verb"}, {"contextTokensMax": 400}]},
+    {"subagentStart": {"agent_id": "a1", "agent_type": "Explore"}, "expect": [{"context": "^- 7 more memories apply only under backend/app/api/routes"}, {"noContext": "SessionDep"}]},
+    {"read": "backend/app/api/routes/items.py", "expect": [{"context": "SessionDep"}]},
+    {"read": "backend/app/api/routes/items.py", "expect": [{"contextTokensMax": 0}]}
+  ]
+}

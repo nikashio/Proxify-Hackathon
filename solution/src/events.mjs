@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR, switchOn } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashInlineCodeWrites, bashGuardCount, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, globMatch, bashDirs, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashInlineCodeWrites, bashGuardCount, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, fallbackCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence, relatedScore } from './text.mjs';
@@ -76,6 +76,37 @@ function memoryLine(m, withWho) {
   const who = withWho ? ` (${[m.who, m.when].filter(Boolean).join(', ')}) [${m.id}]` : '';
   const until = m.until?.note ? ` Until: ${m.until.note}.` : '';
   return `- ${sentence(clip(m.rule, 300))} Why: ${sentence(clip(m.why, 200))}${until}${who}`;
+}
+
+/** Places named in the scoped-memory hint at session start; the rest are counted. */
+const HINT_MAX_PLACES = 5;
+
+/**
+ * One line saying that scoped memories exist and where, without their text: each still comes up
+ * once, at its first match. Folders first (a glob is cut to its folder), then a word for command
+ * and prompt scopes. Empty when there are none.
+ * @param {Memory[]} memories
+ * @returns {string}
+ */
+function scopedHint(memories) {
+  const scoped = memories.filter((m) => m.status === 'active' && !m.scope.global).sort(byWhen);
+  if (!scoped.length) return '';
+  /** @type {string[]} */
+  const places = [];
+  for (const m of scoped) {
+    for (const g of m.scope.paths ?? []) {
+      const segs = g.replace(/\\/g, '/').replace(/^\.\//, '').split('/');
+      const wild = segs.findIndex((x) => /[*?]/.test(x));
+      const folder = (wild < 0 ? segs : segs.slice(0, wild)).join('/').replace(/\/+$/, '') || g;
+      if (!places.includes(folder)) places.push(folder);
+    }
+  }
+  const named = places.slice(0, HINT_MAX_PLACES).map((p) => clip(p, 60));
+  if (places.length > named.length) named.push(`${places.length - named.length} more`);
+  const words = [scoped.some((m) => m.scope.commands?.length) ? 'some commands' : '', scoped.some((m) => m.scope.prompts?.length) ? 'some prompts' : ''].filter(Boolean);
+  const where = [named.length ? `under ${named.join(', ')}` : '', words.length ? `to ${words.join(' and ')}` : ''].filter(Boolean).join('; and ');
+  const n = scoped.length;
+  return `- ${n} more ${n === 1 ? 'memory applies' : 'memories apply'} only ${where} (not shown here; each comes up when you work there).`;
 }
 
 /**
@@ -231,7 +262,8 @@ async function onSessionStart(input, ctx, j) {
   if (firstRun) j.flush();
   const globals = memories.filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
   const review = memories.filter((m) => m.status === 'stale' || waitingBranch(m, ctx.projectDir)).sort(byWhen);
-  let used = PROTOCOL.length + 200;
+  const hint = redact(scopedHint(memories), ctx.projectDir);
+  let used = PROTOCOL.length + 200 + hint.length;
   /** @type {string[]} */
   const memLines = [];
   for (const m of globals) {
@@ -254,6 +286,7 @@ async function onSessionStart(input, ctx, j) {
   const lines = [PROTOCOL];
   if (memLines.length) lines.push('', 'Project memories:', ...memLines);
   if (memLines.length < globals.length) lines.push(`- ${globals.length - memLines.length} more active memories not shown; run \`nsit list\` to see them.`);
+  if (hint) lines.push(...(memLines.length ? [] : ['']), hint);
   if (reviewLines.length) lines.push('', ...reviewLines);
   if (reviewLines.length < review.length) lines.push(`- ${review.length - reviewLines.length} more memories need review; run \`nsit list --all\`.`);
   if (memLines.length) {
@@ -325,12 +358,15 @@ const SUBAGENT_START_MAX_CHARS = 900 * 4;
 
 /** @type {Handler} Give a starting subagent the active global memories (SessionStart context does not reach it). */
 async function onSubagentStart(input, ctx, j) {
-  const globals = loadMemories(ctx.projectDir).filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
+  const all = loadMemories(ctx.projectDir);
+  const globals = all.filter((m) => m.status === 'active' && m.scope.global).sort(byWhen);
   if (!globals.length) return undefined;
+  // with project-wide memories to give, one line also says where scoped ones apply
+  const hint = redact(scopedHint(all), ctx.projectDir);
   const { stillActive } = await loadCheck();
   const status = noteStatus(j);
   // room for the heading and the closing "more" line
-  let used = 200;
+  let used = 200 + hint.length;
   /** @type {string[]} */
   const memLines = [];
   /** @type {string[]} */
@@ -349,6 +385,7 @@ async function onSubagentStart(input, ctx, j) {
   if (!memLines.length) return undefined;
   const lines = ['Project memories:', ...memLines];
   if (more) lines.push(`- ${more} more active memories not shown; run \`nsit list\` to see them.`);
+  if (hint) lines.push(hint);
   const type = agentLabel(input.agent_type, ctx.projectDir);
   const who = type ? `subagent ${type}` : 'a subagent';
   j.log('recalled', shown, `${shown.length} for ${who}`);
@@ -1068,6 +1105,12 @@ async function onPreToolUse(input, ctx, j) {
         if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { rel, exists, projectDir: ctx.projectDir, text, oldText });
       }
     }
+  } else if (tool === 'Grep' || tool === 'Glob') {
+    const rel = searchedPath(tool, ti, ctx.projectDir, input.cwd);
+    if (rel) {
+      subject = rel;
+      scoped = memoriesForRelPaths(active, [rel]);
+    }
   }
   // point of use: a met until or a broken anchor takes the memory out right now
   const stillActive = checkFn ?? (guarded.length || scoped.length ? (await loadCheck()).stillActive : () => true);
@@ -1125,6 +1168,100 @@ async function onPreToolUse(input, ctx, j) {
   // a guard warning keeps the normal permission flow
   if (own && !guarded.length) return allowNsit(text);
   return context('PreToolUse', text);
+}
+
+/**
+ * The project folder or file a Grep or Glob call looks in: its path, deepened by the folders a
+ * Glob pattern names before its first wildcard ("src/api/**\/*.ts" in the root is src/api). Null
+ * for the project root or outside it: a search of a parent folder recalls nothing below it.
+ * @param {string} tool
+ * @param {Record<string, unknown>} ti
+ * @param {string} projectDir
+ * @param {string | undefined} cwd
+ * @returns {string | null}
+ */
+function searchedPath(tool, ti, projectDir, cwd) {
+  let abs = path.resolve(cwd || projectDir, typeof ti.path === 'string' && ti.path ? ti.path : '.');
+  if (tool === 'Glob' && typeof ti.pattern === 'string') {
+    const lead = [];
+    for (const seg of ti.pattern.replace(/\\/g, '/').split('/').slice(0, -1)) {
+      if (/[*?[{]/.test(seg)) break;
+      lead.push(seg);
+    }
+    if (lead.length) abs = path.resolve(abs, lead.join('/'));
+  }
+  const rel = relativeToProject(abs, projectDir);
+  return rel ? rel : null;
+}
+
+/** How much of a command's output is read for project paths, and how many of its paths are checked. */
+const OUTPUT_SCAN_CHARS = 64 * 1024;
+const OUTPUT_MAX_PATHS = 200;
+
+/**
+ * Scoped memories for project files a successful command's output names. A command that finds
+ * its file first (`cat $(git ls-files | grep items.py)`) names it only in its output, so nothing
+ * came up before the edit. Relative paths are read from the folders the command ran in; a path
+ * counts only when the file or folder exists. Once per session, like every scoped recall.
+ * @param {HookInput} input
+ * @param {RunContext} ctx
+ * @param {Journal} j
+ * @returns {Promise<string>}
+ */
+async function outputRecall(input, ctx, j) {
+  const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
+  const res = /** @type {{ stdout?: unknown } | string | undefined} */ (input.tool_response);
+  const stdout = typeof res === 'string' ? res : typeof res?.stdout === 'string' ? res.stdout : '';
+  if (input.tool_name !== 'Bash' || !command || !stdout.includes('/')) return '';
+  const pathScoped = loadMemories(ctx.projectDir).filter((m) => m.status === 'active' && !m.scope.global && m.scope.paths?.length);
+  if (!pathScoped.length) return '';
+  const state = loadState(ctx.dataDir, input.session_id);
+  const pending = pathScoped.filter((m) => !wasShown(state, input, m.id));
+  if (!pending.length) return '';
+  const dirs = bashDirs(command, ctx.projectDir, input.cwd);
+  /** @type {Set<string>} */
+  const tokens = new Set();
+  for (const t of stdout.slice(0, OUTPUT_SCAN_CHARS).split(/[\s:'"`()<>,;=[\]{}|]+/)) {
+    if (tokens.size >= OUTPUT_MAX_PATHS) break;
+    if (t.includes('/') && /^[\w.@+~-][\w./@+~-]*$/.test(t) && !t.includes('//')) tokens.add(t.replace(/\/+$/, ''));
+  }
+  /** @type {Memory[]} */
+  const found = [];
+  let subject = '';
+  for (const t of tokens) {
+    for (const dir of dirs) {
+      const abs = path.resolve(dir, t);
+      const rel = relativeToProject(abs, ctx.projectDir);
+      if (!rel) continue;
+      const hits = pending.filter((m) => !found.includes(m) && (m.scope.paths ?? []).some((g) => globMatch(rel, g)));
+      if (!hits.length || !fs.existsSync(abs)) continue;
+      found.push(...hits);
+      subject ||= rel;
+    }
+    if (found.length === pending.length) break;
+  }
+  if (!found.length) return '';
+  const { stillActive } = await loadCheck();
+  const status = noteStatus(j);
+  const injected = injectWithinBudget(found.filter((m) => stillActive(m, ctx.projectDir, status)), state, input);
+  if (!injected.lines.length) return '';
+  noteRecalled(j, injected, `${subject} (named in a command's output)`);
+  saveState(ctx.dataDir, input.session_id, state);
+  return redact(injected.lines.join('\n'), ctx.projectDir);
+}
+
+/** @type {Handler} PostToolUse, then scoped memories for project files the command's output names. */
+async function onPostToolUseWithRecall(input, ctx, j) {
+  const out = await onPostToolUse(input, ctx, j);
+  let text = '';
+  try { text = await outputRecall(input, ctx, j); } catch { text = ''; }
+  if (!text) return out;
+  if (!out) return context('PostToolUse', text);
+  const hso = out.hookSpecificOutput;
+  if (hso) return { ...out, hookSpecificOutput: { ...hso, hookEventName: 'PostToolUse', additionalContext: [hso.additionalContext, text].filter(Boolean).join('\n') } };
+  // a block's reason goes to the model too: the memory rides along with it
+  if (typeof out.reason === 'string') return { ...out, reason: `${out.reason}\n${text}` };
+  return out;
 }
 
 /** @type {Handler} Ask for a lesson when a similar command now succeeds after a recent failure. */
@@ -1462,7 +1599,7 @@ export const handlers = {
   SubagentStart: journaled(onSubagentStart),
   UserPromptSubmit: journaled(onUserPromptSubmit),
   PreToolUse: journaled(onPreToolUse),
-  PostToolUse: journaled(onPostToolUse),
+  PostToolUse: journaled(onPostToolUseWithRecall),
   PostToolUseFailure: journaled(onPostToolUseFailure),
   Stop: journaled(onStop),
   SessionEnd: journaled(onSessionEnd),

@@ -26,6 +26,28 @@ import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
 /** @typedef {import('./types.mjs').HistoryEntry} HistoryEntry */
 /** @typedef {import('./types.mjs').HistoryType} HistoryType */
 
+/** A --who that names nobody: the caller had no name to give. */
+const PLACEHOLDER_WHO = /^\s*(?:the\s+)?(?:user|me|human|you|someone|somebody|unknown|n\/?a|none|-+)\s*$/i;
+
+/**
+ * The --who to save: as given, or, when it names nobody ("user"), the repository's
+ * `git config user.name`. A read-only git call; with no name set it is the value as given.
+ * A missing --who stays missing (refused): the caller is asked who said it, not told.
+ * @param {string | undefined} who
+ * @param {string} projectDir
+ * @returns {string | undefined}
+ */
+function whoOrGitName(who, projectDir) {
+  if (!who || who === 'true' || !PLACEHOLDER_WHO.test(who)) return who;
+  try {
+    const r = spawnSync('git', ['config', 'user.name'], { cwd: projectDir, encoding: 'utf8', timeout: 2000, stdio: ['ignore', 'pipe', 'ignore'] });
+    const name = r.status === 0 ? (r.stdout ?? '').trim() : '';
+    return name && name.length <= 100 && !/[\n\r]/.test(name) ? name : who;
+  } catch {
+    return who;
+  }
+}
+
 /**
  * @typedef {object} ParsedArgs
  * @property {string} command
@@ -287,7 +309,7 @@ function cmdRemember(args, ctx) {
   const kind = flag(args, 'kind');
   const rule = flag(args, 'rule');
   const why = flag(args, 'why');
-  const who = flag(args, 'who');
+  const who = whoOrGitName(flag(args, 'who'), ctx.projectDir);
   const source = flag(args, 'source');
   // one message names everything that is missing: a caller told about one flag per try fails four times in a row
   const badKind = !kind || !KINDS.includes(/** @type {MemoryKind} */ (kind));

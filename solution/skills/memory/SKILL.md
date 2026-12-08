@@ -20,7 +20,7 @@ Memories live in `.claude/memory/` (shared, committed) and `.claude/memory.local
 2. Record:
    ```
    nsit remember --kind decision|rule|lesson|fact --rule "One or two plain sentences." \
-     --why "The reason, as given" --who "Who said it (e.g. Dana, team agreement)" \
+     --why "The reason, as given" --who "Who said it (e.g. Dana, team agreement; with no name given, --who user saves the git user name)" \
      [--source "user message" | --source "failure: <command>"]
    ```
 3. Fill the flags that apply:
