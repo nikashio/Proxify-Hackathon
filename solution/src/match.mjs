@@ -190,11 +190,26 @@ export function memoriesForPrompt(memories, prompt) {
     const byKeyword = (m.scope.prompts ?? []).some((k) => {
       const kw = k.trim();
       if (!kw) return false;
-      const esc = escapeRegExp(kw).replace(/\s+/g, '\\s+');
-      return new RegExp(`(?<![A-Za-z0-9_])${esc}(?![A-Za-z0-9_])`, 'i').test(text);
+      return new RegExp(`(?<![A-Za-z0-9_])${keywordForms(kw)}(?![A-Za-z0-9_])`, 'i').test(text);
     });
     return byKeyword || lessonMatchesPrompt(m, text, promptPaths);
   });
+}
+
+/**
+ * A prompt keyword as a regex source that also matches its ordinary other forms, when its last
+ * word is plain letters: test(s|ed|ing), releas(e|es|ed|ing), cit(y|ies).
+ * @param {string} kw
+ * @returns {string}
+ */
+function keywordForms(kw) {
+  const m = /^(.*?)([A-Za-z]{3,})$/.exec(kw);
+  if (!m) return escapeRegExp(kw).replace(/\s+/g, '\\s+');
+  const head = escapeRegExp(m[1]).replace(/\s+/g, '\\s+');
+  const word = m[2];
+  if (/[^aeiou]y$/i.test(word)) return `${head}${word.slice(0, -1)}(?:y|ies|ied)`;
+  if (/e$/i.test(word)) return `${head}${word.slice(0, -1)}(?:e|es|ed|ing)`;
+  return `${head}${word}(?:s|es|ed|ing)?`;
 }
 
 // ---- patterns from memory files run under a time limit (docs/CONTRACT.md, Bounded time) ----
@@ -490,8 +505,10 @@ export function spellings(command) {
   }
   // `git -C . push`, `cargo --offline update`: the same subcommand with the program's own options in front
   for (const text of [command, ...out]) {
-    const bare = withoutProgramOptions(text);
-    if (bare !== text) out.add(bare);
+    for (const withValues of [false, true]) {
+      const bare = withoutProgramOptions(text, withValues);
+      if (bare !== text) out.add(bare);
+    }
   }
   // `make test 2>&1`, `make test > log`: the same run with its output sent somewhere else
   for (const text of [command, ...out]) {
@@ -538,10 +555,14 @@ const VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namesp
 /**
  * The command with the options between each program and its subcommand left out
  * (`git -C . push --force` as `git push --force`, `cargo +nightly update` as `cargo update`).
+ * With `withValues`, every option also takes the next plain word as its value when a word is
+ * left after it to be the subcommand (`rake -f Rakefile test` as `rake test`), for the programs
+ * whose value options are not in the list.
  * @param {string} command
+ * @param {boolean} [withValues]
  * @returns {string}
  */
-function withoutProgramOptions(command) {
+function withoutProgramOptions(command, withValues = false) {
   /** @type {[number, number][]} */
   const cuts = [];
   for (const p of parseCommand(command).parts) {
@@ -549,7 +570,10 @@ function withoutProgramOptions(command) {
     if (program === -1) continue;
     let i = program + 1;
     while (i < p.words.length && !p.words[i].op && !p.words[i].quoted && /^(?:--?|\+)\w/.test(p.words[i].text)) {
-      i += VALUE_OPTIONS.has(p.words[i].text) && p.words[i + 1] && !p.words[i + 1].op ? 2 : 1;
+      const next = p.words[i + 1];
+      const after = p.words[i + 2];
+      const plainValue = withValues && !p.words[i].text.includes('=') && next && !next.op && !/^(?:--?|\+)\w/.test(next.text) && after && !after.op;
+      i += (VALUE_OPTIONS.has(p.words[i].text) && next && !next.op) || plainValue ? 2 : 1;
     }
     if (i > program + 1 && i < p.words.length && !p.words[i].op) cuts.push([p.words[program + 1].start, p.words[i].start]);
   }

@@ -27,6 +27,12 @@
     { "cli": ["remember", "--kind", "rule", "--rule", "Never call os.system in scripts, use subprocess.run.", "--why", "shell injection", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"\\\\.py$\",\"content\":\"os\\\\.system\\\\(\",\"mode\":\"block\",\"instead\":\"use subprocess.run\"}"], "expect": [{ "exit": 0 }] },
     { "write": { "file": "scripts/sync.py", "content": "import os\nos.system('ls')\n" }, "expect": [{ "decision": "deny" }, { "ran": false }, { "reason": "subprocess.run" }] },
     { "write": { "file": "scripts/ok.py", "content": "import subprocess\nsubprocess.run(['ls'])\n" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "In src/checkout we never use alert, show a toast.", "--why", "alerts block the page", "--who", "Dana", "--paths", "src/checkout", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"window\\\\.alert\",\"mode\":\"block\",\"instead\":\"show a toast\"}"], "expect": [{ "exit": 0 }, { "stdout": "content" }] },
+    { "edit": { "file": "src/checkout/cart.js", "old": "  return [];", "new": "  window.alert('x');\n  return [];" }, "expect": [{ "decision": "deny" }, { "ran": false }, { "reason": "toast" }] },
+    { "edit": { "file": "src/checkout/cart.js", "old": "  return [];", "new": "  return [1];" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never call eval in this codebase, parse the data.", "--why", "code injection", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Write\",\"pattern\":\"eval\\\\(\",\"mode\":\"block\",\"instead\":\"parse the data\"}"], "expect": [{ "exit": 0 }, { "stdout": "content" }] },
+    { "write": { "file": "tools/run.js", "content": "eval(process.argv[2]);\n" }, "expect": [{ "decision": "deny" }, { "ran": false }, { "reason": "parse the data" }] },
+    { "write": { "file": "tools/fine.js", "content": "JSON.parse(process.argv[2]);\n" }, "expect": [{ "ran": true }, { "decision": "none" }] },
     { "cli": ["remember", "--kind", "rule", "--rule", "Never run the dev server with a content pattern.", "--why", "x", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^yarn dev\",\"content\":\"x\",\"mode\":\"watch\",\"instead\":\"use make dev\"}"], "expect": [{ "exit": 2 }, { "stderr": "content" }] }
   ]
 }

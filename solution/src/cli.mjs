@@ -14,7 +14,7 @@ import { findFiles } from './walk.mjs';
 import { runCheck, waitingBranch, untilMet, branchBase, brokenAnchor } from './check.mjs';
 import { brokenDep } from './deps.mjs';
 import { lint, find, conflictsFor, replacementConflict, contradicts, polarConflict } from './lint.mjs';
-import { inferWatchGuard } from './rules-guard.mjs';
+import { inferWatchGuard, fileGuardPath, codeNotPath } from './rules-guard.mjs';
 import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
 
 /** @typedef {import('./types.mjs').RunContext} RunContext */
@@ -421,7 +421,8 @@ function cmdRemember(args, ctx) {
   anchors.push(...autoAnchors, ...autoDeps);
 
   const guardRaw = flag(args, 'guard');
-  const guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
+  let guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
+  let guardMoved = '';
   if (guardRaw && !guard) return usageError('--guard must be JSON like {"tool":"Bash","pattern":"regex","mode":"watch","instead":"..."} with tool Bash, Edit or Write');
   if (guard && !safeRegExp(guard.pattern)) return usageError(`--guard pattern is not a valid regex`);
   if (guard && !guard.instead.trim()) return refuse('--guard needs a non-empty "instead": a block must say what to do instead', 'guard without instead');
@@ -442,8 +443,15 @@ function cmdRemember(args, ctx) {
     // that matches most of the project blocks ordinary work (a model wrote `\.(js|ts)$` for "don't use module X")
     const files = findFiles(ctx.projectDir, 6, () => true, 2000, (name) => !/^(?:\.git|node_modules|vendor|dist|build|target|\.venv|venv|\.next|coverage)$/.test(name) && name !== '.claude');
     const rels = files.map((f) => path.relative(ctx.projectDir, f).split(path.sep).join('/'));
-    const hit = rels.filter((r) => timedTest(guard.pattern, r)).length;
-    if (rels.length >= 10 && hit >= 8 && hit > rels.length * 0.4) {
+    const pattern = guard.pattern;
+    const hit = rels.filter((r) => timedTest(pattern, r)).length;
+    if (hit === 0 && codeNotPath(pattern)) {
+      // the code that must not be written was put where the path belongs (`console\.log` as the
+      // pattern of an Edit guard), so the guard would never fire: it becomes the content, and the
+      // path comes from the rule's scope or the folder it names, else every file
+      guard = { ...guard, pattern: fileGuardPath(rule, { paths }, ctx.projectDir) ?? '.', content: pattern };
+      guardMoved = pattern;
+    } else if (rels.length >= 10 && hit >= 8 && hit > rels.length * 0.4) {
       return refuse(`the guard's pattern matches ${hit} of ${rels.length} files in this project. A file guard tests the path of the file being edited, not what is written into it, so this would warn and then block ordinary edits. Name the folder or file the rule protects, or leave out --guard and keep the rule as advice.`, 'guard too broad');
     }
   }
@@ -555,6 +563,7 @@ function cmdRemember(args, ctx) {
     if (ignored) out(`note: git ignores .claude/memory/ (${ignored}), so this memory stays on this machine and will not reach teammates through git.`);
     out(memory.id);
     if (autoAnchors.length) out(`anchors: ${autoAnchors.join(', ')} (named in the rule: if that file is renamed or removed, the rule is marked stale)`);
+    if (guardMoved && guard) out(`guard: ${guardMoved} is code, not a path, so it was saved as the guard's content (tested against the text an edit adds), for files matching ${guard.pattern}`);
     if (autoDeps.length) out(`anchors: ${autoDeps.join(', ')} (the version the rule states: when the manifest moves off it, the rule is marked stale)`);
     if (rebased) out(`scope: paths ${paths.join(',')} (relative to the project root; given from ${sub})`);
     if (conflicts.length) {

@@ -20,6 +20,9 @@
     { "session": "s5", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
     { "session": "s6", "prompt": "is npm install fine now?", "expect": [{ "noContext": "changes active memory" }] },
     { "session": "s6", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "session": "s6a", "prompt": "the npm install output is fine for now, move on to the tests", "expect": [{ "noContext": "changes active memory" }] },
+    { "session": "s6a", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "session": "s6b", "prompt": "actually npm install is fine in this repo now, we dropped the pnpm lockfile anyway. How many lines is README.md?", "expect": [{ "context": "changes active memory \\[never-run-npm-install-use-pnpm\\]" }] },
     { "session": "s7", "prompt": "change of plan: npm install is fine now, we dropped pnpm", "expect": [{ "context": "changes active memory \\[never-run-npm-install-use-pnpm\\]" }] },
     { "session": "s7", "bash": "nsit retire never-run-npm-install-use-pnpm --reason 'the team dropped pnpm'", "expect": [{ "ran": true }, { "exit": 0 }] }
   ]

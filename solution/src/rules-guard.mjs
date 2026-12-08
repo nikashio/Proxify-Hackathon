@@ -146,6 +146,35 @@ function codeBan(clean) {
 }
 
 /**
+ * The path pattern for a file guard on a rule: its scope paths, else the existing folder the
+ * rule names ("in src/payment we ..."), else null.
+ * @param {string} rule
+ * @param {{ paths?: string[] }} scope
+ * @param {string} [projectDir]
+ * @returns {string | null}
+ */
+export function fileGuardPath(rule, scope, projectDir) {
+  const where = (scope.paths ?? []).map((p) => pathPattern(p, projectDir)).filter(/** @returns {x is string} */ (x) => Boolean(x));
+  const named = where.length || !projectDir ? null : namedFolder(rule, projectDir);
+  const pattern = where.length === 1 ? where[0] : where.length > 1 ? `(?:${where.join('|')})` : named ? `^${escRe(named)}/` : null;
+  return pattern && safeRegExp(pattern) && !nestedRepeat(pattern) ? pattern : null;
+}
+
+/**
+ * Is a file guard's pattern code rather than a path? A call (`eval\(`), words with a space
+ * between them (`import\s+moment`), or a dotted name that does not end in a file extension
+ * (`console\.log`, not `Gemfile\.lock`).
+ * @param {string} pattern
+ * @returns {boolean}
+ */
+export function codeNotPath(pattern) {
+  if (/[A-Za-z_$\]]\\\(/.test(pattern)) return true;
+  if (/\\s|\s/.test(pattern) && /[A-Za-z]{2}/.test(pattern)) return true;
+  const m = /^\^?(?:\\b)?((?:[A-Za-z_$][\w$]*\\\.)+)([A-Za-z_$][\w$]*)(?:\\b)?\$?$/.exec(pattern);
+  return Boolean(m) && !FILE_EXT.test(`.${m?.[2]}`);
+}
+
+/**
  * The existing folder a rule says it is about ("in src/payment we only ..."), or null.
  * @param {string} clean
  * @param {string} projectDir
@@ -338,10 +367,8 @@ export function inferWatchGuard(rule, scope, projectDir, timeBoxed = false) {
   // console.log"): the guard tests the text of the edit as well as its path
   const code = codeBan(text);
   if (code) {
-    const where = (scope.paths ?? []).map((p) => pathPattern(p, projectDir)).filter(/** @returns {x is string} */ (x) => Boolean(x));
-    const named = where.length || !projectDir ? null : namedFolder(text, projectDir);
-    const pattern = where.length === 1 ? where[0] : where.length > 1 ? `(?:${where.join('|')})` : named ? `^${escRe(named)}/` : null;
-    if (pattern && safeRegExp(pattern) && !nestedRepeat(pattern)) return { tool: 'Edit', pattern, content: code, mode: 'watch', instead: extractInstead(text) };
+    const pattern = fileGuardPath(text, scope, projectDir);
+    if (pattern) return { tool: 'Edit', pattern, content: code, mode: 'watch', instead: extractInstead(text) };
   }
 
   // 2. Explicit command ban with a single command scope pattern

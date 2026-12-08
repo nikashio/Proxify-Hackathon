@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, echoedFailure, fixesWrongName, asksWhatExists } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -284,6 +284,21 @@ export async function onSessionStart(input, ctx, j) {
       j.say(stated ? `${n} unsaved rule${n === 1 ? '' : 's'} from earlier sessions: ${REVIEW_COMMAND}` : `${n} suggested rule${n === 1 ? ' is' : 's are'} waiting: ${REVIEW_COMMAND}`);
     }
   }
+  // a rule the session review says the user reversed, still active: said for a day, so the user can
+  // confirm and the rule is retired or replaced in front of them (the review itself never retires)
+  const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
+  /** @type {Map<string, string>} */
+  const reversed = new Map();
+  for (const e of readHistory(ctx.projectDir)) {
+    const id = e.type === 'outdated' ? e.ids?.[0] : undefined;
+    if (!id || Date.parse(e.t) < dayAgo) continue;
+    const m = memories.find((x) => x.id === id && x.status === 'active');
+    if (m) reversed.set(id, (/\((.*)\); not retired$/.exec(e.detail ?? '')?.[1] ?? 'the user changed it').slice(0, 120));
+  }
+  for (const [id, why] of [...reversed].slice(0, 2)) {
+    lines.push('', `- [${id}] may be out of date: the review of an earlier session found that ${why}. It is still active. Tell the user in your first reply and ask whether to retire or replace it; when they say so, \`nsit retire ${id} --reason "<why>"\` or a --supersedes is allowed.`);
+  }
+  if (reversed.size) j.say(`${reversed.size} rule${reversed.size === 1 ? '' : 's'} may be out of date: ${[...reversed.keys()].slice(0, 2).map(tag).join(' ')}`);
   const status = noteStatus(j);
   const byIdAll = new Map(memories.map((m) => [m.id, m]));
   for (const c of changes) {
@@ -398,7 +413,7 @@ function liftedIds(prompt, guarded) {
 
 // The plan changed, said in plain words: "change of plan, we are switching to pnpm", "never mind
 // that, hard dependencies are fine now", "actually run gofmt directly instead of make fmt".
-const REVERSAL_CUE = /\b(?:change of plans?|chang(?:ed?|ing) (?:my|our|its|their|the) (?:mind|plans?|decision)|never ?mind (?:that(?=\s*[,.;:]|\s*$)|what i said|(?:that|the) (?:rule|ban))|scrap that|forget (?:that|what i said)|no longer (?:need(?:ed|s)?|appl(?:y|ies)|us(?:e|ing)|required|necessary|holds?|valid|banned|forbidden|blocked|a rule|the rule)|not? any ?more|(?:is|are|it'?s|that'?s) (?:fine|ok|okay|allowed|permitted) (?:now|again|after all|from now on|going forward|from here on|to use)|we(?:'re| are) (?:switching|moving|migrating|going back) (?:(?:back|over|it|us|everything|(?:the|this) (?:repo|project|team|build|ci|codebase)) )?to|switch(?:ing|ed)? (?:(?:back|over|it|us|everything|(?:the|this) (?:repo|project|team|build|ci|codebase)) )?to|lift(?:ing|ed)? (?:that|the|this|my|our) |overrid(?:e|es|ing) (?:that|the|this|my|our) (?:rule|ban|guard|decision)|revers(?:e|es|ing|ed) (?:that|the|this|my|our) (?:rule|ban|decision|policy))\b/i;
+const REVERSAL_CUE = /\b(?:change of plans?|chang(?:ed?|ing) (?:my|our|its|their|the) (?:mind|plans?|decision)|never ?mind (?:that(?=\s*[,.;:]|\s*$)|what i said|(?:that|the) (?:rule|ban))|scrap that|forget (?:that|what i said)|no longer (?:need(?:ed|s)?|appl(?:y|ies)|us(?:e|ing)|required|necessary|holds?|valid|banned|forbidden|blocked|a rule|the rule)|not? any ?more|(?:is|are|it'?s|that'?s) (?:fine|ok|okay|allowed|permitted) (?:(?!but\b|and\b|so\b)[^\s,.;:!?]+ ){0,5}?(?:(?<!\bfor )now|again|after all|from now on|going forward|from here on|to use)|we(?:'re| are) (?:switching|moving|migrating|going back) (?:(?:back|over|it|us|everything|(?:the|this) (?:repo|project|team|build|ci|codebase)) )?to|switch(?:ing|ed)? (?:(?:back|over|it|us|everything|(?:the|this) (?:repo|project|team|build|ci|codebase)) )?to|lift(?:ing|ed)? (?:that|the|this|my|our) |overrid(?:e|es|ing) (?:that|the|this|my|our) (?:rule|ban|guard|decision)|revers(?:e|es|ing|ed) (?:that|the|this|my|our) (?:rule|ban|decision|policy))\b/i;
 /** A sentence that asks: it ends in a question mark or opens with a question word. */
 const ASKS = /\?\s*$|^\s*(?:(?:ok(?:ay)?|so|and|but|wait|actually|hmm|hey)[, ]+)?(?:what|why|did|do|does|should|where|which|how|who|when|whose|is|are|was|were|have|has|can|could|would)\b/i;
 /** A sentence that reports what something else says. */
@@ -1169,7 +1184,7 @@ export function onPostToolUse(input, ctx, j) {
     return undefined;
   }
   failure.used = true;
-  if (sameCommand(failure.command, safeCommand)) {
+  if (sameCommand(failure.command, safeCommand) || sameWorkRerun(failure.command, safeCommand)) {
     // the same command now works (tests fixed, checks finished): not a lesson, the failure is settled
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;

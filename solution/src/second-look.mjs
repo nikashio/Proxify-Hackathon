@@ -217,7 +217,7 @@ export const INSTRUCTIONS = [
   'For each rule give: "rule" (one or two plain sentences, the standing rule itself), "why" (the reason if the user gave one, else "stated by the user"), "who" (who decided it, default "the user"; a named team or person if the user said so), "kind" ("decision" for an agreed choice, else "rule").',
   'Only if the user named an end condition plainly: "until" as exactly one of {"date":"YYYY-MM-DD"}, {"gitTag":"v2.0"}, {"gitBranchMerged":"branch"}, {"fileAbsent":"path"}, {"fileExists":"path"}; or "anchor" as "dep:<package>@<major>" when the rule holds while the project is on that major version of a package. Otherwise leave both out.',
   'Only if the user named a folder or file the rule is limited to: "paths" as a list of project-relative globs like "src/api/**".',
-  'Also: if the user plainly reversed a SAVED rule in this session, list it in "outdated" with its id and one line why. Do not list anything else there.',
+  'Also: if the user plainly reversed a SAVED rule in this session, list it in "outdated" with its id and one line why. Do not list anything else there, and never a rule that was first stated in this same session. Do not also return the reversal as a new rule: the saved rule has to be replaced, not contradicted by a second one.',
   'Never copy a password, token, key or other secret into your answer.',
   'Answer with JSON only, no prose, no code fence: {"rules":[{"rule":"...","why":"...","who":"...","kind":"rule"}],"outdated":[{"id":"...","why":"..."}]}. Use {"rules":[],"outdated":[]} when there is nothing.',
 ].join('\n');
@@ -366,6 +366,20 @@ function save(r, project) {
   return { id: null, refused: res.status === 3 ? 'refused' : 'error' };
 }
 
+const SMALL_WORDS = new Set(['the', 'and', 'for', 'not', 'use', 'using', 'used', 'never', 'always', 'with', 'this', 'that', 'here', 'now', 'again', 'are', 'was', 'our', 'all', 'any', 'only', 'instead', 'allowed', 'fine', 'into', 'from', 'when', 'must', 'should', 'can', 'may', 'project', 'repo']);
+
+/**
+ * How many content words two texts share (lower case, three letters or more).
+ * @param {string} a
+ * @param {string} b
+ * @returns {number}
+ */
+function sharedWords(a, b) {
+  const words = (/** @type {string} */ t) => new Set((t.toLowerCase().match(/[a-z0-9_]{3,}/g) ?? []).filter((w) => !SMALL_WORDS.has(w)));
+  const wb = words(b);
+  return [...words(a)].filter((w) => wb.has(w)).length;
+}
+
 /**
  * The second look itself. Never throws.
  * @param {Job} job
@@ -388,7 +402,11 @@ export async function runSecondLook(job) {
     /** @type {string[]} */
     const saved = [];
     let refused = 0;
+    // a rule that only reverses a saved rule the model flagged is not saved next to it: two active
+    // rules that say the opposite help nobody. The flag is what the next session start reports.
+    const flagged = active.filter((m) => parsed.answer.outdated.some((o) => o.id === m.id));
     for (const r of parsed.answer.rules) {
+      if (flagged.some((m) => sharedWords(`${m.id.replace(/-/g, ' ')} ${m.rule}`, r.rule) >= 2)) { refused++; continue; }
       const s = save(r, job.project);
       if (s.id) saved.push(s.id);
       else refused++;

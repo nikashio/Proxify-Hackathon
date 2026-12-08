@@ -927,6 +927,26 @@ const NOT_THE_WORK = new Set([
   'exit', 'return', 'break', 'continue', '{', '}', '(', ')', '!',
 ]);
 
+/** Parts that only look, print, make a folder or patch a file in place: a rerun may gain or lose them. */
+const RERUN_ASIDE = new Set(['ls', 'echo', 'printf', 'pwd', 'cat', 'true', 'date', 'wc', 'head', 'tail', 'mkdir', 'sed', 'sleep', ':']);
+
+/**
+ * Is the second command the first one's work run again (`node x.mjs` then `node x.mjs && ls -la`,
+ * `mkdir -p tmp && node x.mjs` then `sed -i ... && node x.mjs`)? The parts that do the work are
+ * the same, in the same order; only asides differ. A rerun that needed a real extra step
+ * (`npm install && npm test`, `cd web && npm test`) is not one.
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function sameWorkRerun(a, b) {
+  // the parts as written, so a dropped wrapper (`timeout 30 npm test` then `npm test`) is still a change
+  const core = (/** @type {string} */ c) => (c || '').split(/&&|\|\||;|\n/).map((x) => x.trim().replace(/\s+/g, ' ')).filter((x) => x && !RERUN_ASIDE.has(x.split(' ')[0]));
+  const ca = core(a);
+  const cb = core(b);
+  return ca.length > 0 && ca.length === cb.length && ca.every((x, i) => x === cb[i]);
+}
+
 /** Programs whose exit code 1 only means "found nothing". */
 const SEARCHES = new Set(['grep', 'egrep', 'fgrep', 'rg', 'ag', 'ls', 'find', 'which', 'test', '[', '[[']);
 

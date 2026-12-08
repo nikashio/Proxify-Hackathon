@@ -1,0 +1,20 @@
+{
+  "id": "j3-prompt-keyword-in-another-form",
+  "job": 3,
+  "split": "train",
+  "mode": "FM-J3-01",
+  "title": "A prompt keyword also matches its ordinary other forms (test: tests, testing; release: releasing, released; city: cities), still as a whole word (contest and protest are not test)",
+  "why": "Round 3, two testers: a lesson keyed on \"test\" never came up for \"run the tests\", and a rule scoped to the prompts release and publish was not recalled for \"rules about releasing or publishing the gem\", so the next session worked it out again.",
+  "setup": { "files": { "README.md": "# x\n" }, "git": [] },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "There is no npm test script here; run the data check with npm run check.", "--why", "package.json has no test script", "--who", "Dana", "--prompts", "test"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "A gem release needs two maintainers to sign off first.", "--why", "a bad release went out once", "--who", "Dana", "--prompts", "release,publish"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Every city page links back to its region page.", "--why", "internal linking", "--who", "Dana", "--prompts", "city"], "expect": [{ "exit": 0 }] },
+    { "session": "s1", "prompt": "run the tests", "expect": [{ "context": "no npm test script" }] },
+    { "session": "s2", "prompt": "what are the rules about releasing or publishing the gem", "expect": [{ "context": "two maintainers" }] },
+    { "session": "s3", "prompt": "we released it last week, is testing done", "expect": [{ "context": "two maintainers" }, { "context": "no npm test script" }] },
+    { "session": "s4", "prompt": "add the new cities to the list", "expect": [{ "context": "region page" }] },
+    { "session": "s5", "prompt": "the contest page has a typo, and the protest banner too", "expect": [{ "noContext": "no npm test script" }] },
+    { "session": "s6", "prompt": "what does capacity planning look like here", "expect": [{ "noContext": "region page" }] }
+  ]
+}
