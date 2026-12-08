@@ -4,7 +4,7 @@
   "split": "train",
   "mode": "FM-J4-05",
   "title": "Two unrelated commands that both end in an output filter (| head, | tail, | cut) are not a lesson; a changed program in front of the same filter still is",
-  "why": "Seen in real use (flywheel e89849bb): a file listing that ended in `| head -40` failed, an unrelated script that ended in `| head -3` worked, and the pair was reported as \"failed, then worked\".",
+  "why": "Seen in real use: a file listing that ended in `| head -40` failed, an unrelated script that ended in `| head -3` worked, and the pair was reported as \"failed, then worked\".",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",

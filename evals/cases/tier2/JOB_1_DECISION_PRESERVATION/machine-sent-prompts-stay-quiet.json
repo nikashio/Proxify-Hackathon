@@ -4,7 +4,7 @@
   "split": "train",
   "mode": "FM-J1-04",
   "title": "Prompts another tool sent (an agent dispatch marked as not typed by the user, a scheduled task run) get no rule nudge and never hold Stop; the same words typed by the user still do",
-  "why": "Seen in real use (flywheel 3eef6e0d, f093eb2c): agent orders sent through an orchestrator and an unattended scheduled task got a strong nudge and a Stop hold on every run, and nothing was ever worth saving.",
+  "why": "Seen in real use: agent orders sent through an orchestrator and an unattended scheduled task got a strong nudge and a Stop hold on every run, and nothing was ever worth saving.",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"

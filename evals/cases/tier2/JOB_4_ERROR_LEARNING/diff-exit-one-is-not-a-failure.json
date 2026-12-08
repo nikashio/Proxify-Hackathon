@@ -4,7 +4,7 @@
   "split": "train",
   "mode": "FM-J4-05",
   "title": "A command that exits 1 only because diff or cmp found differences is not a failure, so a later similar command is not a lesson; diff exiting 2 (a missing file) still is",
-  "why": "Seen in real use (flywheel 12a7f457): a script compared old and new type errors with diff, exited 1 because they differed, and a plain type check afterwards was reported as \"failed, then worked\" and held Stop.",
+  "why": "Seen in real use: a script compared old and new type errors with diff, exited 1 because they differed, and a plain type check afterwards was reported as \"failed, then worked\" and held Stop.",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"

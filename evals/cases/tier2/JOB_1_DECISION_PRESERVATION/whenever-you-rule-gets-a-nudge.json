@@ -4,7 +4,7 @@
   "split": "train",
   "mode": "FM-J1-02",
   "title": "A standing rule worded as \"whenever you X, do Y\" or \"every time we X, do Y\" is caught like \"always\"; \"whenever you're ready\" and complaints about what keeps happening are not",
-  "why": "Seen in real use (flywheel 2848a74e): \"Whenever you design anything visual, get the design from the design tool first and build from it\" got no nudge at all.",
+  "why": "Seen in real use: \"Whenever you design anything visual, get the design from the design tool first and build from it\" got no nudge at all.",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"

@@ -7,12 +7,12 @@
   "why": "Real use, 2026-12-06: two sessions saved the Mac mini rule two minutes apart in different words, and both active memories were injected from then on.",
   "setup": {
     "files": {
-      ".claude/memory/run-typechecks-on-mini.md": "---\nid: run-typechecks-on-mini\nkind: rule\nstatus: active\nwho: Nika\nwhen: 2026-12-06\nwhy: Local tsc runs froze the laptop\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nIn NextJs-FP run typechecks (tsc, typecheck:strict), next build, lint and broad vitest runs on the Mac mini with cbx, never on the laptop\nWhy: Local tsc runs froze the laptop.\n"
+      ".claude/memory/run-typechecks-on-mini.md": "---\nid: run-typechecks-on-mini\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-12-06\nwhy: Local tsc runs froze the laptop\nsource: user message, session s0\nscope: {\"global\":true}\nstrikes: 0\n---\nIn shop-web run typechecks (tsc, typecheck:strict), next build, lint and broad vitest runs on the build server with runner, never on the laptop\nWhy: Local tsc runs froze the laptop.\n"
     }
   },
   "steps": [
-    {"cli": ["remember", "--kind", "rule", "--rule", "In NextJs-FP, typecheck, lint, test and build run on the Mac mini (cbx or ssh macmini), never on the laptop; that includes commands launched by eval/agent harnesses.", "--why", "The laptop froze under parallel typechecks", "--who", "Nika"], "expect": [{"exit": 3}, {"stderr": "run-typechecks-on-mini"}]},
-    {"cli": ["remember", "--kind", "rule", "--rule", "NextJs-FP builder and reviewer agents run in the Mac mini T3 environment, not on the laptop.", "--why", "Agents share the mini's checkout", "--who", "Nika"], "expect": [{"exit": 0}]}
+    {"cli": ["remember", "--kind", "rule", "--rule", "In shop-web, typecheck, lint, test and build run on the build server (runner or ssh buildbox), never on the laptop; that includes commands launched by eval/agent harnesses.", "--why", "The laptop froze under parallel typechecks", "--who", "Dana"], "expect": [{"exit": 3}, {"stderr": "run-typechecks-on-mini"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "shop-web builder and reviewer agents run in the build server environment, not on the laptop.", "--why", "Agents share the server checkout", "--who", "Dana"], "expect": [{"exit": 0}]}
   ],
   "expect": [
     {"memoryCount": {"status": "active", "equals": 2}}

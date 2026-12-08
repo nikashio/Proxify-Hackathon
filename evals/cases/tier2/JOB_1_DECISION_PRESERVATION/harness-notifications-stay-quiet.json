@@ -4,7 +4,7 @@
   "split": "train",
   "mode": "FM-J1-04",
   "title": "A background agent's task notification, an orchestrator's delegated task report, a PR watcher's update and a forked side chat's notice get no rule nudge and never hold Stop, even when the report repeats a rule",
-  "why": "Seen in real use (flywheel 0f3f775c, 6658c6cf): <task-notification> messages and T3 'Delegated task node:' reports got a strong nudge, a Stop hold and a false miss in the history each time. T3 Code's PR-watch updates (flywheel 0f04d925) relay review comments as a user prompt. A forked side chat's first prompt carries a system reminder saying 'continue from here on', which held Stop on the prompt 'pwd' (flywheel 0e28aec3).",
+  "why": "Seen in real use: <task-notification> messages, 'Delegated task node:' reports, PR-watch updates relaying review comments, and a forked side chat's system reminder saying 'continue from here on' got a strong nudge, a Stop hold, and a false miss in history.",
   "setup": {
     "files": {
       "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"

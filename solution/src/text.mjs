@@ -376,7 +376,7 @@ const TRAILING_AFTER = /^\s*(?:$|[.,;:!?)]|(?:when|whenever|before|after|if|unle
 const SYMPTOM = /\b(?:broken|breaks|failing|fails?|failed|crash(?:es|ed|ing)?|empty|null|undefined|slow|stuck|wrong|flaky|an issue|a problem|errors?|404s?|500s?|times? out|hangs?|loops?)\b/i;
 /**
  * A clause that opens with a preposition or a common imperative verb has no subject of its own: an
- * "always"/"never" in it belongs to an order ("use unslop always", "for this project never add it").
+ * "always"/"never" in it belongs to an order ("use pnpm always", "for this project never add it").
  */
 const NO_SUBJECT = /^(?:for|in|on|at|with|from|across|throughout|inside|within|during|use|run|add|keep|make|write|put|check|test|commit|push|deploy|ask|call|name|format|follow|send|update|create|remove|delete|include|set|start|stop|read|try|give|take|tell|open|close|save|build|install|review|apply|wrap|mark|log|print|merge|rebase|squash|sign|tag|link|reply|respond|answer|double-check|verify|validate|confirm|load|pick|choose|treat|default|prefix|end|begin|show|hide|go)$/i;
 /** A subject whose sentence reports how something behaves. */
@@ -459,7 +459,7 @@ function standing(s, orderOnly = false) {
     if (PAST_AFTER.test(after)) continue;
     if (PRESENT_AFTER.test(after)) { found = 'statement'; continue; }
     if (/^(?:we|you)$/i.test(subject)) return 'order'; // "we always squash merge"
-    if (NO_SUBJECT.test(subject)) return 'order'; // "use unslop always", "for this project never add it"
+    if (NO_SUBJECT.test(subject)) return 'order'; // "use pnpm always", "for this project never add it"
     if (TRAILING_AFTER.test(after) && !/\b[a-z]+(?:[^su\W]s|ed)\s+$/i.test(before)) return 'order'; // "use the lint skill alway when ..."
     found = 'statement';
   }
