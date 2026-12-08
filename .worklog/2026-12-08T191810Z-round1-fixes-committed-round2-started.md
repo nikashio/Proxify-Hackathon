@@ -1,0 +1,24 @@
+# Round 1 fixes committed locally, round 2 testers started
+
+- **Their words:**
+
+  > you know autom mode claude auto mode what it does we probebly do not want to reaplte what it arleady does
+
+- **What I did:**
+  - I read their message this way: Claude Code's auto mode already judges risky and disguised commands, so the plugin should not be a second one. I told them that reading in the chat. They have not confirmed or corrected it. I did not save it as a lasting rule: it is a scope decision for this plugin, and I wrote it into the README instead.
+  - Because of it I stopped hardening guards against commands disguised on purpose (base64 piped into a shell, make recipes, inline interpreter code). I kept only the ordinary ways a command gets written (a variable, a full path, a loop, a script file). The README Limits section now says a guard is not a sandbox.
+  - I verified the round 1 findings of the 7 helpers myself and fixed the ones that were P0, P1 or held a job under 8. For each fix I added a failing eval case first. The fixes: guards hold for ordinary spellings and for `find` and script files; plain sentences get a guard; a guard no longer blocks its own "instead" or the plugin's own commands; a file guard that matches most of the project is refused; a second rule about the same file or setting is refused with two ways out; rules said beside a question are picked up; a rule that names its end gets a hint; dependency anchors for Gemfile `~>`, Cargo workspaces and minor versions; lessons from failures hidden behind a pipe or behind `; echo $?`; lint no longer calls a "why the other tool breaks" line a contradiction; password sentences in other languages are refused; a save with missing flags fails once with one message.
+  - I ran real Claude Code sessions on project copies in my scratchpad against the fixed plugin: a rule said mid-task was saved with a guard, the guard warned and then blocked through the real hook, and Sonnet saved a lesson after a failed command without being asked. These checks also found two more problems (four failed tries for one save, and a failure hidden behind `; echo $?`), which I fixed.
+  - Review before the commit: the Codex account refused gpt-5.6-sol and gpt-6.1-sol, so the review ran on gpt-5.6-terra. It reported 4 things. I fixed 3 (two password forms that were missed, a pattern that was too loose, scripts read from outside the project). I checked the 4th through the real hook and did not accept it as reported. Codex then ran out of quota in the middle of the confirming pass (the message says it resets on 31 Dec). I started one Opus 5.5 helper for the confirming review. It reported 2 P1 (a save with `--verify` slipped past guards, Spanish "clave" was too broad) and some P2. I fixed both P1 and four of the P2 forms. Three P2 are left on the list.
+  - I ran the four gates on the final tree: plugin validate, evals runner (268 of 268 cases, secret corpus 317 of 317), selftest and ./check all pass. ./check has the same 2 WARN as before (uncommitted worklog entries, a personal path in an older entry).
+  - I committed the fixes locally as 2b6fcbc. I did not push and did not reinstall the plugin. origin/main is still 8f4846a.
+  - I took a new frozen copy of the plugin at 2b6fcbc, smoke tested one session on it, and started 7 new helpers for round 2: 3 on Sonnet 5.5 (2 first-time judges, 1 blind), 2 on Opus 5.5 (1 blind, 1 as the owner), 1 on Grok 4.7, 1 on Gemini Neon. Grok and Neon got public repos only. The helpers are running; I have no results from them yet.
+
+- **Files changed:**
+  - `solution/src/`: `cli.mjs`, `deps.mjs`, `events.mjs`, `inspect.mjs`, `lint.mjs`, `match.mjs`, `rules-guard.mjs`, `scratch.mjs`, `secrets.mjs`, `store.mjs`, `text.mjs`, `types.mjs`
+  - `solution/skills/memory/SKILL.md`, `README.md`, `docs/CONTRACT.md`
+  - `evals/detector/prompts.jsonl`, `evals/secret-corpus.mjs`
+  - new cases: `evals/cases/tier1/JOB_2_RULE_EXPIRATION/dep-gemfile-pessimistic-and-cargo-workspace.json`, `evals/cases/tier1/JOB_5_CLEANUP_DEDUPLICATION/same-topic-restated-or-reversed.json`, `evals/cases/tier1/JOB_5_CLEANUP_DEDUPLICATION/symptom-line-is-not-a-contradiction.json`, `evals/cases/tier1/JOB_6_ENFORCEMENT_GATES/` (`edit-ban-allows-new-file.json`, `file-guard-too-broad-refused.json`, `guard-indirection-bypasses.json`, `guard-spares-own-cli-and-own-instead.json`, `natural-edit-ban-gets-watch-guard.json`), `evals/cases/tier2/JOB_1_DECISION_PRESERVATION/` (`nudge-names-the-end-condition.json`, `one-error-names-everything-missing.json`), `evals/cases/tier2/JOB_4_ERROR_LEARNING/wrong-name-then-look-around-then-fix.json`
+  - this entry
+
+- **Where it stands:** not finished. Round 1 did not meet the goal (no job scored 8 or more on every project). The fixes are committed locally and round 2 is running on them. Next I verify the round 2 findings, fix what is P0 or P1, and run the confirming round on the 4 projects kept unused.
