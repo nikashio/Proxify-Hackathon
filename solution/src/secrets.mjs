@@ -208,24 +208,47 @@ function bareValue(value) {
 
 /**
  * Does the quote at this offset close a quoted stretch that opened earlier on the same line?
+ * When in doubt it says no, so the value after it is still treated as a secret.
  * @param {string} text
  * @param {number} at  offset of a quote character
  * @returns {boolean}
  */
 function closesAQuote(text, at) {
-  const q = text[at];
-  let n = 0;
-  for (let i = text.lastIndexOf('\n', at - 1) + 1; i < at; i++) if (text[i] === q && text[i - 1] !== '\\') n++;
-  return n % 2 === 1;
+  // walk the line as a shell reads it: an apostrophe inside a word ("Don't", "It's") opens
+  // nothing, a quote inside the other kind of quote is a plain character, a backslash escapes
+  // the next character except inside single quotes
+  let open = '';
+  for (let i = text.lastIndexOf('\n', at - 1) + 1; i < at; i++) {
+    const ch = text[i];
+    if (open === '"') {
+      if (ch === '\\') i++;
+      else if (ch === '"') open = '';
+    } else if (open === "'") {
+      if (ch === "'") open = '';
+    } else if (ch === '\\') {
+      i++;
+    } else if (ch === '"') {
+      open = '"';
+    } else if (ch === "'" && !(/[A-Za-z0-9]/.test(text[i - 1] ?? '') && /[A-Za-z]/.test(text[i + 1] ?? ''))) {
+      open = "'";
+    }
+  }
+  return open !== '' && open === text[at];
 }
 
 /**
  * Quoted words that stand for a value instead of being one ("the token", "your password").
+ * Only asked after a spaced flag; a quoted value glued to its flag is always a value.
  * @param {string} value
  * @returns {boolean}
  */
 function placeholderPhrase(value) {
-  return value.trim().split(/\s+/).every((w) => sentenceWord(w) || isPlaceholder(w) || /^(?:your|my|our|token|key|real|actual|registry|api|db|database|user|admin)$/i.test(w));
+  // two or three words: "your password", "the token", "your registry password". Anything else,
+  // a single word included, is taken as the value itself.
+  const w = value.trim().toLowerCase().split(/\s+/);
+  if (w.length < 2 || w.length > 3) return false;
+  if (!/^(?:your|the)$/.test(w[0]) || !/^(?:password|passwd|passphrase|token|secret|key|credentials?|value)$/.test(w[w.length - 1])) return false;
+  return w.length === 2 || /^(?:registry|db|database|api|admin|user|access|own|github|docker|redis|mysql|deploy|ci)$/.test(w[1]);
 }
 
 /**
@@ -323,6 +346,11 @@ function looksLikePath(value) {
   return /^(?:~|\$HOME|\.{1,2})?\/[^\s]*$/.test(value) || /^[\w.-]+(?:\/[\w.-]+)*\.(?:pem|key|p12|pfx|crt|cer|pub|json|txt)$/i.test(value);
 }
 
+/** Keys whose number is a secret: a password, PIN, passcode, OTP, secret, token or key. */
+const NUMBER_SECRET_KEY = /(?:^|_)[A-Z]*(?:PASSWORD|PASSWD|PASSCODE|SECRET|TOKEN|PWD)|(?:^|_)(?:PIN|KEY|PASS|OTP)(?:_|$)/i;
+/** Keys whose number is a setting: a size, a time, a count, a limit, a port, an id or a version. */
+const NUMBER_SETTING_KEY = /MAX|MIN|LIMIT|COUNT|TTL|EXPIR|TIMEOUT|LENGTH|LEN(?:_|$)|SIZE|AGE(?:_|$)|LIFETIME|DURATION|INTERVAL|PORT|SECONDS|_MS(?:_|$)|DAYS|HOURS|MINUTES|RETR|BATCH|BUDGET|RATE|WINDOW|NUM|(?:^|_)ID(?:_|$)|VERSION|CHUNK|BYTES|BITS|ROUNDS|ITERATIONS|COST|WORKERS|THREADS|POOL/i;
+
 /**
  * Is this .env value worth treating as a secret, and why?
  * Values under secret-looking keys always count (length >= 4): 'secret-key'. Values under
@@ -338,7 +366,7 @@ function envValueShape(value, key) {
   if (isPlaceholder(v) || looksLikePath(v)) return null;
   if (COMMON_VALUES.has(v.toLowerCase())) return null;
   // ports, versions, counts; but six or more digits under PASSWORD, PIN, SECRET, TOKEN or KEY is a secret
-  if (/^\d+(?:\.\d+)*$/.test(v)) return /^\d{6,}$/.test(v) && /(?:PASSWORD|PASSWD|PASS|PWD|PIN|PASSCODE|SECRET|TOKEN|KEY)(?:_(?:PROD|PRODUCTION|DEV|STAGING|STAGE|TEST|LOCAL|CI|CODE|V?\d+))?$/i.test(key) && !LOCATION_KEY.test(key) ? 'secret-key' : null;
+  if (/^\d+(?:\.\d+)*$/.test(v)) return /^\d{6,}$/.test(v) && NUMBER_SECRET_KEY.test(key) && !NUMBER_SETTING_KEY.test(key) && !LOCATION_KEY.test(key) ? 'secret-key' : null;
   if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return null;
   if (ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key)) return v.length >= 4 ? 'secret-key' : null;
   if (/:\/\/[^\s/:@'"]+:[^\s/@'"]+@/.test(v)) return 'shape';
@@ -446,8 +474,15 @@ function envEntries(text) {
     for (const f of [...forms]) {
       // a value over several lines (a key block, two tokens): a line that looks like a
       // credential counts on its own, an ordinary line of it ("single", a JSON field) does not
+      // (under a secret key, any line of 8 or more characters without a space counts)
       const lines = f.split(/\r?\n|\\n/).map((l) => l.trim()).filter(Boolean);
-      if (lines.length > 1) for (const l of lines) if (!/\s/.test(l) && !l.startsWith('-----') && (strongWord(l) || l.length >= 16)) forms.add(l);
+      const secretKey = ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key);
+      if (lines.length > 1) {
+        for (const l of lines) {
+          if (/\s/.test(l) || l.startsWith('-----') || COMMON_VALUES.has(l.toLowerCase())) continue;
+          if (strongWord(l) || l.length >= 16 || (secretKey && l.length >= 8)) forms.add(l);
+        }
+      }
     }
     for (const f of forms) out.push([key, f]);
     // an unterminated quote runs on to the next quote in the file: the lines it swallowed
@@ -461,7 +496,18 @@ function envEntries(text) {
       }
     }
   }
-  return out;
+  // the plain line reader of earlier versions as well: whatever the entry reader makes of
+  // unusual quoting, every KEY=value line is also read on its own, so no value it found is lost
+  for (const line of text.split(/\r?\n/)) {
+    const e = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:]\s*(.*)$/.exec(line);
+    if (!e) continue;
+    const v = e[2].trim();
+    const q = /^(["'`])((?:\\.|(?!\1).)*)\1/.exec(v); // quoted, maybe followed by a # comment
+    // a quote that is never closed on its line is dropped: the value is what follows it
+    out.push([e[1], q ? q[2] : bare(v).replace(/^["'`]/, '')]);
+  }
+  // a value that ends in a backslash ('pass1234\' in single quotes keeps it) counts without it too
+  return out.flatMap(([k, v]) => (/\\$/.test(v) && v.replace(/\\+$/, '').length >= 4 ? [[k, v], [k, v.replace(/\\+$/, '')]] : [[k, v]]));
 }
 
 /**
@@ -575,7 +621,7 @@ function scan(text, projectDir) {
       // the word; a glued value, a `user:value` pair and a value piped to stdin are never prose
       const spaced = /\s['"]?$/.test(text.slice(m.index ?? 0, c.at)) && !/\||<<</.test(m[0]);
       if (spaced && !c.quoted && (sentenceWord(c.value) || c.value.startsWith('-'))) continue;
-      if (c.quoted && placeholderPhrase(c.value)) continue; // -p "your password"
+      if (c.quoted && spaced && placeholderPhrase(c.value)) continue; // -p "your password"
       hits.push({ kind: 'secret assignment', index: c.at, length: c.value.length, repeat: true });
     }
   }
@@ -585,9 +631,10 @@ function scan(text, projectDir) {
     const first = captured(m, 1, 3);
     const second = captured(m, 4, 6);
     if (!first || (!first.quoted && first.value.startsWith('-'))) continue; // AUTH --help
-    if (second && isPlaceholder(second.value)) continue; // AUTH default $REDIS_PASSWORD: a user name and a variable
+    // AUTH default $REDIS_PASSWORD: a plain user name and a variable, no secret on the line
+    if (second && /^\$\{?[A-Za-z_]/.test(second.value) && !first.quoted && /^[a-z][a-z0-9_-]{0,31}$/.test(first.value) && !strongWord(first.value)) continue;
     const prose = !first.quoted && sentenceWord(first.value);
-    if (first.value && !prose && !isPlaceholder(first.value)) hits.push({ kind: 'secret assignment', index: first.at, length: first.value.length });
+    if (first.value && !prose && !isPlaceholder(first.value)) hits.push({ kind: 'secret assignment', index: first.at, length: first.value.length, repeat: !second });
     if (!second || !second.value || isPlaceholder(second.value) || (!second.quoted && (sentenceWord(second.value) || second.value.startsWith('-')))) continue;
     // after a sentence word only a credential-looking word counts: "auth is required" and
     // "AUTH on redis-prod-01" are prose
@@ -595,8 +642,8 @@ function scan(text, projectDir) {
     hits.push({ kind: 'secret assignment', index: second.at, length: second.value.length, repeat: true });
   }
   for (const m of text.matchAll(URL_TOKEN)) {
-    // a long lower-case name with separators is a service account, not a token
-    if (!strongWord(m[1]) || lookalike(m[1]) || /^[a-z0-9]+(?:[-_.][a-z0-9]+)+$/.test(m[1])) continue;
+    // a name made of lower-case words and short numbers is a service account, not a token
+    if (!strongWord(m[1]) || lookalike(m[1]) || /^(?:[a-z]+|\d{1,4})(?:[-_.](?:[a-z]+|\d{1,4}))+$/.test(m[1])) continue;
     hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].indexOf(m[1]), length: m[1].length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
@@ -634,7 +681,7 @@ function scan(text, projectDir) {
     if (everyday(value)) continue;
     const prose = /[a-z]/.test(key) || m[2] !== '' || /[ \t]/.test(m[3]);
     if ((prose || /AUTH$/.test(key)) && !strongWord(value) && !(auth && value.includes(':'))) continue;
-    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(value), length: value.length });
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(value), length: value.length, repeat: true });
   }
   for (const m of text.matchAll(JSON_PAIR)) {
     const v = m[2] ?? m[3] ?? '';
@@ -646,12 +693,12 @@ function scan(text, projectDir) {
     if (isPlaceholder(v) || looksLikePath(v) || lookalike(v)) continue;
     // glued with `=` it is a command line, where any value counts; after a space it may be prose
     if (m[2] === '=' ? everyday(v) || /^[A-Z_]+$/.test(v) : !strongWord(v)) continue;
-    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length });
+    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(v), length: v.length, repeat: true });
   }
   for (const m of text.matchAll(FLAG_QUOTED)) {
     const c = captured(m, 3, 4);
     // one quoted word is covered above; several words are a passphrase unless they stand for one
-    if (!c || !/\s/.test(c.value.trim()) || isPlaceholder(c.value) || placeholderPhrase(c.value)) continue;
+    if (!c || !/\s/.test(c.value.trim()) || isPlaceholder(c.value) || (m[2] !== '=' && placeholderPhrase(c.value))) continue;
     hits.push({ kind: 'secret assignment', index: c.at, length: c.value.length, repeat: true });
   }
   for (const value of envValues(projectDir)) {

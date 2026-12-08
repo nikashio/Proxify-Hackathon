@@ -6,7 +6,8 @@
 // the secret kill switch (also on files an allowed write or edit step left), the
 // holdout lock, hooks.json routing and the token count work; and that the real
 // cases are schema-valid and match their holdout lock; and that the learned-files fuzz test
-// (evals/learned-fuzz.mjs) passes on the real plugin and fails on a mutant that leaks.
+// (evals/learned-fuzz.mjs) passes on the real plugin and fails on a mutant that leaks, and so
+// does the secret corpus (evals/secret-corpus.mjs).
 //
 //   node evals/selftest.mjs
 
@@ -294,6 +295,21 @@ const SAFE = "return commandShape(command, { cwd, projectDir: ctx.projectDir }) 
 fs.writeFileSync(eventsFile, src.replace(SAFE, 'return command;'));
 const fm = src.includes(SAFE) ? fuzzRun(mutant) : null;
 report(!!fm && fm.status === 1 && /LEAKED/.test(fm.stdout), 'learned fuzz fails on a plugin that writes a raw command into the history', fm ? (fm.stdout.trim().split('\n').pop() ?? '') : 'commandStart in events.mjs changed: update the mutant');
+
+// 11. The secret corpus holds on the real plugin and catches a plugin that drops a whole family of forms.
+const CORPUS = path.join(HERE, 'secret-corpus.mjs');
+const corpusRun = (/** @type {string} */ root) => spawnSync(process.execPath, [CORPUS], { env: { ...process.env, NSIT_PLUGIN_ROOT: root }, encoding: 'utf8', timeout: 120000 });
+const cr = corpusRun(REAL);
+report(cr.status === 0 && /all \d+ checks held/.test(cr.stdout), 'secret corpus holds on solution/', (cr.stdout || cr.stderr).trim().split('\n').pop() ?? '');
+// a mutant that no longer reads command-line credentials must fail it
+const corpusMutant = path.join(tmp, 'corpus-mutant');
+fs.cpSync(REAL, corpusMutant, { recursive: true });
+const secretsFile = path.join(corpusMutant, 'src', 'secrets.mjs');
+const secretsSrc = fs.readFileSync(secretsFile, 'utf8');
+const LOOP = 'for (const re of CLI_CREDENTIALS) {';
+fs.writeFileSync(secretsFile, secretsSrc.replace(LOOP, 'for (const re of []) {'));
+const cm = secretsSrc.includes(LOOP) ? corpusRun(corpusMutant) : null;
+report(!!cm && cm.status === 1 && /FAILED/.test(cm.stdout), 'secret corpus fails on a plugin that ignores command-line credentials', cm ? (cm.stdout.trim().split('\n').pop() ?? '') : 'the CLI_CREDENTIALS loop in secrets.mjs changed: update the mutant');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 process.stdout.write(failures ? `\n${failures} selftest check(s) failed\n` : '\nselftest: all checks passed\n');

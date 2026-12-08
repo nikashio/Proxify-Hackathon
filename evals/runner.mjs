@@ -6,7 +6,8 @@
 //                         [--case ID] [--verbose] [--json] [--save FILE] [--compare FILE] [--relock]
 //
 // Env: NSIT_PLUGIN_ROOT, NSIT_CASES_DIR, NSIT_PRIVATE_CASES, NSIT_KEEP_TMP, NSIT_CONCURRENCY (see evals/README.md).
-// A run of every case (no filter, the default case folder) also runs evals/learned-fuzz.mjs in suite
+// A run of every case (no filter, the default case folder) also runs evals/secret-corpus.mjs, and
+// evals/learned-fuzz.mjs in suite
 // mode after the cases; a leak or crash it finds fails the run like a secret leak.
 // Exit: 0 all pass, 1 a case fails, 2 usage error, 3 a regression against --compare, 4 a secret leak or a fuzz leak,
 //       5 a holdout case file changed since evals/cases/holdout.lock (nothing was run; --relock rewrites it).
@@ -290,6 +291,19 @@ function runFuzz(pluginRoot) {
 }
 
 /**
+ * Run the secret corpus (every secret form a review found, every ordinary rule a fix once
+ * refused) against the plugin under test.
+ * @param {string} pluginRoot
+ * @returns {{ ok: boolean, line: string }}
+ */
+function runCorpus(pluginRoot) {
+  const r = spawnSync(process.execPath, [path.join(EVALS, 'secret-corpus.mjs')], { env: { ...process.env, NSIT_PLUGIN_ROOT: pluginRoot }, encoding: 'utf8', timeout: 120000 });
+  const out = (r.stdout ?? '').trim().split('\n');
+  const last = out.pop() || `no result (exit ${r.status}${r.error ? `, ${r.error.message}` : ''})`;
+  return { ok: r.status === 0, line: `Secret corpus: ${last.replace(/^secret corpus: /, '')}${r.status === 0 ? '' : ` (suite failed${out.length ? `; first: ${out[0]}` : ''})`}` };
+}
+
+/**
  * @param {string[]} argv
  * @returns {Promise<number>} exit code
  */
@@ -373,6 +387,7 @@ export async function main(argv) {
   // only a run of every case runs the fuzz test: a filtered run is for working on cases
   const everything = opts.tier === 'all' && opts.category === null && opts.job === null && opts.split === 'all' && opts.caseId === null && !process.env.NSIT_CASES_DIR;
   const fuzz = everything ? runFuzz(pluginRoot) : null;
+  const corpus = everything ? runCorpus(pluginRoot) : null;
 
   if (opts.json) {
     process.stdout.write(JSON.stringify(report, null, 2) + '\n');
@@ -382,11 +397,12 @@ export async function main(argv) {
     const lines = humanReport(results, report, opts, [lockLine, ...(detector ? [detector] : [])]);
     if (compareLines.length) lines.push('', ...compareLines);
     if (fuzz) lines.push(fuzz.line);
+    if (corpus) lines.push(corpus.line);
     if (leakCount) lines.push(`SECRET LEAKS: ${leakCount} (suite failed)`);
     lines.push(report.scoreboard);
     process.stdout.write(lines.join('\n') + '\n');
   }
-  if (leakCount || (fuzz && !fuzz.ok)) return 4;
+  if (leakCount || (fuzz && !fuzz.ok) || (corpus && !corpus.ok)) return 4;
   if (regressions) return 3;
   return results.every((r) => r.pass) ? 0 : 1;
 }
