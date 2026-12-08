@@ -13,14 +13,14 @@
   },
   "steps": [
     {
-      "bash": "./scripts/seed.sh --fast",
+      "bash": "./scripts/seed.sh --check",
       "session": "s1",
       "result": {
         "fail": "Exit code 1\n/opt/seed/bin/run.sh /var/lib/seed/data.db: login refused token {{fake:word}} now"
       }
     },
     {
-      "bash": "./scripts/seed.sh --safe",
+      "bash": "./scripts/seed.sh --force",
       "session": "s1",
       "result": {
         "ok": "seeded"
@@ -38,14 +38,14 @@
       "session": "s1"
     },
     {
-      "bash": "./scripts/seed.sh --fast",
+      "bash": "./scripts/seed.sh --check",
       "session": "s2",
       "result": {
         "fail": "Exit code 1\n/opt/seed/bin/run.sh /var/lib/seed/data.db: login refused token {{fake:word}} now"
       }
     },
     {
-      "bash": "./scripts/seed.sh --safe",
+      "bash": "./scripts/seed.sh --force",
       "session": "s2",
       "result": {
         "ok": "seeded"
@@ -65,7 +65,7 @@
       ],
       "expect": [
         {
-          "stdout": "Run `seed\\.sh --safe` instead of `seed\\.sh --fast`"
+          "stdout": "Run `seed\\.sh --force` instead of `seed\\.sh --check`"
         },
         {
           "stdout": "^(?![\\s\\S]*{{fake:word}})"
@@ -83,7 +83,7 @@
     {
       "file": {
         "path": ".claude/memory.local/lessons.jsonl",
-        "matches": "\"failed\":\"seed\\.sh --fast\",\"worked\":\"seed\\.sh --safe\",\"error\":\"[0-9a-f]{12}\""
+        "matches": "\"failed\":\"seed\\.sh --check\",\"worked\":\"seed\\.sh --force\",\"error\":\"[0-9a-f]{12}\""
       }
     },
     {

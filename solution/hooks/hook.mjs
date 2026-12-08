@@ -51,7 +51,9 @@ main().catch((err) => {
     if (current) {
       const { input, ctx } = current;
       const session = typeof input.session_id === 'string' && input.session_id ? input.session_id.slice(0, 8) : 'unknown';
-      appendHistory(ctx.projectDir, [{ t: new Date().toISOString(), session, via: 'hook', event: input.hook_event_name, type: 'error', detail: `hook crashed: ${message}` }]);
+      // the message may quote input (a command, a path): only the error's class is kept
+      const kind = err instanceof Error && /^[A-Z][A-Za-z]{2,30}$/.test(err.name) ? err.name : 'Error';
+      appendHistory(ctx.projectDir, [{ t: new Date().toISOString(), session, via: 'hook', event: input.hook_event_name, type: 'error', detail: `hook crashed (${kind})` }]);
     }
   } catch { /* best effort */ }
 }).finally(() => {

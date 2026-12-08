@@ -1,0 +1,25 @@
+{
+  "id": "j4-history-details-hold-shapes",
+  "job": 4,
+  "split": "train",
+  "title": "The lesson-asked and missed history details name the two commands by their strict shapes only (an unknown script name and a flag value dropped, no error text), while the lesson check Claude reads still quotes the commands",
+  "why": "The history kept the redacted commands and the error in full, so a value no pattern recognises stayed in history.jsonl for good.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"build\": \"tsc -p .\" } }\n" },
+    "git": []
+  },
+  "steps": [
+    { "bash": "npm run buidl --token cartvalueone", "result": { "fail": "Exit code 1\nnpm error missing script buidl near cartvaluetwo" } },
+    { "bash": "npm run build --token cartvalueone", "result": { "ok": "built" }, "expect": [
+      { "context": "Lesson check: `npm run buidl --token" }
+    ] },
+    { "stop": { "last": "Built." }, "expect": [
+      { "history": { "type": "^lesson-asked$", "detail": "^`npm run --token` failed, then `npm run build --token` worked$" } },
+      { "history": { "type": "^missed$", "detail": "^lesson not saved: `npm run --token` failed, then `npm run build --token` worked$" } },
+      { "noHistory": { "detail": "buidl|missing script|cartvalue" } }
+    ] }
+  ],
+  "expect": [
+    { "file": { "path": ".claude/memory.local/history.jsonl", "notMatches": "cartvalue" } }
+  ]
+}

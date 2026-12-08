@@ -18,10 +18,10 @@
     { "cli": ["proposals"], "expect": [{ "stdout": "no unsaved rules waiting" }] },
     { "sessionEnd": { "reason": "logout" }, "session": "s2" },
     { "bash": "gh pr create --fill", "session": "s3", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
-      { "context": "^Before you run it: `gh pr --fill` failed with the same error in 2 earlier sessions here, last on \\d{4}-\\d\\d-\\d\\d\\. Do not retry it unchanged; change the approach or tell the user\\.$" },
+      { "context": "^Before you run it: `gh pr create --fill` failed with the same error in 2 earlier sessions here, last on \\d{4}-\\d\\d-\\d\\d\\. Do not retry it unchanged; change the approach or tell the user\\.$" },
       { "decision": "none" },
       { "noContext": "also failed" },
-      { "notice": "warned: gh pr --fill failed the same way in 2 earlier sessions" },
+      { "notice": "warned: gh pr create --fill failed the same way in 2 earlier sessions" },
       { "notice": "suggested a rule from a failure: /never-say-it-twice:review" }
     ] },
     { "bash": "gh pr create --fill", "session": "s3", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" }, "expect": [
@@ -29,11 +29,11 @@
       { "noNotice": "suggested" }
     ] },
     { "cli": ["proposals", "--json"], "expect": [
-      { "stdout": "^\\[\\{\"id\":\"p-8928fd5\",\"text\":\"Do not retry `gh pr --fill` unchanged: it keeps failing here with the same error\\.\"[^\\]]*\"source\":\"seen in 3 sessions\"\\}\\]$" }
+      { "stdout": "^\\[\\{\"id\":\"p-[0-9a-f]+\",\"text\":\"Do not retry `gh pr create --fill` unchanged: it keeps failing here with the same error\\.\"[^\\]]*\"source\":\"seen in 3 sessions\"\\}\\]$" }
     ] }
   ],
   "expect": [
-    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"tool\":\"Bash\",\"shape\":\"gh pr --fill\",\"error\":\"[0-9a-f]{12}\"" } },
+    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"tool\":\"Bash\",\"shape\":\"gh pr create --fill\",\"error\":\"[0-9a-f]{12}\"" } },
     { "file": { "path": ".claude/memory.local/failures.jsonl", "notMatches": "account|pull requests" } }
   ]
 }

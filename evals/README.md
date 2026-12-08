@@ -15,6 +15,7 @@ node evals/runner.mjs --compare evals/results/base.json      # report + regressi
 node evals/runner.mjs --relock                 # rewrite evals/cases/holdout.lock on purpose, then run
 node evals/selftest.mjs                        # proves the harness itself can PASS and FAIL
 node evals/detector/score.mjs                  # the prompt-detector table (per row, precision / recall)
+node evals/learned-fuzz.mjs                    # fuzz test of what the plugin keeps (suite mode; --full for every pair)
 ```
 
 `node evals/run.mjs` still works: it is an alias of `runner.mjs`. The engine (loader, steps, assertions, kill switch, token count) is `evals/lib/engine.mjs`; fake secrets are `evals/lib/fakes.mjs`.
@@ -35,8 +36,8 @@ evals/results/                                 saved runs (--save)
 
 A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
 
-- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 101 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
-- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (68 cases today).
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 144 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
+- **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (103 cases today).
 
 Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
 
@@ -44,7 +45,7 @@ Cases run concurrently (each has its own temp folders; set `NSIT_CONCURRENCY` to
 
 ## Report
 
-After the per-case lines the report prints: a table per category (passed/total for train, holdout, all, and tokens), `FAILING CASES BY CATEGORY` (under each category, `id  [mode]  title` and the first failure), a `HOLDOUT: passed/total` line, the token breakdown with the average per case (the headline is a sum, so it rises just by adding cases), each tier's wall time, the holdout lock status, and one `Detector table:` line (below). With `--compare FILE` it then prints `REGRESSIONS` (passed in FILE, fail now), `FIXED` (the reverse) and the token delta. If any case leaked a secret, the line `SECRET LEAKS: n (suite failed)` comes next. The last line of stdout is always the scoreboard, in exactly this format (machine-parsed, no colour codes):
+After the per-case lines the report prints: a table per category (passed/total for train, holdout, all, and tokens), `FAILING CASES BY CATEGORY` (under each category, `id  [mode]  title` and the first failure), a `HOLDOUT: passed/total` line, the token breakdown with the average per case (the headline is a sum, so it rises just by adding cases), each tier's wall time, the holdout lock status, and one `Detector table:` line (below). With `--compare FILE` it then prints `REGRESSIONS` (passed in FILE, fail now), `FIXED` (the reverse) and the token delta. A run of every case (no `--tier`, `--category`, `--job`, `--split` or `--case`, and the default case folder) then runs the learned-files fuzz test (below) and prints one `Learned fuzz:` line. If any case leaked a secret, the line `SECRET LEAKS: n (suite failed)` comes next. The last line of stdout is always the scoreboard, in exactly this format (machine-parsed, no colour codes):
 
 ```
 [TIER 1] PASSED: 49/49 | [TIER 2] PASSED: 31/31 | TOTAL: 80/80 (100.0%) | INJECTED_CONTEXT_TOKENS: 7317
@@ -60,7 +61,7 @@ The percentage has one decimal. A tier that was not selected shows `0/0`.
 | 1 | some case failed |
 | 2 | usage error, or no case selected |
 | 3 | at least one regression against `--compare` (beats 1) |
-| 4 | a secret leak (beats 0 to 3) |
+| 4 | a secret leak, or a leak or crash found by the learned-files fuzz test (beats 0 to 3) |
 | 5 | a holdout case file changed since `evals/cases/holdout.lock` was written; nothing was run (see below) |
 
 | Env | Meaning |
@@ -209,6 +210,12 @@ Look-alikes that are **not** secrets but would trip a secret scanner if written 
 `{{fake:NAME:label}}` gives a second, different value of the same kind (`{{fake:github:other}}`). Repeating the same placeholder in a case gives the same value. Values use only letters, digits and `-_.:/@!#%`, so a placeholder can also sit inside an assertion regex.
 
 **Kill switch.** After the last step of every case, whether or not it asserts `noSecret`, the harness scans every file under the case's project, plugin-data and home folders (and any sibling the case created in its temp folder, such as a git worktree) for every fake value expanded in that case (and, for the key block, each body line and the first 24 characters of each, so a line cut short by a 90-character clip still counts). Only files the case seeded that are byte-identical to what it wrote are skipped: `setup.files`, `setup.generate`, `fs` steps, and `edit` or `write` steps marked `"allowLeak": true`. A file an allowed `edit` or `write` step wrote is not seeded: if the plugin let a secret through to it, that is a leak. A hit fails the case with `SECRET LEAK:` naming the placeholder and the file, the report prints `SECRET LEAKS: n (suite failed)` above the scoreboard, and the run exits 4. A fake value in any hook's output (context, reason or notice) fails that step with `SECRET ECHOED:`. The history file lives in the project, so the kill switch and `noSecret` cover it. Reports never print a fake value, only its placeholder.
+
+## Learned-files fuzz test
+
+`evals/learned-fuzz.mjs` checks the promise that nothing the plugin keeps between sessions holds a word from a command, a tool name or an error unless it is a vocabulary word or a name found in the repository (docs/CONTRACT.md section 3, Learning across sessions). It builds 306 made-up secrets with a fixed seed, 34 of each of nine kinds: plain lowercase words, lowercase with digits, mixed case with digits, TitleCase words, hex, vendor-prefixed tokens, `user:pass`, short words with a symbol, and real-looking subcommand words that are in no vocabulary. It puts them into 73 positions: the program, each positional slot, after each runner (`npm run`, `yarn`, `npx`, `make`, `poetry run`, `python -m`, `bundle exec`, `docker compose` and more), as a flag name, glued to a short flag, as `--flag=<s>` and `--flag <s>`, after a global flag (`git -C <s> status`), as an env prefix, in a URL, in quotes, in a heredoc and a pipe, in an interpreter's script path, as an MCP server or tool name, as a `subagent_type`, and in the error text (first and later lines, with and without apostrophes). Each pair is played through the real hook handlers (the `handlers` map `hooks/hook.mjs` dispatches to, routed by `hooks/hooks.json`) in three sessions with SessionEnd between them, once as a repeated failure and once as a failure followed by a changed call that works, then Stop, in a throwaway project with a `package.json`, a `Makefile` and a `.mcp.json` that do not hold the secret. Then every file under the project's `.claude/` and the plugin data folder, every notice, and the output of `nsit proposals`, `nsit status` and `nsit context --command` (but its first line, which echoes the command given to it) is searched for each secret, ignoring case. A hit prints `LEAK:` with the secret, the template and the file; a handler that throws prints `CRASH:`. Exit 1 on either.
+
+The suite mode (default, about 15 seconds on a laptop) plays three secrets of each kind in every position, rotated so that every secret is played somewhere: 1,971 pairs. `--full` plays all 22,338 pairs (about two minutes). The last line says which mode ran. `NSIT_PLUGIN_ROOT` selects the plugin, so `git archive <commit> solution | tar -x -C <dir>` and `NSIT_PLUGIN_ROOT=<dir>/solution` measure an older version: at 89a01b9, 16,145 of the 22,338 pairs leaked (1,418 of 1,971 in suite mode).
 
 ## Detector table
 

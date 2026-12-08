@@ -1,0 +1,30 @@
+{
+  "id": "j4-learned-interpreter-scripts-apart",
+  "job": 4,
+  "split": "train",
+  "title": "node scripts/a.mjs and node scripts/b.mjs failing in two sessions are two shapes (interpreter plus script file), so node evals/runner.mjs in a third session gets no warning; a script that does not exist gives no shape",
+  "why": "Every node script shared the shape node, so two unrelated scripts failing told Claude not to retry a third one.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      "scripts/a.mjs": "process.exit(1);\n",
+      "scripts/b.mjs": "process.exit(1);\n",
+      "evals/runner.mjs": "console.log('ok');\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "bash": "node scripts/a.mjs", "session": "s1", "result": { "fail": "Exit code 1\nthe seed data could not be loaded here" } },
+    { "sessionEnd": { "reason": "logout" }, "session": "s1" },
+    { "bash": "node scripts/b.mjs", "session": "s2", "result": { "fail": "Exit code 1\nthe seed data could not be loaded here" } },
+    { "bash": "node scripts/{{fake:word}}.mjs", "session": "s2", "result": { "fail": "Exit code 1\nthe seed data could not be loaded here" } },
+    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
+    { "bash": "node evals/runner.mjs", "session": "s3", "result": { "ok": "ok" }, "expect": [{ "contextTokensMax": 0 }] }
+  ],
+  "expect": [
+    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"node a\\.mjs\"" } },
+    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"node b\\.mjs\"" } },
+    { "file": { "path": ".claude/memory.local/failures.jsonl", "notMatches": "\"shape\":\"node\"" } },
+    { "noSecret": "{{fake:word}}" }
+  ]
+}

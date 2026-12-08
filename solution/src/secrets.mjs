@@ -21,22 +21,22 @@ export const REDACTED = '[redacted]';
 /** Token shapes. Each regex matches the secret itself (global flag required). */
 const TOKEN_PATTERNS = [
   /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g,
-  /\b(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/g, // payment provider keys
-  /\bwhsec_[A-Za-z0-9]{16,}/g,
-  /\bsk-[A-Za-z0-9_-]{20,}/g, // sk- style API keys
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/g, // GitHub tokens
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bglpat-[A-Za-z0-9_-]{20,}/g, // GitLab
-  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g, // AWS access key id
-  /\bpypi-AgE[A-Za-z0-9_-]{50,}/g, // PyPI upload token
-  /\brubygems_[0-9a-f]{48}\b/g, // RubyGems key
-  /\bxox[abposr]-[A-Za-z0-9-]{10,}/g, // Slack
-  /\bxapp-[A-Za-z0-9-]{10,}/g,
-  /\bAIza[0-9A-Za-z_-]{30,}/g, // Google API key
-  /\bnpm_[A-Za-z0-9]{30,}/g,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
-  /\bsb_secret_[A-Za-z0-9_-]{10,}/g, // Supabase secret key
-  /\bpat-[a-z]{2,4}\d?-[A-Za-z0-9-]{20,}/g, // regional private app tokens
+  /(?<![A-Za-z0-9])(?:sk|rk|pk)_(?:live|test)_[A-Za-z0-9]{10,}/g, // payment provider keys
+  /(?<![A-Za-z0-9])whsec_[A-Za-z0-9]{16,}/g,
+  /(?<![A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/g, // sk- style API keys
+  /(?<![A-Za-z0-9])gh[pousr]_[A-Za-z0-9]{20,}/g, // GitHub tokens
+  /(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{20,}/g,
+  /(?<![A-Za-z0-9])glpat-[A-Za-z0-9_-]{20,}/g, // GitLab
+  /(?<![A-Za-z0-9])(?:AKIA|ASIA)[0-9A-Z]{16}(?![A-Za-z0-9])/g, // AWS access key id
+  /(?<![A-Za-z0-9])pypi-AgE[A-Za-z0-9_-]{50,}/g, // PyPI upload token
+  /(?<![A-Za-z0-9])rubygems_[0-9a-f]{48}(?![A-Za-z0-9])/g, // RubyGems key
+  /(?<![A-Za-z0-9])xox[abposr]-[A-Za-z0-9-]{10,}/g, // Slack
+  /(?<![A-Za-z0-9])xapp-[A-Za-z0-9-]{10,}/g,
+  /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{30,}/g, // Google API key
+  /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{30,}/g,
+  /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
+  /(?<![A-Za-z0-9])sb_secret_[A-Za-z0-9_-]{10,}/g, // Supabase secret key
+  /(?<![A-Za-z0-9])pat-[a-z]{2,4}\d?-[A-Za-z0-9-]{20,}/g, // regional private app tokens
 ];
 
 /** Command-line credentials. Group 1 is the secret value. */

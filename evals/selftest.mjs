@@ -5,7 +5,8 @@
 // FAILs what should fail, for the right reason; that the scoreboard, --compare,
 // the secret kill switch (also on files an allowed write or edit step left), the
 // holdout lock, hooks.json routing and the token count work; and that the real
-// cases are schema-valid and match their holdout lock.
+// cases are schema-valid and match their holdout lock; and that the learned-files fuzz test
+// (evals/learned-fuzz.mjs) passes on the real plugin and fails on a mutant that leaks.
 //
 //   node evals/selftest.mjs
 
@@ -274,6 +275,22 @@ for (let j = 1; j <= 6; j++) {
   const ok = rs.filter((c) => c.spec.split === 'train').length >= 2 && rs.filter((c) => c.spec.split === 'holdout').length >= 1;
   report(ok, `job ${j} has at least 2 train and 1 holdout case`, `${rs.length} cases`);
 }
+
+// 10. The learned-files fuzz test passes on the real plugin and catches a plugin that keeps a raw command.
+const FUZZ = path.join(HERE, 'learned-fuzz.mjs');
+const REAL = path.join(HERE, '..', 'solution');
+const fuzzRun = (/** @type {string} */ root) => spawnSync(process.execPath, [FUZZ], { env: { ...process.env, NSIT_PLUGIN_ROOT: root }, encoding: 'utf8', timeout: 300000 });
+const fz = fuzzRun(REAL);
+report(fz.status === 0 && /none leaked \(.*suite mode/.test(fz.stdout), 'learned fuzz (suite mode) finds no leak in solution/', (fz.stdout || fz.stderr).trim().split('\n').pop() ?? '');
+// a mutant whose "failed 3 times" history detail quotes the raw command must be caught
+const mutant = path.join(tmp, 'mutant');
+fs.cpSync(REAL, mutant, { recursive: true });
+const eventsFile = path.join(mutant, 'src', 'events.mjs');
+const src = fs.readFileSync(eventsFile, 'utf8');
+const SAFE = "return commandShape(command, { cwd, projectDir: ctx.projectDir }) ?? 'a command';";
+fs.writeFileSync(eventsFile, src.replace(SAFE, 'return command;'));
+const fm = src.includes(SAFE) ? fuzzRun(mutant) : null;
+report(!!fm && fm.status === 1 && /LEAKED/.test(fm.stdout), 'learned fuzz fails on a plugin that writes a raw command into the history', fm ? (fm.stdout.trim().split('\n').pop() ?? '') : 'commandStart in events.mjs changed: update the mutant');
 
 fs.rmSync(tmp, { recursive: true, force: true });
 process.stdout.write(failures ? `\n${failures} selftest check(s) failed\n` : '\nselftest: all checks passed\n');

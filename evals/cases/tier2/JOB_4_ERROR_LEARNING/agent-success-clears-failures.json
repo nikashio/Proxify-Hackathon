@@ -1,0 +1,31 @@
+{
+  "id": "j4-agent-success-clears-failures",
+  "job": 4,
+  "split": "train",
+  "title": "An Agent call that fails in two sessions and then works clears its recorded failures: the next session gets no warning before the same delegation",
+  "why": "A delegation that was fixed kept being warned about, because only a working Bash command cleared its failures.",
+  "setup": {
+    "files": {
+      "package.json": "{\"name\":\"shop\"}\n",
+      ".claude/agents/shop-deployer.md": "---\nname: shop-deployer\ndescription: Deploys the shop to staging\n---\nDeploy the shop with the release script.\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "hook": "PostToolUseFailure", "session": "s1", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop" }, "error": "Agent shop-deployer failed: the release script exited 1 before the upload" } },
+    { "hook": "SessionEnd", "session": "s1", "input": { "reason": "logout" } },
+    { "hook": "PostToolUseFailure", "session": "s2", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop" }, "error": "Agent shop-deployer failed: the release script exited 1 before the upload" } },
+    { "hook": "SessionEnd", "session": "s2", "input": { "reason": "logout" } },
+    { "hook": "PostToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop" }, "tool_response": { "content": "Deployed." } }, "expect": [
+      { "contextTokensMax": 0 },
+      { "noNotice": "." }
+    ] },
+    { "hook": "SessionEnd", "session": "s3", "input": { "reason": "logout" } },
+    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop again" } }, "expect": [
+      { "contextTokensMax": 0 }
+    ] }
+  ],
+  "expect": [
+    { "file": { "path": ".claude/memory.local/failures.jsonl", "notMatches": "shop-deployer" } }
+  ]
+}

@@ -1,7 +1,7 @@
 // @ts-check
 // Session scratch: `$CLAUDE_PLUGIN_DATA/<session_id>/`, never inside the project.
-// Everything stored here is redacted by the caller before it is written.
-// Deleted at SessionEnd.
+// Everything stored here is redacted by the caller before it is written. Deleted at SessionEnd; a session that never ended is removed by a
+// later SessionStart once it has not changed for a day (`removeStaleSessions`).
 //
 // Hooks of one session run in parallel (Claude Code fires PreToolUse for every tool
 // call of a turn at once), so the state is never rewritten as a whole: each hook
@@ -20,7 +20,7 @@ import { writeAtomic } from './store.mjs';
  * @property {string} [id]     unique per failure, so a parallel hook can mark it used
  * @property {number} seq      tool-call counter value when it failed
  * @property {string} command  redacted
- * @property {string} error    redacted, short
+ * @property {string} [error]  redacted, short: for the lesson check of this session only
  * @property {string} [key]    error hash (learned.mjs `errorKey`): 12 hex characters, no error text
  * @property {boolean} [used]  a lesson was already asked for
  */
@@ -320,4 +320,41 @@ export function saveState(dataDir, sessionId, state) {
  */
 export function deleteState(dataDir, sessionId) {
   fs.rmSync(sessionDir(dataDir, sessionId), { recursive: true, force: true });
+}
+
+/** A session folder untouched for this long belongs to a session that never reached SessionEnd. */
+export const STALE_SESSION_MS = 24 * 3600 * 1000;
+/** The only files a session folder holds: a folder with anything else was not made here. */
+const OWN_FILES = new Set([LOG, SNAPSHOT]);
+
+/**
+ * Remove the scratch folders of other sessions that have not been modified for a day. Only
+ * direct subfolders of the data folder that hold nothing but this module's own files, never
+ * a symlink, never the current session's. Never throws.
+ * @param {string} dataDir
+ * @param {string} currentSessionId
+ * @param {number} [maxAgeMs]
+ * @param {number} [now]
+ * @returns {void}
+ */
+export function removeStaleSessions(dataDir, currentSessionId, maxAgeMs = STALE_SESSION_MS, now = Date.now()) {
+  try {
+    const current = sessionDir(dataDir, currentSessionId);
+    for (const e of fs.readdirSync(dataDir, { withFileTypes: true })) {
+      if (!e.isDirectory() || e.isSymbolicLink()) continue;
+      const dir = path.join(dataDir, e.name);
+      if (dir === current) continue;
+      const st = fs.lstatSync(dir);
+      if (!st.isDirectory()) continue;
+      const files = fs.readdirSync(dir, { withFileTypes: true });
+      if (!files.every((f) => f.isFile() && OWN_FILES.has(f.name))) continue;
+      let newest = st.mtimeMs;
+      for (const f of files) newest = Math.max(newest, fs.lstatSync(path.join(dir, f.name)).mtimeMs);
+      if (now - newest < maxAgeMs) continue;
+      for (const f of files) fs.unlinkSync(path.join(dir, f.name));
+      fs.rmdirSync(dir);
+    }
+  } catch {
+    // best effort: a folder in use or unreadable stays
+  }
 }

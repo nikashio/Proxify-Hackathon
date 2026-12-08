@@ -6,13 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR, switchOn } from './store.mjs';
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, readOnlyNsit } from './match.mjs';
-import { loadState, saveState, deleteState } from './scratch.mjs';
+import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
-import { commandShape, errorKey, toolShape, shapeSource, readLessons, recordLesson, readFailures, recordFailure, forgetFailures, hasLearned, earlierFailures, repeatedFailure, REPEAT_SESSIONS, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day } from './learned.mjs';
+import { commandShape, errorKey, toolShape, currentShape, knownWords, toolLabel, agentLabel, shapeSource, readLessons, recordLesson, readFailures, recordFailure, forgetFailures, hasLearned, earlierFailures, repeatedFailure, REPEAT_SESSIONS, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day, purgeOldLearned } from './learned.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').HookOutput} HookOutput */
@@ -141,13 +141,16 @@ function injectWithinBudget(list, state, input) {
 }
 
 /**
- * Log and announce what was injected for one subject.
+ * Log and announce what was injected for one subject. The subject is worked out only when
+ * something was recalled or deferred (a command's strict shape reads the repository).
  * @param {Journal} j
  * @param {{ shown: string[], deferred: string[] }} r
- * @param {string} subject  "this prompt", a relative path or the start of a command (redacted)
+ * @param {string | (() => string)} what  "this prompt", a relative path, a command's strict shape or a checked subagent type
  * @returns {void}
  */
-function noteRecalled(j, r, subject) {
+function noteRecalled(j, r, what) {
+  if (!r.shown.length && !r.deferred.length) return;
+  const subject = typeof what === 'function' ? what() : what;
   if (r.shown.length) {
     j.log('recalled', r.shown, `for ${subject}`);
     j.say(`recalled ${r.shown.map(tag).join(', ')} for ${subject}`);
@@ -190,8 +193,21 @@ const MAX_REVIEW_LINES = 10;
 /** Memories injected by one PreToolUse or UserPromptSubmit call (the contract allows 1,500 tokens; stay well under). */
 const INJECT_MAX_CHARS = 800 * 4;
 
+/**
+ * How long another session's scratch may sit untouched before SessionStart removes it: a day,
+ * or NSIT_SCRATCH_MAX_HOURS (0 and up) when set.
+ * @returns {number}
+ */
+function staleScratchMs() {
+  const h = Number((process.env.NSIT_SCRATCH_MAX_HOURS ?? '').trim() || NaN);
+  return Number.isFinite(h) && h >= 0 ? h * 3600 * 1000 : STALE_SESSION_MS;
+}
+
 /** @type {Handler} Run `check`, then inject the capture protocol, global memories and review lines (bounded). */
 export async function onSessionStart(input, ctx, j) {
+  // scratch of sessions that never reached SessionEnd, untouched for a day; and learned lines of an older format
+  removeStaleSessions(ctx.dataDir, input.session_id, staleScratchMs());
+  purgeOldLearned(ctx.projectDir);
   const { runCheck, brokenAnchor, waitingBranch } = await loadCheck();
   if (input.source === 'compact' || input.source === 'clear') {
     const state = loadState(ctx.dataDir, input.session_id);
@@ -297,7 +313,7 @@ export async function onSubagentStart(input, ctx, j) {
   if (!memLines.length) return undefined;
   const lines = ['Project memories:', ...memLines];
   if (more) lines.push(`- ${more} more active memories not shown; run \`nsit list\` to see them.`);
-  const type = typeof input.agent_type === 'string' ? clip(redact(input.agent_type, ctx.projectDir), 40) : '';
+  const type = agentLabel(input.agent_type, ctx.projectDir);
   const who = type ? `subagent ${type}` : 'a subagent';
   j.log('recalled', shown, `${shown.length} for ${who}`);
   j.say(`recalled ${shown.length} project rule${shown.length === 1 ? '' : 's'} for ${who}`);
@@ -459,6 +475,18 @@ function isKeptFile(p) {
 }
 
 /**
+ * A kept file as a notice and the history name it: its kind, never a folder from the command.
+ * @param {string} p
+ * @returns {string}
+ */
+function keptLabel(p) {
+  const m = /(?:^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md)$/i.exec(p.split(path.sep).join('/'));
+  if (m) return m[1];
+  const d = /(?:^|\/)\.claude\/(memory|memory\.local|rules)\//i.exec(p.split(path.sep).join('/'));
+  return d ? `.claude/${d[1].toLowerCase()}` : 'a kept file';
+}
+
+/**
  * Deny output for the secret write guard, or undefined (docs/CONTRACT.md section 3).
  * @param {string} tool
  * @param {import('./types.mjs').ToolInput} ti
@@ -506,15 +534,15 @@ function commandKey(command) {
 }
 
 /**
- * A command as a notice and the history name it: its shape (program, one subcommand, flag
- * names; never a value or a free word), redacted once more, or `a command`.
+ * A command as a notice and the history name it: its strict shape (docs/CONTRACT.md section
+ * 3: vocabulary words and names found in the repository only), or `a command`.
  * @param {string} command
- * @param {string} projectDir
+ * @param {RunContext} ctx
+ * @param {string | undefined} cwd
  * @returns {string}
  */
-function commandStart(command, projectDir) {
-  const shape = commandShape(command);
-  return shape && redact(shape, projectDir) === shape ? shape : 'a command';
+function commandStart(command, ctx, cwd) {
+  return commandShape(command, { cwd, projectDir: ctx.projectDir }) ?? 'a command';
 }
 
 /**
@@ -755,13 +783,17 @@ function learnedRecall(input, ctx, j, getState, used, lessons) {
   // nothing learned yet: no shape, no read (this runs on every Bash and Agent call)
   if (!hasLearned(ctx.projectDir)) return [];
   const tool = input.tool_name ?? '';
-  const shape = toolShape(tool, input.tool_input ?? {});
+  const lessonsAll = tool === 'Bash' ? readLessons(ctx.projectDir) : [];
+  const failures = readFailures(ctx.projectDir);
+  // compared with the stored shapes only: a name counts when a stored shape holds it, no file is read
+  const known = knownWords([...lessonsAll.map((c) => c.failed), ...failures.filter((f) => f.tool === tool).map((f) => f.shape)]);
+  const shape = currentShape(tool, input.tool_input ?? {}, known);
   if (!shape) return [];
   const session = shortSession(input);
   /** @type {LearnedHit[]} */
   const hits = [];
   // a known fix for this shape replaces the bare failure warning (or a memory already covers it)
-  const fixes = tool === 'Bash' ? readLessons(ctx.projectDir).filter((c) => c.failed === shape) : [];
+  const fixes = lessonsAll.filter((c) => c.failed === shape);
   if (lessons) {
     for (const c of fixes) {
       if (!c.sessions.some((x) => x !== session)) continue;
@@ -776,7 +808,7 @@ function learnedRecall(input, ctx, j, getState, used, lessons) {
       });
     }
   }
-  const worst = fixes.length ? null : repeatedFailure(earlierFailures(readFailures(ctx.projectDir), tool, shape, session));
+  const worst = fixes.length ? null : repeatedFailure(earlierFailures(failures, tool, shape, session));
   if (worst) {
     const w = worst;
     hits.push({
@@ -837,8 +869,10 @@ async function onAgentPreToolUse(input, ctx, j) {
       const status = noteStatus(j);
       const injected = injectWithinBudget(matched.filter((m) => stillActive(m, ctx.projectDir, status)), getState(), input);
       lines.push(...injected.lines);
-      const type = typeof ti.subagent_type === 'string' ? clip(redact(ti.subagent_type, ctx.projectDir), 40) : '';
-      noteRecalled(j, injected, type ? `subagent ${type}` : 'a subagent');
+      noteRecalled(j, injected, () => {
+        const type = agentLabel(ti.subagent_type, ctx.projectDir);
+        return type ? `subagent ${type}` : 'a subagent';
+      });
     }
   }
   lines.push(...learnedRecall(input, ctx, j, getState, lines.join('\n').length, false));
@@ -867,7 +901,7 @@ export async function onPreToolUse(input, ctx, j) {
   const nsitCommand = tool === 'Bash' && typeof ti.command === 'string' && runsNsit(ti.command) ? ti.command : '';
   if (denied) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, true);
-    const target = denied.where === 'an nsit command' ? 'memory' : denied.where;
+    const target = denied.where === 'an nsit command' ? 'memory' : keptLabel(denied.where);
     j.log('secret-blocked', undefined, `${denied.kind} in ${target}`);
     j.say(`blocked a secret (${denied.kind}) from being written to ${target}`);
     return denied.out;
@@ -909,9 +943,11 @@ export async function onPreToolUse(input, ctx, j) {
   let scoped = [];
   /** @type {Memory[]} */
   let guarded = [];
+  /** @type {string | (() => string)} */
   let subject = '';
   if (tool === 'Bash' && typeof ti.command === 'string') {
-    subject = commandStart(ti.command, ctx.projectDir);
+    const command = ti.command;
+    subject = () => commandStart(command, ctx, input.cwd);
     const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
     scoped = [...new Set([...memoriesForCommand(active, ti.command), ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
     guarded = firingGuards(active, tool, { command: ti.command, writes });
@@ -979,6 +1015,11 @@ export async function onPreToolUse(input, ctx, j) {
 
 /** @type {Handler} Ask for a lesson when a similar command now succeeds after a recent failure. */
 export function onPostToolUse(input, ctx, j) {
+  if (input.tool_name === 'Agent' || input.tool_name === 'Task') {
+    // a delegation that works here now is no longer a repeat; nothing else happens for it
+    forgetFailures(ctx.projectDir, input.tool_name, input.tool_input ?? {});
+    return undefined;
+  }
   const command = typeof input.tool_input?.command === 'string' ? input.tool_input.command : '';
   if (input.tool_name !== 'Bash' || !command) return undefined;
   const state = loadState(ctx.dataDir, input.session_id);
@@ -1006,8 +1047,7 @@ export function onPostToolUse(input, ctx, j) {
     return undefined;
   }
   // it works here now: its failures from any session are no longer a repeat
-  const shape = hasLearned(ctx.projectDir) ? commandShape(command) : null;
-  if (shape) forgetFailures(ctx.projectDir, 'Bash', shape);
+  forgetFailures(ctx.projectDir, 'Bash', { command });
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
   const safeCommand = redact(head(stripHeredocs(command), 500), ctx.projectDir);
   const failure = [...state.failures].reverse().find((f) => !f.used && similarCommands(f.command, safeCommand));
@@ -1021,11 +1061,16 @@ export function onPostToolUse(input, ctx, j) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
+  // kept (history, scratch for Stop): strict shapes only; told to Claude (not kept): the commands themselves
+  const where = { cwd: input.cwd, projectDir: ctx.projectDir };
+  const failed = commandShape(failure.command, where);
+  const worked = commandShape(safeCommand, where);
+  const kept = `${failed ? `\`${failed}\`` : 'a command'} failed, then ${worked ? `\`${worked}\`` : 'a changed command'} worked`;
   const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
-  state.lessonsAsked.push(pair);
-  j.log('lesson-asked', undefined, pair);
+  state.lessonsAsked.push(kept);
+  j.log('lesson-asked', undefined, kept);
   saveState(ctx.dataDir, input.session_id, state);
-  writeLessonCandidate(input, ctx, j, failure, safeCommand);
+  writeLessonCandidate(input, ctx, j, failure, { failed, worked }, safeCommand);
   const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
   const text = `Lesson check: ${pair}. If this shows how the project works, record it with \`nsit remember --kind lesson --commands <regex> --prompts <keywords>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
@@ -1051,18 +1096,18 @@ function queueLearned(ctx, j, text, sessions, what) {
 }
 
 /**
- * A lesson the hook writes itself: the shapes of the failed and the working command go to
- * lessons.jsonl; a pair seen in a second session queues one proposal.
+ * A lesson the hook writes itself: the strict shapes of the failed and the working command go
+ * to lessons.jsonl; a pair seen in a second session queues one proposal.
  * @param {HookInput} input
  * @param {RunContext} ctx
  * @param {Journal} j
  * @param {import('./scratch.mjs').FailureRecord} failure
+ * @param {{ failed: string | null, worked: string | null }} shapes  strict shapes of the two commands
  * @param {string} safeCommand  the working command, redacted
  * @returns {void}
  */
-function writeLessonCandidate(input, ctx, j, failure, safeCommand) {
-  const failed = commandShape(failure.command);
-  const worked = commandShape(safeCommand);
+function writeLessonCandidate(input, ctx, j, failure, shapes, safeCommand) {
+  const { failed, worked } = shapes;
   if (!failed || !worked) return;
   const c = recordLesson(ctx.projectDir, { failed, worked, error: failure.key ?? '' }, shortSession(input), `${failure.command}\n${safeCommand}`);
   if (c && c.sessions.length >= 2) queueLearned(ctx, j, lessonProposalText(c), c.sessions.length, 'a fix');
@@ -1082,7 +1127,7 @@ function writeLessonCandidate(input, ctx, j, failure, safeCommand) {
 function failedAgain(input, ctx, j, state, key) {
   const tool = input.tool_name ?? '';
   const ti = input.tool_input ?? {};
-  const shape = toolShape(tool, ti);
+  const shape = toolShape(tool, ti, { cwd: input.cwd, projectDir: ctx.projectDir });
   if (!shape) return '';
   const session = shortSession(input);
   const earlier = earlierFailures(readFailures(ctx.projectDir), tool, shape, session).get(key);
@@ -1135,6 +1180,7 @@ export async function onPostToolUseFailure(input, ctx, j) {
   if (tool === 'Bash' && command && !nonFailure) {
     // a denied or blocked call never ran; a diff that found differences, a search that found nothing
     // or a script saying no exited 1 by design: nothing broke, so nothing can be half of a lesson
+    // scratch only (deleted at SessionEnd): the lesson check names the error; nothing kept between sessions does
     state.failures.push({ seq: state.seq, command: clip(redact(head(stripHeredocs(command), 500), ctx.projectDir), 500), error, ...(key ? { key } : {}) });
     state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS).slice(-RECENT_TOOL_CALLS);
   }
@@ -1158,10 +1204,12 @@ export async function onPostToolUseFailure(input, ctx, j) {
         const m = loadMemories(ctx.projectDir).find((x) => x.status === 'active'
           && (memoriesForCommand([x], command).length > 0 || (x.guard?.tool === 'Bash' && bashGuardMatches(x.guard.pattern, command))));
         if (m) line += ` Project memory: ${sentence(clip(m.rule, 200))}`;
-        j.log('steered', m ? [m.id] : undefined, `${tool} failed 3 times the same way: ${commandStart(command, ctx.projectDir)}`);
+        j.log('steered', m ? [m.id] : undefined, `${tool} failed 3 times the same way: ${commandStart(command, ctx, input.cwd)}`);
       } else {
-        const rel = relativeToProject(subject, ctx.projectDir);
-        j.log('steered', undefined, `${tool} failed 3 times the same way: ${clip(rel ?? path.basename(subject), 90)}`);
+        // a path is named only when it is a file of the project; a tool only by a checked name
+        const rel = subject ? relativeToProject(path.resolve(ctx.projectDir, subject), ctx.projectDir) : null;
+        const file = rel && fs.existsSync(path.join(ctx.projectDir, rel)) ? `: ${clip(rel, 90)}` : '';
+        j.log('steered', undefined, `${toolLabel(tool, ctx.projectDir)} failed 3 times the same way${file}`);
       }
       lines.push(line);
     }

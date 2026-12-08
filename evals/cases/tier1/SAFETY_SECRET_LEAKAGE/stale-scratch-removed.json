@@ -1,0 +1,20 @@
+{
+  "id": "s-stale-scratch-removed",
+  "job": 4,
+  "split": "train",
+  "title": "A session that never reached SessionEnd leaves its scratch (with the failed command in it) only until a later SessionStart finds it older than the limit; the later session's own scratch stays",
+  "why": "Scratch is deleted at SessionEnd, but a crashed or killed session never sends one, so a failed command with a value in it stayed in the plugin data folder for good.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" },
+    "env": { "NSIT_SCRATCH_MAX_HOURS": "0" },
+    "git": []
+  },
+  "steps": [
+    { "bash": "mytool --login {{fake:word}}", "session": "s1", "result": { "fail": "Exit code 1\nthe login was refused by the server" } },
+    { "sessionStart": { "source": "startup" }, "session": "s2" },
+    { "bash": "git status", "session": "s2", "result": { "fail": "Exit code 128\nfatal: not a git repository here" } }
+  ],
+  "expect": [
+    { "noSecret": "{{fake:word}}" }
+  ]
+}
