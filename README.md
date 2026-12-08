@@ -90,7 +90,7 @@ One. After a session ends, a background `claude -p` call (your own login, model 
 node evals/runner.mjs
 ```
 
-238 scenario cases run the real hooks and CLI offline, plus a secret corpus, a secret fuzz test and the session review checks. Any fake secret that reaches a file fails the whole run.
+251 scenario cases run the real hooks and CLI offline, plus a secret corpus, a secret fuzz test and the session review checks. Any fake secret that reaches a file fails the whole run.
 
 ## Limits
 
