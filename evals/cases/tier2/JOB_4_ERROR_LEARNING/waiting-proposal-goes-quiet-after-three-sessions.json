@@ -1,0 +1,26 @@
+{
+  "id": "j4-waiting-proposal-goes-quiet-after-three-sessions",
+  "job": 4,
+  "split": "train",
+  "title": "A waiting proposal is mentioned at the start of 3 sessions (and again within one of them), then session start goes quiet; nsit proposals still lists it",
+  "why": "Round 1 to 3 testers (5 of them): '1 suggested rule is waiting' repeated at all 45 to 90 session starts until reviewed, which read as a nag and cost context every session.",
+  "setup": {
+    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" },
+    "git": []
+  },
+  "steps": [
+    { "bash": "npm test", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
+    { "bash": "pnpm test", "result": { "ok": "14 tests passed" } },
+    { "sessionEnd": { "reason": "logout" } },
+    { "bash": "npm test", "session": "s2", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
+    { "bash": "pnpm test", "session": "s2", "result": { "ok": "14 tests passed" }, "expect": [{ "notice": "suggested a rule from a fix" }] },
+    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
+    { "sessionStart": { "source": "startup" }, "session": "s3", "expect": [{ "context": "1 suggested rule is not saved" }, { "notice": "1 suggested rule is waiting" }] },
+    { "sessionStart": { "source": "resume" }, "session": "s3", "expect": [{ "context": "1 suggested rule is not saved" }] },
+    { "sessionStart": { "source": "startup" }, "session": "s4", "expect": [{ "context": "1 suggested rule is not saved" }, { "notice": "1 suggested rule is waiting" }] },
+    { "sessionStart": { "source": "startup" }, "session": "s5", "expect": [{ "context": "1 suggested rule is not saved" }, { "notice": "1 suggested rule is waiting" }] },
+    { "sessionStart": { "source": "startup" }, "session": "s6", "expect": [{ "noContext": "suggested rule" }, { "noNotice": "suggested rule" }] },
+    { "sessionStart": { "source": "startup" }, "session": "s7", "expect": [{ "noContext": "suggested rule" }, { "noNotice": "suggested rule" }] },
+    { "cli": ["proposals"], "expect": [{ "stdout": "p-2f06f86" }] }
+  ]
+}

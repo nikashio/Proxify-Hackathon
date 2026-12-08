@@ -12,7 +12,7 @@ import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, simil
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
-import { pendingProposals, proposalId } from './proposals.mjs';
+import { pendingProposals, proposalId, PROPOSAL_REMINDERS } from './proposals.mjs';
 import { commandShape, errorKey, toolShape, currentShape, knownWords, toolLabel, agentLabel, shapeSource, readLessons, recordLesson, readFailures, recordFailure, forgetFailures, hasLearned, earlierFailures, repeatedFailure, REPEAT_SESSIONS, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day, purgeOldLearned } from './learned.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
@@ -266,7 +266,21 @@ export async function onSessionStart(input, ctx, j) {
   } else if (reviewLines.length) {
     j.say(`${reviewLines.length} project rule${reviewLines.length === 1 ? ' needs' : 's need'} review`);
   }
-  const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts);
+  // a waiting proposal is mentioned at the start of 3 sessions, then only `nsit proposals`, status
+  // and the review show it: a reminder that never stops reads as a nag
+  /** @type {Map<string, Set<string>>} */
+  const remindedIn = new Map();
+  for (const e of readHistory(ctx.projectDir)) {
+    if (e.type !== 'reminded' || !Array.isArray(e.ids)) continue;
+    for (const id of e.ids) {
+      const seen = remindedIn.get(id) ?? new Set();
+      seen.add(e.session ?? '');
+      remindedIn.set(id, seen);
+    }
+  }
+  const proposals = pendingProposals(ctx.projectDir, memories, (await loadLint()).contradicts)
+    .filter((p) => (remindedIn.get(p.id)?.size ?? 0) < PROPOSAL_REMINDERS || remindedIn.get(p.id)?.has(shortSession(input)));
+  if (proposals.length) j.log('reminded', proposals.map((p) => p.id), `${proposals.length} waiting proposal${proposals.length === 1 ? '' : 's'} mentioned at session start`);
   if (proposals.length) {
     const n = proposals.length;
     const inferred = proposals.filter((p) => p.source?.startsWith('inferred from')).length;

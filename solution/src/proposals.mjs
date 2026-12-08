@@ -26,6 +26,8 @@ import { restates, nearDuplicate, machineSent } from './text.mjs';
  */
 
 export const PROPOSAL_MAX_DAYS = 30;
+/** Session starts that mention a waiting proposal before it is left to `nsit proposals` and the review. */
+export const PROPOSAL_REMINDERS = 3;
 export const PROPOSAL_ID = /^p-[0-9a-f]{7}$/;
 const MISSED_PREFIX = 'possible rule not saved: "';
 const SUGGESTED = /^((?:inferred from|seen in) [^:"]+): "(.+)"$/;

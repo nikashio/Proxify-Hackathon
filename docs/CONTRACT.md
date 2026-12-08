@@ -441,6 +441,7 @@ Each entry: `t` (ISO time), `session` (first 8 characters of the session id, or 
 | **(v1)** `suggested` | the first-run hint queued a starter rule; ids hold the proposal id, detail `inferred from <lockfile>: "<rule>"`; **(v1)** or a lesson candidate or failure signature seen in more than one session queued a proposal (section 3, Learning across sessions), detail `seen in N sessions: "<rule>"` |
 | **(v1)** `reviewed` | the second look finished (section 3, SessionEnd); ids hold the memories it saved, detail `session review of N messages: saved <ids or nothing>, M refused, T tokens` |
 | **(v1)** `outdated` | the second look says the user reversed an active memory in the session; ids hold that memory, detail `session review: may be outdated (<why>); not retired`. The memory is not changed |
+| **(v1)** `reminded` | SessionStart mentioned waiting proposals; ids hold the proposal ids. A proposal mentioned in 3 sessions is not mentioned at session start again (it stays in `nsit proposals`, `nsit status` and the review); a second start of the same session still mentions it. |
 | `accepted`, `dismissed` | a proposal (below) was settled by `nsit remember --proposal ID` (detail `as <id>` or `already <id>`) or by `nsit dismiss ID` (detail: the reason); ids hold the proposal id |
 | `error` | a hook crashed (detail `hook crashed (<error class>)`, **(v1)** never the message, which may quote a command or a path) |
 
