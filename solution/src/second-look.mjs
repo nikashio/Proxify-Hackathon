@@ -16,6 +16,7 @@ import { loadMemories, localFile, writeAtomic, switchOn } from './store.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { userWords, isMachinePrompt, clip, fnv1a } from './text.mjs';
 import { Journal, shortSession, tag } from './history.mjs';
+import { sessionProposalIds } from './proposals.mjs';
 
 /** @typedef {import('./types.mjs').HookInput} HookInput */
 /** @typedef {import('./types.mjs').RunContext} RunContext */
@@ -414,6 +415,11 @@ async function runSecondLook(job) {
     const ids = new Set(active.map((m) => m.id));
     for (const o of parsed.answer.outdated) {
       if (ids.has(o.id)) j.log('outdated', [o.id], `session review: may be outdated (${clip(o.why, 100)}); not retired`);
+    }
+    // the Stop hook queued this session's unsaved rule as a proposal; the rule is saved now, so it stops waiting
+    if (saved.length) {
+      const waiting = sessionProposalIds(job.project, job.session);
+      if (waiting.length) j.log('accepted', waiting, `session review saved ${saved.map(tag).join(' ')}`);
     }
     const tokens = parsed.tokens ? `, ${parsed.tokens} tokens` : '';
     j.log('reviewed', saved, `session review of ${fresh.length} message${fresh.length === 1 ? '' : 's'}: saved ${saved.length ? saved.map(tag).join(' ') : 'nothing'}${refused ? `, ${refused} refused` : ''}${tokens}`);

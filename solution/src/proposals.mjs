@@ -119,3 +119,34 @@ export function pendingProposals(projectDir, memories, contradicts, now = Date.n
     return [];
   }
 }
+
+/**
+ * Ids of the proposals a session's own `missed` entries made and nothing settled yet.
+ * The second look settles them when it saves the session's rule: the clip is the start
+ * of the prompt, so the saved rule's wording alone often does not match it.
+ * @param {string} projectDir
+ * @param {string} session  short session id, as history entries carry it
+ * @returns {string[]}
+ */
+export function sessionProposalIds(projectDir, session) {
+  try {
+    const history = readHistory(projectDir);
+    /** @type {Set<string>} */
+    const settled = new Set();
+    for (const e of history) {
+      if ((e.type === 'accepted' || e.type === 'dismissed') && Array.isArray(e.ids)) for (const id of e.ids) if (typeof id === 'string') settled.add(id);
+    }
+    /** @type {Set<string>} */
+    const ids = new Set();
+    for (const e of history) {
+      if (e.type !== 'missed' || e.session !== session || typeof e.detail !== 'string') continue;
+      const text = clipOf(e.detail);
+      if (!text) continue;
+      const id = proposalId(text);
+      if (!settled.has(id)) ids.add(id);
+    }
+    return [...ids];
+  } catch {
+    return [];
+  }
+}
