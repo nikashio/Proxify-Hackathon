@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, fallbackCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -1161,16 +1161,23 @@ function onPostToolUse(input, ctx, j) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
+  // `python x.py --help 2>&1 || python3 x.py --help` exits 0 while saying the first form could not run:
+  // "A failed, then B worked", so the pair takes the lesson path below with B as the working command
+  const out = (/** @type {'stdout' | 'stderr'} */ k) => (response && typeof response === 'object' && !Array.isArray(response) && typeof response[k] === 'string' ? response[k] : '');
+  const fallback = fallbackCannotRun(command, typeof response === 'string' ? response : out('stdout'), out('stderr'));
   // it works here now: its failures from any session are no longer a repeat
   forgetFailures(ctx.projectDir, 'Bash', { command });
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
-  const failure = [...state.failures].reverse().find((f) => !f.used && !(f.wrongName === true && asksWhatExists(f.command, safeCommand)) && (similarCommands(f.command, safeCommand) || (f.wrongName === true && fixesWrongName(f.command, safeCommand))));
+  const workedCommand = fallback ? redact(head(fallback.worked, 500), ctx.projectDir) : safeCommand;
+  const failure = fallback
+    ? { seq: state.seq, command: clip(redact(head(fallback.failed, 500), ctx.projectDir), 500), error: clip(redact(head(fallback.error, 60), ctx.projectDir, command.slice(0, 8192)), 60) }
+    : [...state.failures].reverse().find((f) => !f.used && !(f.wrongName === true && asksWhatExists(f.command, safeCommand)) && (similarCommands(f.command, safeCommand) || (f.wrongName === true && fixesWrongName(f.command, safeCommand))));
   if (!failure) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
   failure.used = true;
-  if (sameCommand(failure.command, safeCommand) || sameWorkRerun(failure.command, safeCommand)) {
+  if (sameCommand(failure.command, workedCommand) || sameWorkRerun(failure.command, workedCommand)) {
     // the same command now works (tests fixed, checks finished): not a lesson, the failure is settled
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
@@ -1178,14 +1185,14 @@ function onPostToolUse(input, ctx, j) {
   // kept (history, scratch for Stop): strict shapes only; told to Claude (not kept): the commands themselves
   const where = { cwd: input.cwd, projectDir: ctx.projectDir };
   const failed = commandShape(failure.command, where);
-  const worked = commandShape(safeCommand, where);
+  const worked = commandShape(workedCommand, where);
   const kept = `${failed ? `\`${failed}\`` : 'a command'} failed, then ${worked ? `\`${worked}\`` : 'a changed command'} worked`;
-  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(safeCommand, 160)}\` worked`;
+  const pair = `\`${clip(failure.command, 160)}\` failed${failure.error ? ` (${clip(failure.error, 60)})` : ''}, then \`${clip(workedCommand, 160)}\` worked`;
   state.lessonsAsked.push(kept);
   j.log('lesson-asked', undefined, kept);
   saveState(ctx.dataDir, input.session_id, state);
-  writeLessonCandidate(input, ctx, j, failure, { failed, worked }, safeCommand);
-  const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(safeCommand);
+  writeLessonCandidate(input, ctx, j, failure, { failed, worked }, workedCommand);
+  const home = /(?:^|[\s'"=:])~\/|\/(?:Users|home)\/[^/\s]+\//.test(workedCommand);
   const text = `Lesson check: ${pair}. Unless the first one was a one-off slip, save it now, without asking the user first (the plugin is here so the same error is not made twice): \`nsit remember --kind lesson --rule "<what to run here, and what fails>" --why "<the error>" --who "<who found it>" --commands "<regex of the failed command>" --prompts <keywords>${home ? ' --private' : ''}\`.`;
   return context('PostToolUse', redact(text, ctx.projectDir));
 }

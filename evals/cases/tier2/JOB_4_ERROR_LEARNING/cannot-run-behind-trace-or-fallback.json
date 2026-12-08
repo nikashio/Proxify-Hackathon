@@ -1,0 +1,32 @@
+{
+  "id": "j4-cannot-run-behind-trace-or-fallback",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-01",
+  "title": "A piped command whose short output says it could not run on any line (a `set -x` trace line comes first) is a failure, and one call `A || B` whose output opens with A could not run is \"A failed, then B worked\": both get a lesson check; a fallback whose output only mentions those words in passing, a fallback to echo, and a short passing log do not",
+  "why": "Live test round 4 on a real project: 8 sessions, the plugin learned nothing. `cd backend && bash scripts/lint.sh 2>&1 | tail -50` printed `+ mypy app` before `mypy: command not found`, and `python scripts/prepare_release.py --help 2>&1 || python3 scripts/prepare_release.py --help 2>&1` worked through its fallback.",
+  "setup": {
+    "files": {
+      "backend/scripts/lint.sh": "#!/usr/bin/env bash\n\nset -e\nset -x\n\nmypy app\nruff check app\n",
+      "scripts/prepare_release.py": "print('usage')\n",
+      "build.mjs": "",
+      "deploy.sh": ""
+    },
+    "git": []
+  },
+  "steps": [
+    {"session": "s1", "bash": "cd backend && bash scripts/lint.sh 2>&1 | tail -50", "result": {"ok": "+ mypy app\nscripts/lint.sh: line 6: mypy: command not found"}},
+    {"session": "s1", "bash": "uv run bash scripts/lint.sh 2>&1 | tail -80", "result": {"ok": "+ mypy app\nSuccess: no issues found in 40 source files\n+ ruff check app\nAll checks passed!"}, "expect": [{"context": "Lesson check: `cd backend && bash scripts/lint.sh 2>&1 \\| tail -50` failed \\(scripts/lint.sh: line 6: mypy: command not found\\), then `uv run bash scripts/lint.sh"}]},
+    {"session": "s2", "bash": "python scripts/prepare_release.py --help 2>&1 || python3 scripts/prepare_release.py --help 2>&1", "result": {"ok": "zsh: command not found: python\n                                                                                \n Usage: prepare_release.py [OPTIONS] COMMAND [ARGS]...\n\n Options\n  --install-completion   Install completion for the current shell.\n  --show-completion      Show completion for the current shell.\n  --help                 Show this message and exit.\n\n Commands\n  bump\n  changelog\n"}, "expect": [{"context": "Lesson check: `python scripts/prepare_release.py --help 2>&1` failed \\(zsh: command not found: python\\), then `python3 scripts/prepare_release.py --help 2>&1` worked"}]},
+    {"session": "s3", "bash": "node build.mjs || node build-legacy.mjs", "result": {"ok": "Build done\ncache: No such file or directory, starting cold\n3 files written"}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s3", "bash": "./deploy.sh --dry-run || ./deploy-old.sh --dry-run", "result": {"ok": "config.yml: No such file or directory (using defaults)\nDry run ok"}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s3", "bash": "make dist || echo \"make is missing\"", "result": {"ok": "zsh: command not found: make\nmake is missing"}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s4", "bash": "npm run build 2>&1 | tail -5", "result": {"ok": "> build\n> node build.mjs\nno errors, no warnings\nbuild failed: 0 of 12 targets"}},
+    {"session": "s4", "bash": "npm run build -- --verbose 2>&1 | tail -5", "result": {"ok": "done"}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s5", "bash": "API_TOKEN={{fake:github}} python scripts/prepare_release.py bump 2>&1 || API_TOKEN={{fake:github}} python3 scripts/prepare_release.py bump 2>&1", "result": {"ok": "zsh: command not found: python\nbumped to 1.2.4"}, "expect": [{"context": "Lesson check: `API_TOKEN=.*python scripts/prepare_release.py bump 2>&1` failed"}]}
+  ],
+  "expect": [
+    {"file": {"path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"python prepare_release.py --help\",\"worked\":\"python3 prepare_release.py --help\""}},
+    {"file": {"path": ".claude/memory.local/lessons.jsonl", "matches": "\"worked\":\"uv run bash"}}
+  ]
+}
