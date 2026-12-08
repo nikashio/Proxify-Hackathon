@@ -25,7 +25,7 @@ export const NOTICE_PREFIX = 'memory: ';
 export const REVIEW_COMMAND = '/never-say-it-twice:review';
 
 /** @type {HistoryType[]} */
-export const HISTORY_TYPES = ['saved', 'superseded', 'refused', 'recalled', 'retired', 'stale', 'revived', 'warned', 'blocked', 'secret-blocked', 'held', 'nudged', 'lesson-asked', 'steered', 'deferred', 'missed', 'repeated', 'accepted', 'dismissed', 'first-run', 'suggested', 'error'];
+export const HISTORY_TYPES = ['saved', 'superseded', 'refused', 'recalled', 'retired', 'stale', 'revived', 'warned', 'blocked', 'secret-blocked', 'held', 'nudged', 'lesson-asked', 'steered', 'deferred', 'missed', 'repeated', 'accepted', 'dismissed', 'first-run', 'suggested', 'reviewed', 'outdated', 'error'];
 
 /**
  * @param {string} projectDir

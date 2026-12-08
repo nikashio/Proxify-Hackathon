@@ -311,6 +311,69 @@ fs.writeFileSync(secretsFile, secretsSrc.replace(LOOP, 'for (const re of []) {')
 const cm = secretsSrc.includes(LOOP) ? corpusRun(corpusMutant) : null;
 report(!!cm && cm.status === 1 && /FAILED/.test(cm.stdout), 'secret corpus fails on a plugin that ignores command-line credentials', cm ? (cm.stdout.trim().split('\n').pop() ?? '') : 'the CLI_CREDENTIALS loop in secrets.mjs changed: update the mutant');
 
+// 12. Second look: SessionEnd starts a detached review that saves a missed rule through `nsit remember`.
+// A stub replaces the model (NSIT_REVIEW_CMD), so no real model ever runs here.
+{
+  const proj = path.join(tmp, 'review-project');
+  fs.mkdirSync(proj, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: proj });
+  const secret = 'ghp_' + 'Q7'.repeat(18);
+  const seen = path.join(tmp, 'review-seen.txt');
+  const ran = path.join(tmp, 'review-ran.txt');
+  const stub = path.join(tmp, 'review-stub.sh');
+  const answer = JSON.stringify({ rules: [
+    { rule: 'We never use squash merges here; every commit is kept.', why: 'the maintainers want every commit', who: 'the user', kind: 'rule' },
+    { rule: `The deploy token is ${secret}, always use it.`, why: 'deploys' },
+  ], outdated: [] });
+  fs.writeFileSync(stub, `#!/bin/sh\ncat >> "${seen}"\necho run >> "${ran}"\ncat <<'J'\n${answer}\nJ\n`, { mode: 0o755 });
+  const transcript = path.join(tmp, 'review-transcript.jsonl');
+  const userLine = (/** @type {string} */ uuid, /** @type {string} */ text) => JSON.stringify({ type: 'user', uuid, message: { role: 'user', content: text } }) + '\n';
+  fs.writeFileSync(transcript, userLine('u1', `check the README. oh and we dont do squash merges here, the maintainers want every commit kept. token ${secret}`));
+  // a compaction summary is Claude's text in a user line, and a secret may sit right where a long message is cut
+  const cut = 'ghp_' + 'Zk4'.repeat(12);
+  fs.appendFileSync(transcript, JSON.stringify({ type: 'user', uuid: 'c1', isCompactSummary: true, message: { role: 'user', content: 'This session is being continued. SUMMARY_MARKER: the user said never use tabs.' } }) + '\n');
+  fs.appendFileSync(transcript, userLine('u0', `${'please look at the build output again. '.repeat(51).slice(0, 1985)} ${cut} is the token`));
+  const hook = path.join(REAL, 'hooks', 'hook.mjs');
+  const memDir = path.join(proj, '.claude', 'memory');
+  const memories = () => (fs.existsSync(memDir) ? fs.readdirSync(memDir).filter((f) => f.endsWith('.md')) : []);
+  const runs = () => (fs.existsSync(ran) ? fs.readFileSync(ran, 'utf8').split('\n').filter(Boolean).length : 0);
+  const sleep = (/** @type {number} */ ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  const fire = (/** @type {Record<string, string>} */ env) => {
+    const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NSIT_') && !k.startsWith('CLAUDE')));
+    const t0 = Date.now();
+    spawnSync(process.execPath, [hook], { input: JSON.stringify({ hook_event_name: 'SessionEnd', session_id: 'review-selftest', cwd: proj, transcript_path: transcript, reason: 'other' }),
+      cwd: proj, env: { ...base, CLAUDE_PROJECT_DIR: proj, CLAUDE_PLUGIN_DATA: path.join(tmp, 'review-data'), NSIT_REVIEW_CMD: stub, ...env }, encoding: 'utf8' });
+    return Date.now() - t0;
+  };
+  /** @param {number} n */
+  const waitRuns = (n) => { for (let i = 0; i < 100 && runs() < n; i++) sleep(100); sleep(800); };
+
+  fire({ NSIT_SECOND_LOOK: '0' });
+  fire({ NSIT_INNER: '1' });
+  sleep(1000);
+  report(runs() === 0 && memories().length === 0, 'second look: NSIT_SECOND_LOOK=0 and NSIT_INNER=1 start no review', `stub ran ${runs()} time(s)`);
+
+  const ms = fire({});
+  waitRuns(1);
+  const saved = memories().map((f) => fs.readFileSync(path.join(memDir, f), 'utf8'));
+  report(saved.length === 1 && /source: session review/.test(saved[0]) && /squash/.test(saved[0]), 'second look: a missed rule is saved with source "session review"', `memories: ${saved.length}`);
+  report(ms < 2000, `second look: the SessionEnd hook returns without waiting for the review (${ms} ms)`);
+  const leaked = (/** @type {string} */ dir) => fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((d) => d.isFile()).some((d) => fs.readFileSync(path.join(d.parentPath ?? d.path, d.name), 'utf8').includes(secret));
+  const sent = fs.existsSync(seen) ? fs.readFileSync(seen, 'utf8') : '';
+  report(sent.includes('squash merges') && !sent.includes(secret) && !leaked(path.join(proj, '.claude')), 'second look: the secret is neither sent to the model nor stored');
+  report(!sent.includes('SUMMARY_MARKER'), 'second look: a compaction summary is not sent as the user\'s words');
+  report(!sent.includes(cut.slice(0, 10)), 'second look: no part of a secret cut by the length limit is sent');
+
+  fire({});
+  sleep(1000);
+  report(runs() === 1, 'second look: messages already reviewed are not sent again', `stub ran ${runs()} time(s)`);
+
+  fs.appendFileSync(transcript, userLine('u2', 'again: no squash merges, keep every commit'));
+  fire({});
+  waitRuns(2);
+  report(runs() === 2 && memories().length === 1, 'second look: a rule already saved is not saved twice', `memories: ${memories().length}, stub runs: ${runs()}`);
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.stdout.write(failures ? `\n${failures} selftest check(s) failed\n` : '\nselftest: all checks passed\n');
 process.exitCode = failures ? 1 : 0;

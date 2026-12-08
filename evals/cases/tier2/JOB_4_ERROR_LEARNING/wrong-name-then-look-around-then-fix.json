@@ -284,6 +284,45 @@
           "noContext": "Lesson check"
         }
       ]
+    },
+    {
+      "bash": "npm run check-data 2>&1 | tail -30",
+      "session": "s9",
+      "result": {
+        "ok": "npm error Missing script: \"check-data\"\nnpm error\nnpm error To see a list of scripts, run:\nnpm error   npm run"
+      },
+      "expect": [
+        {
+          "noContext": "Lesson check"
+        }
+      ]
+    },
+    {
+      "bash": "npm run 2>&1 | head -30; ls; grep -ril \"check-data\\|check:data\\|validate\" --include=*.md --include=*.json . --exclude-dir=node_modules 2>/dev/null | head",
+      "session": "s9",
+      "result": {
+        "ok": "Lifecycle scripts included in calc:\n  test\npackage.json\nscripts\n./package.json"
+      },
+      "expect": [
+        {
+          "noContext": "Lesson check"
+        }
+      ]
+    },
+    {
+      "bash": "npm test 2>&1 | tail -30",
+      "session": "s9",
+      "result": {
+        "ok": "ok"
+      },
+      "expect": [
+        {
+          "context": "Lesson check"
+        },
+        {
+          "context": "npm run check-data"
+        }
+      ]
     }
   ]
 }

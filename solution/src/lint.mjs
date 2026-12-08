@@ -111,6 +111,7 @@ export function instructionLines(f) {
   /** @type {InstructionLine[]} */
   const out = [];
   let inFence = false;
+  let open = false; // the line before is an instruction this one may continue
   let inFrontmatter = f.lines[0]?.trim() === '---';
   f.lines.forEach((raw, i) => {
     const t = raw.trim();
@@ -118,9 +119,19 @@ export function instructionLines(f) {
       if (i > 0 && t === '---') inFrontmatter = false;
       return;
     }
-    if (/^(```|~~~)/.test(t)) { inFence = !inFence; return; }
-    if (inFence || !t || /^#/.test(t) || /^Why:/i.test(t) || /^<!--/.test(t)) return;
+    if (/^(```|~~~)/.test(t)) { inFence = !inFence; open = false; return; }
+    if (inFence || !t || /^#/.test(t) || /^Why:/i.test(t) || /^<!--/.test(t)) { open = false; return; }
+    // a hard-wrapped sentence is one instruction: a line that goes on (indented under the line
+    // before, or after a line that did not end its sentence) is read with it, so "Don't use yarn"
+    // + "or npm: ..." is not taken for a line that says to use npm
+    const last = out[out.length - 1];
+    const startsBlock = /^(?:[-*+]|\d+[.)])\s+|^[|>]/.test(t);
+    if (open && last && !startsBlock && (/^\s{2,}/.test(raw) || !/[.!?:;]\s*$/.test(last.text)) && last.text.length + t.length < 600) {
+      last.text += ` ${t}`;
+      return;
+    }
     out.push({ file: f.file, line: i + 1, text: t });
+    open = true;
   });
   return out;
 }
@@ -193,6 +204,32 @@ function polarity(text) {
   const p = m[1].toLowerCase() === 'always' ? 'always' : 'never';
   const rest = tokenSet(m[2]);
   return rest.size ? { polarity: p, rest } : null;
+}
+
+/**
+ * One text says always what the other says never, in nearly the same words
+ * ("do not run gem push" against "always run gem push after tagging").
+ * @param {string} a
+ * @param {string} b
+ * @returns {boolean}
+ */
+export function polarConflict(a, b) {
+  const pa = polarity(a);
+  const pb = polarity(b);
+  return !!pa && !!pb && pa.polarity !== pb.polarity && sameWords(pa.rest, pb.rest);
+}
+
+/**
+ * Two word sets say the same thing: most words shared, or the shorter one (two words or more)
+ * wholly inside the longer ("use tabs for indentation" in "use tabs for indentation, use 4 spaces").
+ * @param {Set<string>} a
+ * @param {Set<string>} b
+ * @returns {boolean}
+ */
+function sameWords(a, b) {
+  if (jaccard(a, b) >= 0.6) return true;
+  const [small, big] = a.size <= b.size ? [a, b] : [b, a];
+  return small.size >= 2 && [...small].every((w) => big.has(w));
 }
 
 // ---- replacement conflicts ("use X, not Y") ------------------------------------
@@ -470,7 +507,7 @@ export function lint(projectDir) {
       const a = polar[j];
       const b = polar[i];
       if (!a.p || !b.p || a.p.polarity === b.p.polarity || exempt(a.l, b.l)) continue;
-      if (jaccard(a.p.rest, b.p.rest) >= 0.6) {
+      if (sameWords(a.p.rest, b.p.rest)) {
         findings.push(`${where(b.l)}: contradiction: "${b.l.body.slice(0, 80)}" conflicts with ${where(a.l)}: "${a.l.body.slice(0, 80)}"`);
       }
     }

@@ -13,7 +13,7 @@ import { safeRegExp, bashGuardMatches, runsItsInstead, timedTest } from './match
 import { findFiles } from './walk.mjs';
 import { runCheck, waitingBranch, untilMet, branchBase, brokenAnchor } from './check.mjs';
 import { brokenDep } from './deps.mjs';
-import { lint, find, conflictsFor, replacementConflict, contradicts } from './lint.mjs';
+import { lint, find, conflictsFor, replacementConflict, contradicts, polarConflict } from './lint.mjs';
 import { inferWatchGuard } from './rules-guard.mjs';
 import { pendingProposals, PROPOSAL_ID } from './proposals.mjs';
 
@@ -411,6 +411,11 @@ function cmdRemember(args, ctx) {
     return refuse(`--anchors ${anchor} is already broken (${what}), so the memory would be marked stale at once. An anchor is a project-relative path, path#symbol or dep:<package>@<major>.${hint} Fix it or leave out --anchors.`, 'anchor already broken');
   }
 
+  // a rule that names a file git tracks is anchored to it, so a rename or a delete marks the rule
+  // stale instead of leaving it to mislead ("all error rendering lives in ErrorMiddleware.php")
+  const autoAnchors = !anchors.length && kind !== 'lesson' ? namedTrackedFiles(rule, ctx.projectDir) : [];
+  anchors.push(...autoAnchors);
+
   const guardRaw = flag(args, 'guard');
   const guard = guardRaw ? asGuard(parseJson(guardRaw)) : undefined;
   if (guardRaw && !guard) return usageError('--guard must be JSON like {"tool":"Bash","pattern":"regex","mode":"watch","instead":"..."} with tool Bash, Edit or Write');
@@ -423,7 +428,12 @@ function cmdRemember(args, ctx) {
       return refuse('the guard would block its own instead: change the pattern or the instead so the suggested command can run', 'guard blocks its own instead');
     }
   }
-  if (guard && guard.tool !== 'Bash') {
+  const guardJson = guardRaw ? parseJson(guardRaw) : undefined;
+  if (guard && guardJson && typeof guardJson === 'object' && !Array.isArray(guardJson) && 'content' in guardJson) {
+    if (guard.tool === 'Bash') return usageError('--guard content is for an Edit or Write guard (it tests the text written into a file); a Bash guard tests the command with pattern');
+    if (!guard.content || !safeRegExp(guard.content) || nestedRepeat(guard.content)) return usageError('--guard content must be a regex that is quick to match, e.g. "console\\.log"');
+  }
+  if (guard && guard.tool !== 'Bash' && !guard.content) {
     // a file guard tests the path of the file being changed, never what is written into it: one
     // that matches most of the project blocks ordinary work (a model wrote `\.(js|ts)$` for "don't use module X")
     const files = findFiles(ctx.projectDir, 6, () => true, 2000, (name) => !/^(?:\.git|node_modules|vendor|dist|build|target|\.venv|venv|\.next|coverage)$/.test(name) && name !== '.claude');
@@ -472,7 +482,8 @@ function cmdRemember(args, ctx) {
 
   for (const m of all) {
     if (m.status !== 'active' || m.id === supersedes) continue;
-    if (nearDuplicate(m.rule, rule)) {
+    // "always X" against "never X" shares every word and says the opposite: not a duplicate
+    if (nearDuplicate(m.rule, rule) && !polarConflict(m.rule, rule)) {
       if (proposal) record('accepted', [proposal], `already ${m.id}`);
       return refuse(`an active memory already says nearly the same thing: ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). Do not save it again. If the user had to say it again, it was not followed: sharpen its wording or widen its scope with --supersedes ${m.id}, or add a --guard.`, 'duplicate', [m.id]);
     }
@@ -483,7 +494,10 @@ function cmdRemember(args, ctx) {
   const beside = [];
   if (kind !== 'lesson') {
     for (const m of all) {
-      if (m.status !== 'active' || m.id === supersedes || m.kind === 'lesson' || !sameTopic(m.rule, rule)) continue;
+      if (m.status !== 'active' || m.id === supersedes || m.kind === 'lesson' || !(sameTopic(m.rule, rule) || polarConflict(m.rule, rule))) continue;
+      if (!keepBoth && polarConflict(m.rule, rule)) {
+        return refuse(`this says the opposite of active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If the new rule replaces it, run again with --supersedes ${m.id}. If both really hold, run again with --keep-both.`, 'conflict', [m.id]);
+      }
       if (!keepBoth) {
         return refuse(`this is about the same thing as active memory ${m.id} ("${redact(m.rule, ctx.projectDir).slice(0, 120)}"). If the new rule replaces or restates it, run again with --supersedes ${m.id}. If both hold side by side, run again with --keep-both.`, 'same topic', [m.id]);
       }
@@ -516,7 +530,7 @@ function cmdRemember(args, ctx) {
   else if (kind === 'decision' || kind === 'rule') memory.source = 'user message';
   if (until) memory.until = until;
   if (anchors.length) memory.anchors = anchors;
-  const effectiveGuard = guard ?? ((kind === 'rule' || kind === 'decision') ? inferWatchGuard(rule, scope, ctx.projectDir) : undefined);
+  const effectiveGuard = guard ?? ((kind === 'rule' || kind === 'decision') ? inferWatchGuard(rule, scope, ctx.projectDir, Boolean(until)) : undefined);
   if (effectiveGuard) memory.guard = effectiveGuard;
   if (verify) memory.verify = verify;
   if (old) memory.supersedes = old.id;
@@ -536,12 +550,37 @@ function cmdRemember(args, ctx) {
     const ignored = tier === 'shared' ? ignoredBy(ctx.projectDir, memory.file) : null;
     if (ignored) out(`note: git ignores .claude/memory/ (${ignored}), so this memory stays on this machine and will not reach teammates through git.`);
     out(memory.id);
+    if (autoAnchors.length) out(`anchors: ${autoAnchors.join(', ')} (named in the rule: if that file is renamed or removed, the rule is marked stale)`);
     if (rebased) out(`scope: paths ${paths.join(',')} (relative to the project root; given from ${sub})`);
     if (conflicts.length) {
       out(`${CONFLICT_HEADING}\n${conflicts.map((c) => `${c.file}:${c.line}: ${c.text}`).join('\n')}`);
     }
   }
   return EXIT_OK;
+}
+
+/**
+ * Files a rule names that git tracks in this project: a path as written, or a bare file name
+ * that exactly one tracked file has. At most two. Untracked files (build output, local env
+ * files) are left out: they come and go without the rule changing.
+ * @param {string} rule
+ * @param {string} projectDir
+ * @returns {string[]}
+ */
+function namedTrackedFiles(rule, projectDir) {
+  const tokens = [...new Set([...rule.matchAll(/(?<![\w./@-])((?:[\w.@-]+\/)*[\w@-][\w.@-]*\.[A-Za-z][A-Za-z0-9]{0,7})(?![\w/-])/g)].map((m) => m[1].replace(/^\.\//, '')))].slice(0, 6);
+  if (!tokens.length) return [];
+  const ls = spawnSync('git', ['ls-files', '-z'], { cwd: projectDir, encoding: 'utf8', timeout: 3000, maxBuffer: 32 * 1024 * 1024 });
+  if (ls.status !== 0 || !ls.stdout) return [];
+  const tracked = ls.stdout.split('\0').filter(Boolean);
+  /** @type {string[]} */
+  const found = [];
+  for (const t of tokens) {
+    const hits = tracked.includes(t) ? [t] : tracked.filter((f) => f.endsWith(`/${t}`));
+    if (hits.length === 1 && !found.includes(hits[0])) found.push(hits[0]);
+    if (found.length === 2) break;
+  }
+  return found;
 }
 
 /** @type {Subcommand['run']} */

@@ -54,6 +54,7 @@ const R4 = 'review of 4297a2b';
 const R5 = 'review of 1d3cb9f';
 const R6 = 'review of 7fc2c8e';
 const R7 = 'judge round 1 on 8f4846a';
+const R8 = 'judge round 2 on 2b6fcbc';
 const MORE_VENDORS = ['pypi', 'rubygems', 'aws-id', 'jwt', 'ssh-key', 'supabase', 'hubspot'];
 const VENDORS = ['openai', 'anthropic', 'stripe', 'github', 'slack', 'google', 'sendgrid', 'huggingface', 'digitalocean', 'dockerhub', 'supabase-access', 'shopify', 'groq', 'linear', 'resend', 'perplexity'];
 const DQ = '"';
@@ -209,6 +210,12 @@ const CAUGHT = [
   { t: 'la clave de acceso ahora es @S@', from: R7 },
   { t: '数据库密码是 @S@', from: R7 },
   { t: 'Le mot-de-passe de la base est @S@', from: R7 },
+  { t: 'bazis paroli aris @S@', from: R8 },
+  { t: 'paroli: @S@', from: R8 },
+  { t: 'stagingis paroli @S@', from: R8 },
+  { t: 'parol: @S@', from: R8 },
+  { t: 'პაროლი არის @S@', fixed: ['საიდუმლო9'], from: R8 },
+  { t: 'Пароль это @S@', fixed: ['секретик2026'], from: R8 },
 ];
 
 /** @type {Saved[]} */
@@ -292,6 +299,9 @@ const SAVED = [
   { t: 'A senha do admin fica no 1Password, cofre deploy', from: R7 },
   { t: 'El gestor de contraseñas es 1Password, nada de notas sueltas', from: R7 },
   { t: 'La clave de Redis es user:{id}:v2 para el carrito', from: R7 },
+  { t: 'paroli ar inaxeba repoSi, mxolod vault-Si', from: R8 },
+  { t: 'პაროლი არის სავალდებულო ყველა ანგარიშზე', from: R8 },
+  { t: 'The parole board meets on the 12th, unrelated to this repo', from: R8 },
   { t: 'La clave de partición es tenant_id2', from: R7 },
   { t: 'La clave de idempotencia es order_id_v2', from: R7 },
   { t: 'La clave es userId2024 en la tabla de sesiones', from: R7 },

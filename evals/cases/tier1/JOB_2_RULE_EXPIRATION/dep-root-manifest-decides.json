@@ -1,0 +1,23 @@
+{
+  "id": "j2-dep-root-manifest-decides",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-02",
+  "title": "A dep anchor follows the root manifest when it declares the package: after the root package.json moves next from 16 to 17 the rule goes stale, even if a nested package.json still says 16; with no root declaration any workspace that still has the major keeps it",
+  "why": "Round 2, blind tester on a Next.js repo with a nested preview app: the rule anchored to dep:next@16 stayed active and was recalled after the root package.json went to 17, because preview/package.json still had 16.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop\", \"dependencies\": { \"next\": \"16.4.5\" } }\n",
+      "preview/package.json": "{ \"name\": \"preview\", \"dependencies\": { \"next\": \"16.4.5\", \"zod\": \"3.23.0\" } }\n",
+      "tools/package.json": "{ \"name\": \"tools\", \"dependencies\": { \"zod\": \"4.0.1\" } }\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "Keep src/middleware.ts as the middleware file, do not rename it to proxy.ts.", "--why", "the Sentry edge config only hooks middleware.ts on Next 16", "--who", "Dana", "--scope", "global", "--anchors", "dep:next@16"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Use z.string().email() for emails.", "--why", "zod 3 API", "--who", "Dana", "--scope", "global", "--anchors", "dep:zod@3"], "expect": [{ "exit": 0 }] },
+    { "cli": ["check"], "expect": [{ "exit": 0 }, { "memoryCount": { "status": "active", "equals": 2 } }] },
+    { "fs": { "write": { "package.json": "{ \"name\": \"shop\", \"dependencies\": { \"next\": \"17.0.1\" } }\n" } } },
+    { "cli": ["check"], "expect": [{ "stdout": "dep:next@16 is broken: package.json has next 17.0.1" }, { "memoryCount": { "status": "active", "equals": 1 } }, { "memory": { "id": "zod|email", "status": "active" } }] }
+  ]
+}

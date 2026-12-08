@@ -1,0 +1,284 @@
+{
+  "id": "j6-natural-command-ban-lists-and-quotes",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A ban that names two commands, puts them in quotes, or adds \"until ...\" or \"by hand\" still gets its watch guard; \"never edit an existing migration file\" guards the migrations folder; a ban with a condition gets none",
+  "why": "Round 2, first-time judge: Sonnet saved \"Do not run 'rake release' or 'gem push' (releases are frozen)\" and it got no guard, so gem push ran with no warning (3 of 3), while the plain \"Do not run gem push\" got one. \"Never edit an existing migration file\" got none either and the file was edited.",
+  "setup": {
+    "files": {
+      "Rakefile": "task :test\n",
+      "package.json": "{ \"name\": \"x\" }\n",
+      "migrations/0001_init.sql": "-- 1\n",
+      "src/app.js": "export const a = 1;\n",
+      "src/db.js": "export const b = 1;\n",
+      "docs/notes.md": "n\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Do not run 'rake release' or 'gem push' (releases are frozen)",
+        "--why",
+        "frozen until the audit is done",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "rake test",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "gem list",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "gem push pkg/x-1.0.gem",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "bundle exec rake release",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run \"npm publish\" by hand, CI does it",
+        "--why",
+        "provenance",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "npm run build",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "npm publish --access public",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        },
+        {
+          "context": "CI does it"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Do not run `terraform apply` until the v5 tag is out",
+        "--why",
+        "state migration pending",
+        "--who",
+        "Dana",
+        "--scope",
+        "global",
+        "--until",
+        "{\"gitTag\":\"v5.0.0\"}"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "terraform plan",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "bash": "terraform apply -auto-approve",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run helm upgrade before the smoke tests pass",
+        "--why",
+        "bad rollouts",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "bash": "helm upgrade api ./chart",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never edit an existing migration file",
+        "--why",
+        "applied migrations are history",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "src/app.js",
+        "old": "a = 1",
+        "new": "a = 2"
+      },
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "write": {
+        "file": "migrations/0002_add.sql",
+        "content": "-- 2\n"
+      },
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "noContext": "Guard warning"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "migrations/0001_init.sql",
+        "old": "-- 1",
+        "new": "-- 2"
+      },
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "context": "Guard warning"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "migrations/0001_init.sql",
+        "old": "-- 1",
+        "new": "-- 2"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        }
+      ]
+    }
+  ]
+}

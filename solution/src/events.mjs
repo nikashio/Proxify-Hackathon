@@ -11,6 +11,7 @@ import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, echoedFailure, fixesWrongName, asksWhatExists } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
+import { startSecondLook } from './second-look.mjs';
 import { pendingProposals, proposalId } from './proposals.mjs';
 import { commandShape, errorKey, toolShape, currentShape, knownWords, toolLabel, agentLabel, shapeSource, readLessons, recordLesson, readFailures, recordFailure, forgetFailures, hasLearned, earlierFailures, repeatedFailure, REPEAT_SESSIONS, lessonProposalText, failureProposalText, proposalState, learnedSuggestion, learnedKey, day, purgeOldLearned } from './learned.mjs';
 
@@ -44,10 +45,10 @@ function head(text, n) {
 }
 
 /** A ready-made save command for a strong prompt: Claude fills in the rule, the hook never writes it. */
-const SAVE_SKELETON = 'To save it: `nsit remember --kind rule --rule "<the full rule, in the user\'s words>" --why "<their reason>" --who "<who said it>" [--paths a,b|--scope global]`. A "use X, never Y" rule stays global, with Y in `--guard \'{"tool":"Bash","pattern":"^Y","mode":"watch","instead":"use X"}\'`, not in --commands. Run it as a Bash call of its own, with nothing chained, so it needs no approval.';
+const SAVE_SKELETON = 'To save it: `nsit remember --kind rule --rule "<the full rule, in the user\'s words>" --why "<their reason>" --who "<who said it>" [--paths a,b|--scope global]`. A "use X, never Y" rule stays global, with Y in `--guard \'{"tool":"Bash","pattern":"^Y","mode":"watch","instead":"use X"}\'`, not in --commands. Put the rule in single quotes when it holds a backtick or a `$`. Run it as a Bash call of its own, with nothing chained, so it needs no approval.';
 
 /** Words that say a rule ends by itself, at something the plugin can check: a tag, a merge, a version, a date. ("until I say so" is not.) */
-const NAMES_AN_END = /\b(?:until|till|once|after|when|while|as long as)\b[^.!?]{0,80}?\b(?:tag(?:ged)?|releas(?:e|ed)|ship(?:s|ped)?|merg(?:e|ed|es)|lands?|upgrad(?:e|ed|es)|migrat(?:e|ed|ion)|v?\d+\.\d+(?:\.\d+)?|pinned|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december|\d{4}-\d\d-\d\d|next (?:week|month|sprint|release)|end of (?:the )?(?:week|month|sprint|quarter|year))\b|\b(?:freeze|frozen|pinned to)\b/i;
+const NAMES_AN_END = /\b(?:until|till|once|after|when|while|as long as)\b[^.!?]{0,80}?\b(?:tag(?:ged)?|releas(?:e|ed)|ship(?:s|ped)?|merg(?:e|ed|es)|lands?|upgrad(?:e|ed|es)|migrat(?:e|ed|ion)|v?\d+\.\d+(?:\.\d+)?|pinned|(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|june|july|august|september|october|november|december|\d{4}-\d\d-\d\d|next (?:week|month|sprint|release)|end of (?:the )?(?:week|month|sprint|quarter|year))\b|\b(?:freeze|frozen|pinned to)\b|\b(?:until|till)\b[^.!?]{0,80}?\b(?:launch(?:es|ed)?|audit|sign[- ]?off|go(?:es)? live|cutover|tomorrow|v\d+)\b|\b(?:we(?:'re|’re| are)|is)\s+(?:still\s+|currently\s+)?on\s+[A-Za-z][\w@./-]*\s+v?\d+\b/i;
 const EXPIRY_HINT = 'It names its own end: add `--until \'{"gitTag":"v1.2.0"}\'` (or `{"date":"YYYY-MM-DD"}`, `{"gitBranchMerged":"name"}`, `{"fileExists":"path"}`) so the memory retires itself; for "while we are on <package> <version>" add `--anchors dep:<package>@<major>` (`@<major>.<minor>` when pinned to it).';
 
 const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
@@ -333,7 +334,7 @@ export async function onSubagentStart(input, ctx, j) {
 // rule", "retire never-force-push-main"), or a rule word followed by a lift phrase ("the
 // force push guard can go"). Memory, block, lock are not rule words: "change the memory
 // limit" is not a lift. A negation just before the verb ("do not remove") cancels it.
-const LIFT_VERB = /\b(?:retire|remove|delete|drop|lift|disable|turn off|switch off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|relax|allow)\b/gi;
+const LIFT_VERB = /\b(?:retir(?:e|ing)|remov(?:e|ing)|delet(?:e|ing)|drop(?:ping)?|lift(?:ing)?|scrap(?:ping)?|disabl(?:e|ing)|turn(?:ing)? off|switch(?:ing)? off|unblock|stop blocking|stop enforcing|clear|override|replace|update|change|relax|allow)\b/gi;
 const RULE_WORD = /\b(?:rule|guard|freeze|policy|restriction|ban)s?\b/i;
 const LIFT_AFTER = /\b(?:rule|guard|freeze|policy|restriction|ban)s?\b[^\n]{0,80}?\b(retire[ds]?|remove[ds]?|lift(?:ed)?|disable[ds]?|turn(?:ed)? off|unblock(?:ed)?|no longer applies|can go|is over)\b/gi;
 const NEGATED = /\b(?:not|never|don'?t|no)\b(?:\s+\S+){0,2}\s*$/i;
@@ -383,14 +384,63 @@ function liftedIds(prompt, guarded) {
       }
     }
     if (!asks) continue;
-    const words = liftWords(clause);
+    // "retire that rule": the clause that asks may leave the topic to the sentence before it
+    const own = liftWords(clause);
+    const words = own.size ? own : liftWords(prompt);
     for (const m of guarded) {
       if (named.includes(m)) { ids.add(m.id); continue; }
-      const own = liftWords(`${m.id.replace(/-/g, ' ')} ${m.rule} ${m.guard?.pattern ?? ''}`);
-      if ([...words].some((w) => own.has(w))) ids.add(m.id);
+      const theirs = liftWords(`${m.id.replace(/-/g, ' ')} ${m.rule} ${m.guard?.pattern ?? ''}`);
+      if ([...words].some((w) => theirs.has(w))) ids.add(m.id);
     }
   }
   return [...ids];
+}
+
+// The plan changed, said in plain words: "change of plan, we are switching to pnpm", "never mind
+// that, hard dependencies are fine now", "actually run gofmt directly instead of make fmt".
+const REVERSAL_CUE = /\b(?:change of plans?|chang(?:ed?|ing) (?:my|our|its|their|the) (?:mind|plans?|decision)|never ?mind (?:that(?=\s*[,.;:]|\s*$)|what i said|(?:that|the) (?:rule|ban))|scrap that|forget (?:that|what i said)|no longer (?:need(?:ed|s)?|appl(?:y|ies)|us(?:e|ing)|required|necessary|holds?|valid|banned|forbidden|blocked|a rule|the rule)|not? any ?more|(?:is|are|it'?s|that'?s) (?:fine|ok|okay|allowed|permitted) (?:now|again|after all|from now on|going forward|from here on|to use)|we(?:'re| are) (?:switching|moving|migrating|going back) (?:(?:back|over|it|us|everything|(?:the|this) (?:repo|project|team|build|ci|codebase)) )?to|switch(?:ing|ed)? (?:(?:back|over|it|us|everything|(?:the|this) (?:repo|project|team|build|ci|codebase)) )?to|lift(?:ing|ed)? (?:that|the|this|my|our) |overrid(?:e|es|ing) (?:that|the|this|my|our) (?:rule|ban|guard|decision)|revers(?:e|es|ing|ed) (?:that|the|this|my|our) (?:rule|ban|decision|policy))\b/i;
+/** A sentence that asks: it ends in a question mark or opens with a question word. */
+const ASKS = /\?\s*$|^\s*(?:(?:ok(?:ay)?|so|and|but|wait|actually|hmm|hey)[, ]+)?(?:what|why|did|do|does|should|where|which|how|who|when|whose|is|are|was|were|have|has|can|could|would)\b/i;
+/** A sentence that reports what something else says. */
+const REPORTS = /\b(?:says?|said|states?|mentions?|claims?|reads|shows?|suggests?|according to)\b/i;
+const NEW_PLAN_CUE = /\b(?:from now on|from today|going forward|from here on)\b/i;
+
+/**
+ * Guarded memories the prompt reverses in plain words, with no "retire the rule" in it: it
+ * contradicts the rule outright, or it says the plan changed and names at least two of the
+ * rule's own words. `sure` holds the ones clear enough to tell Claude about; the rest are only
+ * allowed to be replaced, so a supersede the user asked for is never denied as tampering.
+ * @param {string} prompt
+ * @param {Memory[]} guarded
+ * @param {{ contradicts: (rule: string, text: string) => boolean, polarConflict: (a: string, b: string) => boolean }} lint
+ * @returns {{ ids: string[], sure: Memory[] }}
+ */
+function flippedMemories(prompt, guarded, lint) {
+  /** @type {string[]} */
+  const ids = [];
+  /** @type {Memory[]} */
+  const sure = [];
+  // only what the user states can change a rule: a question never does, and a sentence that
+  // reports what something says ("the README says always run npm install") is not their decision
+  const sentences = prompt.split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim() && !ASKS.test(s));
+  const stated = sentences.join(' ');
+  const declared = sentences.filter((s) => !REPORTS.test(s)).join(' ');
+  if (!stated) return { ids, sure };
+  const reversal = REVERSAL_CUE.test(stated);
+  const cue = reversal || NEW_PLAN_CUE.test(stated);
+  const words = cue ? liftWords(stated) : new Set();
+  // saying the opposite only counts when the sentence reads as a standing decision: "run npm install"
+  // or "npm install took 40 seconds" names the banned thing without deciding anything
+  const lasting = Boolean(declared) && Boolean(durableSignal(declared));
+  for (const m of guarded) {
+    const opposite = lasting && (lint.contradicts(m.rule, declared) || lint.polarConflict(m.rule, declared));
+    const theirs = cue && !opposite ? liftWords(`${m.id.replace(/-/g, ' ')} ${m.rule} ${m.guard?.pattern ?? ''}`) : new Set();
+    const shared = [...words].filter((w) => theirs.has(w)).length;
+    if (!opposite && shared < 2) continue;
+    ids.push(m.id);
+    if (opposite || reversal) sure.push(m);
+  }
+  return { ids, sure };
 }
 
 /**
@@ -407,9 +457,11 @@ function liftedIds(prompt, guarded) {
 async function restatedMemory(active, prompt, ctx, status) {
   const hits = active.filter((m) => m.status === 'active' && restates(m.rule, prompt));
   if (!hits.length) return undefined;
-  const { contradicts } = await loadLint();
+  const { contradicts, polarConflict } = await loadLint();
   const { stillActive } = await loadCheck();
-  return hits.find((m) => !contradicts(m.rule, prompt) && stillActive(m, ctx.projectDir, status));
+  // "never mind that, X is fine now" shares the rule's words and says the opposite: a new decision
+  if (REVERSAL_CUE.test(prompt)) return undefined;
+  return hits.find((m) => !contradicts(m.rule, prompt) && !polarConflict(m.rule, prompt) && stillActive(m, ctx.projectDir, status));
 }
 
 /** Longest restated-rule line, in characters: 80 tokens. */
@@ -439,7 +491,9 @@ export async function onUserPromptSubmit(input, ctx, j) {
   state.lessonsAsked = [];
   const lines = [];
   const active = loadMemories(ctx.projectDir).filter((m) => m.status === 'active');
-  state.liftIds = isMachinePrompt(userPrompt) ? [] : liftedIds(head(userPrompt, 2000), active.filter((m) => !!m.guard));
+  const guardedActive = isMachinePrompt(userPrompt) ? [] : active.filter((m) => !!m.guard);
+  const flipped = guardedActive.length ? flippedMemories(head(userPrompt, 2000), guardedActive, await loadLint()) : { ids: [], sure: [] };
+  state.liftIds = [...new Set([...liftedIds(head(userPrompt, 2000), guardedActive), ...flipped.ids])];
   const matched = memoriesForPrompt(active, userPrompt).filter((m) => !wasShown(state, input, m.id));
   const stillActive = matched.length ? (await loadCheck()).stillActive : null;
   const status = noteStatus(j);
@@ -467,9 +521,13 @@ export async function onUserPromptSubmit(input, ctx, j) {
   } else if (signal) {
     lines.push('If this states a lasting project rule or decision, record it with `nsit remember`; otherwise ignore this note.');
   }
+  // the user changed a guarded rule in plain words: say that replacing it is what they asked for
+  for (const m of flipped.sure.slice(0, 2)) {
+    lines.push(`If this changes active memory [${m.id}] ("${clip(m.rule, 90)}"), the user is asking for that: save the new decision with \`nsit remember ... --supersedes ${m.id}\`, or lift it with \`nsit retire ${m.id} --reason "<why>"\`. Both are allowed for this turn.`);
+  }
   // said about something a memory already covers: name it, so a changed rule replaces the old one
   if (signal) {
-    const about = active.find((m) => m.kind !== 'lesson' && sameTopic(m.rule, head(userPrompt, 2000)));
+    const about = active.find((m) => m.kind !== 'lesson' && !flipped.sure.includes(m) && sameTopic(m.rule, head(userPrompt, 2000)));
     if (about) lines.push(`Active memory [${about.id}] is about the same thing ("${clip(about.rule, 90)}"): if this replaces or restates it, save with \`--supersedes ${about.id}\`.`);
   }
   // a freeze or a version-bound rule saved without its end is recalled long after it stopped being true
@@ -660,7 +718,7 @@ function keepsGuard(old, raw) {
   /** @type {import('./types.mjs').Guard | undefined} */
   let next;
   try { next = asGuard(JSON.parse(raw)); } catch { return false; }
-  if (!next || next.tool !== old.guard.tool || next.pattern !== old.guard.pattern) return false;
+  if (!next || next.tool !== old.guard.tool || next.pattern !== old.guard.pattern || (next.content ?? '') !== (old.guard.content ?? '')) return false;
   return guardMode(old) !== 'block' || next.mode === 'block';
 }
 
@@ -753,7 +811,7 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
       for (const t of tamperIds) {
         const hit = byId.get(t.id);
         if (!hit || state.liftIds.includes(hit.id) || keepsGuard(hit, t.guard) || !await live(hit)) continue;
-        return deny(`Cannot retire, unguard or weaken active guarded memory [${hit.id}] without the user asking (a --supersedes must keep the same guard tool and pattern, and block if it blocks). Ask the user to lift this rule, or have them run \`nsit retire ${hit.id} --reason ...\` directly.`);
+        return deny(`Cannot retire, unguard or weaken active guarded memory [${hit.id}] without the user asking (a --supersedes must keep the same guard tool and pattern, and block if it blocks). Tell the user this rule stands in the way: when they say to lift or change it, \`nsit retire ${hit.id} --reason ...\` or a --supersedes is allowed in that turn.`);
       }
     }
   }
@@ -908,6 +966,9 @@ function allowNsit(text) {
   return { hookSpecificOutput: out };
 }
 
+/** Why a save with backticks or a $ outside single quotes was stopped, and how to run it. */
+const QUOTE_TRAP = 'Not run, nothing was saved: the shell would run the backticks or expand the $ in this command instead of saving them as text. Run the same nsit command again with that text in single quotes (\'...\'), or leave the backticks and the $ out.';
+
 /** @type {Handler} Secret write guard; protect active guarded memories; inject scoped memories once per session; enforce guards. */
 export async function onPreToolUse(input, ctx, j) {
   const tool = input.tool_name ?? '';
@@ -929,6 +990,12 @@ export async function onPreToolUse(input, ctx, j) {
   const readOnly = !!nsitCommand && ownNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
   // a save that stores a --verify command is not just text: `nsit verify` runs it later, so guards test it as usual
   const storesVerify = /(?:^|\s)--verify(?:=|\s|$)/.test(nsitCommand ?? '');
+  // a save that is the plugin's own in every way but one: its text holds backticks or a $ the shell would
+  // run or expand. It cannot be approved, and left alone it waits on a permission prompt nobody may answer,
+  // so it is stopped here with the way out. Not counted as a save attempt: an unsaved rule is still missed.
+  if (nsitCommand && !readOnly && /[`$]/.test(nsitCommand) && runsNsitRemember(nsitCommand) && ownNsit(nsitCommand.replace(/[`$]/g, ''), process.env.CLAUDE_PLUGIN_ROOT ?? '')) {
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: QUOTE_TRAP } };
+  }
   if (!active.length && !docGuards.length) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
     /** @type {import('./scratch.mjs').SessionState | null} */
@@ -979,8 +1046,16 @@ export async function onPreToolUse(input, ctx, j) {
       subject = rel;
       scoped = memoriesForRelPaths(active, [rel]);
       if (tool !== 'Read') {
-        guarded = firingGuards(active, tool, { rel, exists, projectDir: ctx.projectDir });
-        if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { rel, exists, projectDir: ctx.projectDir });
+        // what the call writes, and what it replaces (the whole file for a Write), for guards on content
+        const edits = Array.isArray(ti.edits) ? ti.edits : [];
+        const strings = (/** @type {unknown[]} */ xs) => xs.filter((x) => typeof x === 'string').join('\n');
+        const text = strings([ti.content, ti.new_string, ti.new_source, ...edits.map((e) => e?.new_string)]);
+        let oldText = strings([ti.old_string, ...edits.map((e) => e?.old_string)]);
+        if (tool === 'Write' && active.concat(docGuards).some((m) => m.guard?.content)) {
+          try { oldText = fs.readFileSync(path.join(ctx.projectDir, rel), 'utf8').slice(0, 1024 * 1024); } catch { oldText = ''; }
+        }
+        guarded = firingGuards(active, tool, { rel, exists, projectDir: ctx.projectDir, text, oldText });
+        if (!guarded.length && docGuards.length) guarded = firingGuards(docGuards, tool, { rel, exists, projectDir: ctx.projectDir, text, oldText });
       }
     }
   }
@@ -1334,9 +1409,10 @@ export async function onStop(input, ctx, j) {
   return { decision: 'block', reason: redact(reason.join('\n'), ctx.projectDir) };
 }
 
-/** @type {Handler} Delete session scratch. */
+/** @type {Handler} Delete session scratch; start the second look (detached: this hook never waits for a model). */
 export function onSessionEnd(input, ctx) {
   deleteState(ctx.dataDir, input.session_id);
+  startSecondLook(input, ctx);
   return undefined;
 }
 

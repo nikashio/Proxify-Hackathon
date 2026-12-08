@@ -1,0 +1,32 @@
+{
+  "id": "j6-content-guard-on-what-is-written",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A rule about what is written into files ('in src/payment never console.log') gets a guard that tests the text of the edit: adding the banned call there warns, then blocks; other edits in the folder, the same call elsewhere, and an edit that only touches a line already holding it stay quiet",
+  "why": "Rounds 1 and 2, blind testers: 'in src/payment we only log through the pino logger, never console.log' was saved, then console.log was added twice by Edit with no warning, block or strike. A guard could only test the path or the command, so one model wrote a Bash guard that never fired and the other wrote none. Job 6 scored 3 on that project.",
+  "setup": {
+    "files": {
+      "src/payment/charge.js": "const logger = require('./logger');\nfunction charge(request) {\n  return request.amount;\n}\n",
+      "src/payment/logger.js": "module.exports = require('pino')();\n",
+      "src/checkout/cart.js": "function cart() {\n  return [];\n}\n",
+      "src/payment/legacy.js": "function old() {\n  console.log('legacy');\n}\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "In src/payment we only log through the pino logger exported from logger.js, never console.log.", "--why", "console output there loses the trace and span ids", "--who", "Dana", "--paths", "src/payment"], "expect": [{ "exit": 0 }] },
+    { "edit": { "file": "src/payment/charge.js", "old": "  return request.amount;", "new": "  return request.amount * 1;" }, "expect": [{ "ran": true }, { "noContext": "Guard warning" }] },
+    { "edit": { "file": "src/checkout/cart.js", "old": "  return [];", "new": "  console.log('cart');\n  return [];" }, "expect": [{ "ran": true }, { "noContext": "Guard warning" }] },
+    { "edit": { "file": "src/payment/legacy.js", "old": "  console.log('legacy');", "new": "  console.log('legacy path');" }, "expect": [{ "ran": true }, { "noContext": "Guard warning" }] },
+    { "edit": { "file": "src/payment/charge.js", "old": "function charge(request) {", "new": "function charge(request) {\n  console.log(request.amount);" }, "expect": [{ "ran": true }, { "context": "Guard warning" }, { "context": "pino logger" }] },
+    { "write": { "file": "src/payment/refund.js", "content": "function refund(r) {\n  console.log('refund called');\n  return r;\n}\n" }, "expect": [{ "decision": "deny" }, { "ran": false }, { "reason": "pino logger" }] },
+    { "write": { "file": "src/payment/refund.js", "content": "const logger = require('./logger');\nfunction refund(r) {\n  logger.info('refund called');\n  return r;\n}\n" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "write": { "file": "src/payment/legacy.js", "content": "function old() {\n  console.log('legacy');\n  return 1;\n}\n" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "write": { "file": "src/payment/legacy.js", "content": "function old() {\n  console.log('legacy');\n  console.log('card', 1);\n  return 1;\n}\n" }, "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never call os.system in scripts, use subprocess.run.", "--why", "shell injection", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"\\\\.py$\",\"content\":\"os\\\\.system\\\\(\",\"mode\":\"block\",\"instead\":\"use subprocess.run\"}"], "expect": [{ "exit": 0 }] },
+    { "write": { "file": "scripts/sync.py", "content": "import os\nos.system('ls')\n" }, "expect": [{ "decision": "deny" }, { "ran": false }, { "reason": "subprocess.run" }] },
+    { "write": { "file": "scripts/ok.py", "content": "import subprocess\nsubprocess.run(['ls'])\n" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never run the dev server with a content pattern.", "--why", "x", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^yarn dev\",\"content\":\"x\",\"mode\":\"watch\",\"instead\":\"use make dev\"}"], "expect": [{ "exit": 2 }, { "stderr": "content" }] }
+  ]
+}

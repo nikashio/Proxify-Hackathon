@@ -406,12 +406,16 @@ export function asGuard(v) {
   const tool = v.tool;
   if (tool !== 'Bash' && tool !== 'Edit' && tool !== 'Write') return undefined;
   if (typeof v.pattern !== 'string' || !v.pattern) return undefined;
-  return {
+  /** @type {Guard} */
+  const guard = {
     tool,
     pattern: v.pattern,
     mode: v.mode === 'block' ? 'block' : 'watch',
     instead: typeof v.instead === 'string' ? v.instead : '',
   };
+  // a file guard may also test what is written ("never console.log in src/payment")
+  if (tool !== 'Bash' && typeof v.content === 'string' && v.content) guard.content = v.content;
+  return guard;
 }
 
 /**

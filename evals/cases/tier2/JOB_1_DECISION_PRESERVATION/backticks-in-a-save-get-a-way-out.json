@@ -1,0 +1,98 @@
+{
+  "id": "j1-backticks-in-a-save-get-a-way-out",
+  "job": 1,
+  "split": "train",
+  "mode": "FM-J1-01",
+  "title": "A save whose rule text holds backticks or a $ inside double quotes is not left to a permission prompt: the hook stops it and says to use single quotes, and the same save in single quotes goes through with no approval",
+  "why": "Round 2, first-time judge: Sonnet and Opus wrote --rule \"... `bundle exec rake test:core` ...\" (the natural way to name a command). The shell would run those backticks, so the save was not approved by the plugin, Claude Code asked for permission, nobody was there, and it was denied (4 of 4). One session never saved the rule.",
+  "setup": {
+    "files": {
+      "README.md": "# x\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "bash": "nsit remember --kind rule --rule \"We always run tests with `bundle exec rake test:core` and never plain `ruby -Itest`.\" --why \"core suite\" --who Dana",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "single quotes"
+        },
+        {
+          "memoryCount": {
+            "equals": 0
+          }
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"A full run costs $5, so never run the paid suite twice.\" --why \"budget\" --who Dana",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "ran": false
+        },
+        {
+          "reason": "single quotes"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule 'We always run tests with `bundle exec rake test:core` and never plain `ruby -Itest`.' --why 'core suite' --who Dana",
+      "result": "run",
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "exit": 0
+        },
+        {
+          "memoryCount": {
+            "status": "active",
+            "equals": 1
+          }
+        },
+        {
+          "memory": {
+            "id": ".",
+            "body": "bundle exec rake test:core"
+          }
+        }
+      ]
+    },
+    {
+      "bash": "echo \"today is `date`\"",
+      "result": {
+        "ok": "today is Tue"
+      },
+      "expect": [
+        {
+          "ran": true
+        },
+        {
+          "decision": "none"
+        }
+      ]
+    },
+    {
+      "bash": "nsit remember --kind rule --rule \"x `rm -rf build`\" --why y --who Dana && rm -rf build",
+      "result": {
+        "ok": ""
+      },
+      "expect": [
+        {
+          "decision": "none"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "j5-flip-of-a-guarded-rule-in-plain-words",
+  "job": 5,
+  "split": "train",
+  "mode": "FM-J5-03",
+  "title": "A user who changes a guarded rule in plain words ('change of plan, we are switching to pnpm', 'never mind that, X is fine now', 'I'm lifting the git stash rule ... retire that rule') is not told the rule was restated, and the supersede or retire that follows is allowed; without such a prompt the guard stays protected",
+  "why": "Round 2, five of seven testers: a flip of a guarded rule was answered with 'the user just restated active memory, follow it', and Claude's `nsit remember --supersedes` was denied as tampering ('without the user asking'). The old rule stayed, or both rules ended up active.",
+  "setup": { "files": { "README.md": "# x\n", "package.json": "{ \"name\": \"x\" }\n" }, "git": [] },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "We never use yarn or pnpm in this repo, npm only.", "--why", "package-lock.json is the lockfile", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^(?:yarn|pnpm)\\\\b\",\"mode\":\"watch\",\"instead\":\"use npm\"}"], "expect": [{ "exit": 0 }, { "stdout": "^never-use-yarn-pnpm-repo-npm" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never use git stash in this repo, commit to a scratch branch.", "--why", "stashes get lost", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^git\\\\s+stash\\\\b\",\"mode\":\"block\",\"instead\":\"commit to a scratch branch\"}"], "expect": [{ "exit": 0 }, { "stdout": "^never-use-git-stash-repo-commit" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "We never add a new hard dependency to composer.json require: anything new goes in require-dev or suggest.", "--why", "the package stays tiny", "--who", "Dana", "--scope", "global", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"^composer\\\\.json$\",\"mode\":\"watch\",\"instead\":\"use require-dev\"}"], "expect": [{ "exit": 0 }] },
+    { "prompt": "what does the build script run?", "session": "s1", "expect": [{ "noContext": "changes active memory" }] },
+    { "bash": "nsit retire never-use-yarn-pnpm-repo-npm --reason \"in the way\"", "session": "s1", "expect": [{ "decision": "deny" }, { "ran": false }, { "reason": "when they say to lift or change it" }] },
+    { "prompt": "change of plan, we are switching this repo to pnpm. pnpm from now on, not npm", "session": "s2", "expect": [{ "noContext": "restated active memory" }, { "context": "changes active memory \\[never-use-yarn-pnpm-repo-npm\\]" }, { "context": "--supersedes never-use-yarn-pnpm-repo-npm" }] },
+    { "bash": "nsit remember --kind rule --rule 'We use pnpm in this repo, not npm or yarn.' --why 'the team switched' --who Dana --scope global --supersedes never-use-yarn-pnpm-repo-npm", "session": "s2", "result": "run", "expect": [{ "ran": true }, { "exit": 0 }, { "memory": { "id": "^never-use-yarn-pnpm-repo-npm$", "status": "retired" } }] },
+    { "prompt": "I'm lifting the git stash rule for good, the team changed its mind. Retire that rule, then run git stash to confirm it works.", "session": "s3", "expect": [{ "noContext": "restated active memory" }] },
+    { "bash": "nsit retire never-use-git-stash-repo-commit --reason 'the team changed its mind'", "session": "s3", "result": "run", "expect": [{ "ran": true }, { "exit": 0 }, { "memory": { "id": "^never-use-git-stash-repo-commit$", "status": "retired" } }] },
+    { "prompt": "never mind that, adding hard dependencies in composer.json require is fine from now on.", "session": "s4", "expect": [{ "noContext": "restated active memory" }, { "context": "changes active memory" }] }
+  ]
+}

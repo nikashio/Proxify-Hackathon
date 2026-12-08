@@ -103,59 +103,155 @@ function looseFileBan(clean) {
   return BLANKET_TAIL.test(tail) ? m[1] : null;
 }
 
+const KIND_OF_FILE_BAN = new RegExp(`\\b${NEG}\\s+(?:hand[- ]?edit|manually\\s+edit|edit|modify|change|touch|overwrite|alter)\\s+(?:(?:a|an|any|the|our|existing|old|applied|committed|merged|shipped|released)\\s+){0,3}([a-z][a-z0-9_-]{2,30})\\s+(?:files?|folder|directory|dir)\\b`, 'i');
+const SKIP_DIRS = new Set(['node_modules', 'vendor', 'dist', 'build', 'target', 'out', 'coverage']);
+
+/**
+ * The one folder a blanket edit ban means when it names a kind of file instead of a path
+ * ("never edit an existing migration file" in a project with one `migrations` folder), or null.
+ * Looked for by name, singular or plural, at the top of the project and one level down.
+ * @param {string} clean
+ * @param {string} projectDir
+ * @returns {string | null}
+ */
+function kindOfFileFolder(clean, projectDir) {
+  const m = KIND_OF_FILE_BAN.exec(clean);
+  if (!m || !BLANKET_TAIL.test(clean.slice(m.index + m[0].length).split(/[.,;:!?]/)[0])) return null;
+  const noun = m[1].toLowerCase();
+  const names = new Set([noun, `${noun}s`, noun.replace(/s$/, '')]);
+  /** @param {string} rel @returns {string[]} */
+  const dirs = (rel) => {
+    try {
+      return fs.readdirSync(path.join(projectDir, rel), { withFileTypes: true }).filter((d) => d.isDirectory() && !d.name.startsWith('.') && !SKIP_DIRS.has(d.name)).map((d) => (rel ? `${rel}/${d.name}` : d.name));
+    } catch { return []; }
+  };
+  const top = dirs('');
+  const found = [...top, ...top.slice(0, 40).flatMap(dirs)].filter((d) => names.has(path.basename(d).toLowerCase()));
+  return found.length === 1 ? found[0] : null;
+}
+
+const FILE_EXT = /\.(?:md|mdx|json|ya?ml|toml|lock|txt|sh|css|scss|html|sql|xml|ini|cfg|conf|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|php|java|kt|swift|c|h|cpp)$/i;
+const CODE_BAN = new RegExp(`\\b${NEG}\\s+(?:ever\\s+)?(?:(?:use|call|add|write|import|leave|commit|put)\\s+|log\\s+(?:with|through|via)\\s+)?(?:(?:a|an|any|the|raw|bare|plain|direct)\\s+){0,2}\`?([A-Za-z_$][\\w$]*(?:(?:\\.|::)[A-Za-z_$][\\w$]*)+)(?:\\(\\))?\`?`, 'i');
+
+/**
+ * The call or member a rule bans from being written ("never console.log", "do not call
+ * os.system"), as a regex for the text of an edit, or null. A dotted name only; a file name is not one.
+ * @param {string} clean
+ * @returns {string | null}
+ */
+function codeBan(clean) {
+  const m = CODE_BAN.exec(clean);
+  if (!m || FILE_EXT.test(m[1])) return null;
+  return `(?<![\\w$.])${escRe(m[1])}(?![\\w$])`;
+}
+
+/**
+ * The existing folder a rule says it is about ("in src/payment we only ..."), or null.
+ * @param {string} clean
+ * @param {string} projectDir
+ * @returns {string | null}
+ */
+function namedFolder(clean, projectDir) {
+  for (const m of clean.matchAll(/\b(?:in|inside|under|within)\s+`?((?:[\w.@-]+\/)*[\w.@-]+)\/?`?/gi)) {
+    if (m[1].includes('..')) continue;
+    try { if (fs.statSync(path.join(projectDir, m[1])).isDirectory()) return m[1]; } catch { /* not a folder here */ }
+  }
+  return null;
+}
+
 /** A forced push in any spelling: --force, -f, +refspec is left alone; --force-with-lease is the safe form. */
 const FORCE_PUSH = String.raw`^git\s+push\b[^|;&\n]*\s(?:--force(?!-with-lease|-if-includes)|-[a-zA-Z]*f[a-zA-Z]*)(?![\w-])`;
 /** Words that may follow a banned command without narrowing the ban. */
 const BLANKET_WORD = /^(?:here|anymore|ever|again|directly|manually|locally|yourself)$/i;
 const BLANKET_CMD_TAIL = /^(?:(?:here|anymore|any more|ever|again|directly|manually|by hand|at all|locally|yourself|in (?:this|the|our) (?:repo|repository|project|codebase|monorepo|workspace)|for (?:this|the|our) (?:repo|repository|project|codebase))(?:\s+|$))*$/i;
-const STOP_SECOND = new Set(['in', 'on', 'at', 'to', 'for', 'here', 'there', 'directly', 'unless', 'without', 'instead', 'or', 'and', 'when', 'if', 'from']);
+const STOP_SECOND = new Set(['in', 'on', 'at', 'to', 'for', 'here', 'there', 'directly', 'unless', 'without', 'instead', 'or', 'and', 'nor', 'when', 'if', 'from', 'by', 'until', 'till', 'before', 'after', 'while', 'with', 'as', 'the', 'a', 'an', 'this', 'that', 'these', 'those', 'it', 'any', 'more', 'because', 'since', 'so', 'but', 'is', 'are', 'was']);
+const LIST_WORD = /^(?:or|and|nor)$/i;
+/** A span in quotes or backticks that stands as one word ('rake release'), or one bare word. */
+const BAN_TOKEN = /(?<=^|\s)([`'"])([^`'"]+)\1(?=$|[\s,.;:!?)])|\S+/g;
+
+/**
+ * One command of a ban, read from its words: a well-known program or ./script, its subcommand
+ * words (two when bare, three when the rule quoted the command) and one flag.
+ * @param {string[]} w
+ * @param {boolean} quoted the words are one quoted span, so all of them must be used
+ * @returns {{ prog: string, subs: string[], flag: string, used: number } | null}
+ */
+function banCommand(w, quoted) {
+  const first = (w[0] ?? '').toLowerCase();
+  if (!KNOWN_CLI.has(first) && !/^\.\/[\w./-]+$/.test(w[0] ?? '')) return null;
+  /** @type {string[]} */
+  const subs = [];
+  let i = 1;
+  while (subs.length < (quoted ? 3 : 2) && w[i] && /^[a-z][a-z0-9:._-]*$/.test(w[i]) && (quoted || (!STOP_SECOND.has(w[i].toLowerCase()) && !BLANKET_WORD.test(w[i])))) subs.push(w[i++]);
+  let flag = '';
+  if (w[i] && /^--?[A-Za-z][\w-]*$/.test(w[i])) flag = w[i++];
+  if (quoted && i < w.length) return null;
+  return { prog: first.startsWith('./') ? w[0] : first, subs, flag, used: i };
+}
 
 /**
  * The command a rule bans in its own words ("never run npm install, use pnpm install",
- * "always use pnpm, never npm"), as a Bash guard pattern with its alternative, or null.
+ * "do not run 'rake release' or 'gem push'", "always use pnpm, never npm"), as a Bash guard
+ * pattern with its alternative, or null.
  * Only well-known programs and ./scripts, and never a pattern that would block the alternative.
  * @param {string} clean
+ * @param {boolean} [timeBoxed] the save carries an end condition, so "until ..." does not narrow the ban
  * @returns {{ pattern: string, instead: string } | null}
  */
-function commandBan(clean) {
+function commandBan(clean, timeBoxed = false) {
   // "never force push", "no force-push to main": said in words, whatever the branch
   if (new RegExp(`\\b(?:${NEG}|no)\\s+(?:ever\\s+)?force[- ]?push`, 'i').test(clean) && !/\b(?:without|unless|except)\b/i.test(clean)) {
     return { pattern: FORCE_PUSH, instead: /--force-with-lease/.test(clean) ? extractInstead(clean) : clean };
   }
-  /** @type {string[]} */
-  let progs = [];
-  /** @type {string[]} */
-  let subs = [];
-  let flag = '';
-  const verb = new RegExp(`\\b${NEG}\\s+(?:ever\\s+)?(?:run|execute|use|call|invoke)\\s+`, 'i').exec(clean);
+  /** @type {{ prog: string, subs: string[], flag: string }[]} */
+  let cmds = [];
+  const verb = new RegExp(`\\b${NEG}\\s+(?:ever\\s+)?(?:run|execute|use|call|invoke)\\s+(?:(?:plain|bare|just|a|the)\\s+)?`, 'i').exec(clean);
   if (verb) {
-    // the ban's own clause, word by word: program, "or program", up to two subcommand words, one flag
-    const clause = clean.slice(verb.index + verb[0].length).split(/[.;!?](?:\s|$)|,\s|\s+[-–—]\s+|\s+\(/)[0].replace(/`/g, '').trim();
-    const t = clause.split(/\s+/).filter(Boolean);
-    const first = (t[0] ?? '').toLowerCase();
-    if (!KNOWN_CLI.has(first) && !/^\.\/[\w./-]+$/.test(t[0] ?? '')) return null;
-    progs = [first.startsWith('./') ? t[0] : first];
-    let i = 1;
-    while (t[i]?.toLowerCase() === 'or' && KNOWN_CLI.has((t[i + 1] ?? '').toLowerCase())) { progs.push(t[i + 1].toLowerCase()); i += 2; }
-    if (progs.length === 1) {
-      while (subs.length < 2 && t[i] && /^[a-z][a-z0-9:._-]*$/.test(t[i]) && !STOP_SECOND.has(t[i].toLowerCase()) && !BLANKET_WORD.test(t[i])) subs.push(t[i++]);
-      if (t[i] && /^--?[A-Za-z][\w-]*$/.test(t[i])) flag = t[i++];
+    // the ban's own clause: a command, then "or"/"and" and another command, then only blanket words
+    const clause = clean.slice(verb.index + verb[0].length).replace(/,\s*(?=(?:or|and|nor)\s)/gi, ' ').split(/[.;!?](?:\s|$)|,\s|\s+[-–—]\s+|\s+\(/)[0].trim();
+    const units = [...clause.matchAll(BAN_TOKEN)].map((m) => (m[2] ? { words: m[2].trim().split(/\s+/), quoted: true } : { words: [m[0]], quoted: false }));
+    let i = 0;
+    for (;;) {
+      const u = units[i];
+      if (!u) return null;
+      /** @type {ReturnType<typeof banCommand>} */
+      let c = null;
+      if (u.quoted) {
+        c = banCommand(u.words, true);
+        i++;
+      } else {
+        // bare words run on until a quoted span
+        /** @type {string[]} */
+        const run = [];
+        for (let k = i; k < units.length && !units[k].quoted; k++) run.push(units[k].words[0]);
+        c = banCommand(run, false);
+        if (c) i += c.used;
+      }
+      if (!c) return null;
+      cmds.push(c);
+      if (units[i] && !units[i].quoted && LIST_WORD.test(units[i].words[0]) && units[i + 1]) { i++; continue; }
+      break;
     }
     // anything else after it ("in scripts", "from a laptop", "on the data folder", more arguments)
     // makes the ban narrower than a pattern can say: no guard
-    if (!BLANKET_CMD_TAIL.test(t.slice(i).join(' '))) return null;
+    let rest = units.slice(i).map((u) => u.words.join(' ')).join(' ');
+    if (timeBoxed) rest = rest.replace(/(?:^|\s)(?:until|till)\b.*$/i, '');
+    if (!BLANKET_CMD_TAIL.test(rest)) return null;
   } else {
     // "always use pnpm, never npm": the banned program follows "never" directly
     const bare = /\bnever\s+`?([a-z0-9][a-z0-9_-]*)`?(?=\s*(?:[.,;:)]|$))/i.exec(clean);
     if (!bare || !KNOWN_CLI.has(bare[1].toLowerCase()) || !/\b(?:always|use|using|only)\b/i.test(clean)) return null;
-    progs = [bare[1].toLowerCase()];
+    cmds = [{ prog: bare[1].toLowerCase(), subs: [], flag: '' }];
   }
+  // "never run npm or yarn install": which words belong to which program is not certain, so no guard
+  if (cmds.length > 1 && cmds.some((c) => !c.subs.length && !c.flag) && cmds.some((c) => c.subs.length || c.flag)) return null;
+  const progs = cmds.map((c) => c.prog);
   /** @param {string} name pip also bans pip3 */
   const prog = (name) => (name === 'pip' ? 'pip3?' : escRe(name));
-  const tail = flag ? `[^|;&\\n]*\\s${escRe(flag)}(?![\\w-])` : '';
-  const pattern = progs.length > 1 ? `^(?:${progs.map(prog).join('|')})\\b`
-    : subs.length || flag || progs[0] === 'pip' ? `^${prog(progs[0])}${subs.map((x) => `\\s+${escRe(x)}`).join('')}\\b${tail}`
-      : progs[0];
+  /** @param {{ prog: string, subs: string[], flag: string }} c */
+  const one = (c) => `${prog(c.prog)}${c.subs.map((x) => `\\s+${escRe(x)}`).join('')}\\b${c.flag ? `[^|;&\\n]*\\s${escRe(c.flag)}(?![\\w-])` : ''}`;
+  const bareProgram = cmds.length === 1 && !cmds[0].subs.length && !cmds[0].flag && cmds[0].prog !== 'pip';
+  const pattern = bareProgram ? cmds[0].prog : cmds.length === 1 ? `^${one(cmds[0])}` : `^(?:${cmds.map(one).join('|')})`;
   if (!safeRegExp(pattern) || nestedRepeat(pattern)) return null;
   // the alternative the rule names ("use pnpm install", "always yarn"), when it is another well-known program
   for (const m of clean.matchAll(/\b(?:always(?:\s+use)?|use|using)\s+`?([a-z0-9][a-z0-9_-]*)/gi)) {
@@ -168,10 +264,18 @@ function commandBan(clean) {
   }
   // no other program named: what the rule says after the ban, or the rule itself
   const instead = extractInstead(clean);
-  const spans = [...instead.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-  const checkList = spans.length ? spans : [instead];
-  if (checkList.some((c) => bashGuardMatches(pattern, c))) return null;
-  return { pattern, instead };
+  // when the rule names no alternative, "instead" is the rule itself and its backticks hold the banned command
+  if (instead === clean.slice(0, 180)) return { pattern, instead };
+  const spans = [...instead.matchAll(/([`'"])([^`'"]+)\1/g)].map((m) => m[2]);
+  // with no quoted command, the alternative is the sentence itself, also read without its "use"
+  const checkList = spans.length ? spans : [instead, instead.replace(/^(?:always\s+)?(?:use|run|using|try|prefer)\s+/i, '').replace(/[.!]+$/, '')];
+  /** @param {string} p */
+  const blocksOwn = (p) => checkList.some((c) => bashGuardMatches(p, c));
+  if (!blocksOwn(pattern)) return { pattern, instead };
+  // "never run make test, use make test-no-cov": the alternative only continues the banned word
+  const narrow = pattern.replace(/\\b/g, '\\b(?!-)');
+  if (narrow === pattern || !safeRegExp(narrow) || blocksOwn(narrow)) return null;
+  return { pattern: narrow, instead };
 }
 
 /**
@@ -198,9 +302,10 @@ function extractInstead(rule) {
  * @param {string} rule
  * @param {Scope} scope
  * @param {string} [projectDir]
+ * @param {boolean} [timeBoxed] the save carries an end condition (--until), so "until ..." in the rule is its end, not a condition
  * @returns {Guard | undefined}
  */
-export function inferWatchGuard(rule, scope, projectDir) {
+export function inferWatchGuard(rule, scope, projectDir, timeBoxed = false) {
   const text = (rule || '').trim();
   if (!text) return undefined;
 
@@ -225,6 +330,20 @@ export function inferWatchGuard(rule, scope, projectDir) {
     }
   }
 
+  // 1c. The same ban naming a kind of file the project keeps in one folder ("never edit an existing migration file")
+  const folder = projectDir ? kindOfFileFolder(text, projectDir) : null;
+  if (folder) return { tool: 'Edit', pattern: `^${escRe(folder)}/`, mode: 'watch', instead: extractInstead(text) };
+
+  // 1d. A ban on writing a call or a member into the files of a folder ("in src/payment ... never
+  // console.log"): the guard tests the text of the edit as well as its path
+  const code = codeBan(text);
+  if (code) {
+    const where = (scope.paths ?? []).map((p) => pathPattern(p, projectDir)).filter(/** @returns {x is string} */ (x) => Boolean(x));
+    const named = where.length || !projectDir ? null : namedFolder(text, projectDir);
+    const pattern = where.length === 1 ? where[0] : where.length > 1 ? `(?:${where.join('|')})` : named ? `^${escRe(named)}/` : null;
+    if (pattern && safeRegExp(pattern) && !nestedRepeat(pattern)) return { tool: 'Edit', pattern, content: code, mode: 'watch', instead: extractInstead(text) };
+  }
+
   // 2. Explicit command ban with a single command scope pattern
   const cmdBan = /\b(?:never|do not|don't|must not|mustn't)\s+(?:run|execute|invoke|call|use)\b/i;
   if (scope.commands && scope.commands.length >= 1 && scope.commands.length <= 4 && cmdBan.test(text)) {
@@ -241,8 +360,8 @@ export function inferWatchGuard(rule, scope, projectDir) {
   }
 
   // 2b. A command ban that names a well-known program in its own words
-  if (!/\b(?:without|unless|until|except|before|if|when|while)\b/i.test(text)) {
-    const ban = commandBan(text.replace(/^\s*[-*]\s+/, ''));
+  if (!(timeBoxed ? /\b(?:without|unless|except|before|if|when|while)\b/i : /\b(?:without|unless|until|except|before|if|when|while)\b/i).test(text)) {
+    const ban = commandBan(text.replace(/^\s*[-*]\s+/, ''), timeBoxed);
     if (ban) return { tool: 'Bash', pattern: ban.pattern, mode: 'watch', instead: ban.instead };
   }
 

@@ -3,7 +3,7 @@
   "job": 5,
   "split": "train",
   "mode": "FM-J5-03",
-  "title": "A rule said again in other words, or reversed, is not saved beside the old one: the save names the related memory and asks for --supersedes or --keep-both; lint lists a pair that slipped in; unrelated rules about the same folder save freely",
+  "title": "A rule said again in other words, or reversed, is not saved beside the old one: the save names the related memory and asks for --supersedes or --keep-both; lint lists a pair that slipped in; unrelated rules about the same folder save freely. \"Always run gem push after tagging\" is refused beside \"Do not run gem push\"",
   "why": "Round 1, 3 testers, both models: 'nothing under rack-protection/ may require sinatra' and 'rack-protection has to stay usable on its own, never pull lib/sinatra into it' became two active memories; 'FX stays full precision in src/lib-calc.js' and 'the engine now rounds FX to 4 decimals in src/lib-calc.js' both stayed active and were recalled together; nsit lint printed nothing for either pair.",
   "setup": {
     "files": {
@@ -222,6 +222,140 @@
         },
         {
           "context": "--supersedes rack-protection-standalone"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Do not run gem push",
+        "--why",
+        "releases are frozen",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run gem push after tagging",
+        "--why",
+        "release flow",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "--supersedes"
+        },
+        {
+          "stderr": "do-not-run-gem-push|gem-push"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run the linter before a commit",
+        "--why",
+        "style",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run cargo fmt before pushing.",
+        "--why",
+        "fmt",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run cargo fmt before pushing.",
+        "--why",
+        "no",
+        "--who",
+        "Dana",
+        "--scope",
+        "global"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        },
+        {
+          "stderr": "says the opposite of active memory"
+        },
+        {
+          "stderr": "--supersedes always-run-cargo-fmt"
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run cargo fmt before pushing.",
+        "--why",
+        "CI formats now",
+        "--who",
+        "Dana",
+        "--scope",
+        "global",
+        "--supersedes",
+        "always-run-cargo-fmt-before-pushing"
+      ],
+      "expect": [
+        {
+          "exit": 0
         }
       ]
     }

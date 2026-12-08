@@ -442,6 +442,8 @@ function childEnv(env) {
     GIT_AUTHOR_EMAIL: 'eval@example.invalid',
     GIT_COMMITTER_NAME: 'Eval Harness',
     GIT_COMMITTER_EMAIL: 'eval@example.invalid',
+    // SessionEnd must never start a real model in the harness; a case turns it on with a stub NSIT_REVIEW_CMD
+    NSIT_SECOND_LOOK: '0',
     ...env.extraEnv,
   };
 }

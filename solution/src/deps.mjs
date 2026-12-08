@@ -326,6 +326,10 @@ export function brokenDep(anchor, projectDir) {
   // `name = { workspace = true }` takes its version from [workspace.dependencies]: that entry decides
   const own = found.filter((x) => !x.d.inherits);
   if (own.length) found = own;
+  // the manifest at the project root decides when it declares the package: a nested app that still
+  // has the old major does not keep the rule alive after the root moved on
+  const root = found.filter((x) => !x.file.includes('/'));
+  if (root.length) found = root;
   for (const { d } of found) {
     if (pinned) {
       if (pinnedAt(d.version, pinned)) return null;

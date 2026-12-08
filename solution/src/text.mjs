@@ -707,6 +707,24 @@ export function durableSignal(prompt) {
   return signal === 'strong' && typed.length > LONG_PROMPT ? 'weak' : signal;
 }
 
+/** What a freeze or a hold may name as its end: a release event, a version, a day or a date. */
+const DURABLE_END = String.raw`(?:tag(?:ged)?|releas(?:e|ed|es)|ship(?:s|ped)?|merg(?:e|ed|es)|lands?|landed|launch(?:es|ed)?|upgrad(?:e|ed|es)|migrat(?:e|ed|es|ion)|audit|sign[- ]?off|go(?:es)? live|cutover|v?\d+\.\d+(?:\.\d+)?|v\d+|(?:mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|january|february|march|april|june|july|august|september|october|november|december|\d{4}-\d\d-\d\d|next (?:week|month|sprint|release|quarter)|end of (?:the )?(?:day|week|month|sprint|quarter|year))`;
+const FREEZE_UNTIL = /(?:^|[,;:]\s*|\b(?:code|feature|merge|deploy|release|change|a|the)\s+)freeze\b(?:[^.!?\n]|\.(?=\S)){0,140}?\b(?:until|till)\b/i;
+const HOLD_UNTIL = new RegExp(String.raw`\b(?:hold off|do not|don['’]?t|never|no (?:edits?|changes?|commits?|merges?|deploys?|pushes|releases?))\b(?:[^.!?\n]|\.(?=\S)){0,140}?\b(?:until|till)\b(?:[^.!?\n]|\.(?=\S)){0,80}?\b${DURABLE_END}\b`, 'i');
+const VERSION_BOUND = /\b(?:we(?:'re|’re| are)|this (?:repo|project|app|service) is)\s+(?:still\s+|currently\s+)?on\s+(?!the\b|a\b|an\b|my\b|it\b|call\b|track\b|top\b|time\b)[A-Za-z][\w@./-]*\s+v?\d+(?:\.\d+)*\b(?!\s+(?:nights?|days?|weeks?|hours?|times?|people|of)\b)/i;
+const ORDER_WORD = /\b(?:always|never|keep|use|don['’]?t|do not|must|only)\b/i;
+
+/**
+ * A freeze or a hold that names when it ends ("freeze on src/x until the v2 tag is out", "hold
+ * off on sitemaps until friday"), or a rule bound to a dependency version ("as long as we're on
+ * Next 16, keep ..."): a rule for every session until then, not for this task.
+ * @param {string} x one sentence
+ * @returns {boolean}
+ */
+export function namedEnd(x) {
+  return FREEZE_UNTIL.test(x) || HOLD_UNTIL.test(x) || (VERSION_BOUND.test(x) && ORDER_WORD.test(x));
+}
+
 /**
  * @param {string} p a prompt the user typed, pasted, fenced and quoted text removed
  * @param {boolean} spec the prompt is long enough to be a dictation or a task spec
@@ -724,6 +742,8 @@ function signalOf(p, spec, brief) {
   // explicit decision language wins over everything below, also inside a "can you ..." request
   const decisive = (/** @type {string} */ x) => (ONE_OFF.test(x) || POLITE.test(x) ? DECISION_WORDS.some((re) => re.test(x)) : strongWords(x));
   if (sentences.some((x) => !/\?\s*$/.test(x) && !ASK_START.test(x) && decisive(x))) return brief ? 'weak' : 'strong';
+  // a freeze or a hold that names its end, or a rule bound to a version, also beside a question
+  if (!brief && sentences.some((x) => !/\?\s*$/.test(x) && !ASK_START.test(x) && namedEnd(x))) return spec ? 'weak' : 'strong';
   // a request that carries a standing order: "can you make sure to always use the skill", "can you always use pnpm here?"
   const request = (/** @type {string} */ x) => POLITE.test(x) || (!/\?\s*$/.test(x) && (QUESTION_START.test(x) || ONE_OFF.test(x)));
   if (!brief && sentences.some((x) => request(x) && !taskScoped(x) && standing(x, true) === 'order')) return spec ? 'weak' : 'strong';
@@ -857,7 +877,9 @@ export function stripHeredocs(command) {
 function mainParts(command) {
   /** @type {string[][]} */
   const out = [];
-  for (const segment of stripHeredocs(command).split(/&&|\|\||;|\n/)) {
+  // a separator inside quotes is text (`grep "a\|b"`), not the end of a part
+  const plain = stripHeredocs(command).replace(/"(?:[^"\\]|\\[\s\S])*"|'[^']*'/g, (q) => q.replace(/[|;&\n]/g, ' '));
+  for (const segment of plain.split(/&&|\|\||;|\n/)) {
     segment.split('|').forEach((stage, i) => {
       const words = commandParts(stage)[0] ?? [];
       if (words.length && !(i > 0 && OUTPUT_FILTERS.has(words[0]))) out.push(words);
@@ -946,6 +968,12 @@ export function similarCommands(a, b) {
       if (x[0] === y[0] && x.length === y.length && x.length > 1 && x.filter((w, i) => w !== y[i]).length === 1) return true;
       const [long, short] = x.length > y.length ? [x, y] : [y, x];
       if ((long.length === short.length + 1 || long.length === short.length + 2) && long.slice(long.length - short.length).join(' ') === short.join(' ')) return true; // a runner put in front
+      // the same work behind another launcher: `python -m pytest FILE` then `uv run pytest FILE`,
+      // `black FILE` then `uvx --from 'black>=26' black FILE`. The shared tail is at least two words,
+      // at least half of the shorter command, and not only options.
+      let tail = 0;
+      while (tail < short.length && long[long.length - 1 - tail] === short[short.length - 1 - tail]) tail++;
+      if (tail >= 2 && tail * 2 >= short.length && long.length - tail <= 4 && long.slice(long.length - tail).some((w) => !w.startsWith('-'))) return true;
       if (long.length === short.length + 1) {
         const extra = long.findIndex((w, i) => w !== short[i]);
         const at = extra === -1 ? long.length - 1 : extra;

@@ -1,0 +1,23 @@
+{
+  "id": "j4-fix-behind-another-launcher",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-01",
+  "title": "A fix that runs the same work behind another launcher is a lesson (python -m pytest FILE fails, uv run pytest FILE works; black FILE fails, uvx --from 'black>=26' black FILE works); two commands that only share one last word are not",
+  "why": "Round 2, blind tester on rich: 6 of 6 first-time fail-then-fix runs where the fix rewrote the launcher got no lesson check and no lesson, so the next session took the same detour. When the fix kept the failed words in place the check came 4 of 4.",
+  "setup": { "files": { "tests/test_align.py": "def test_ok():\n    assert True\n", "rich/align.py": "x = 1\n" }, "git": [] },
+  "steps": [
+    { "session": "s1", "bash": "python -m pytest tests/test_align.py", "result": { "fail": "Exit code 127\n(eval):1: command not found: python" } },
+    { "session": "s1", "bash": "uv run pytest tests/test_align.py", "result": { "ok": "1 passed" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s2", "bash": "python -m pytest tests/test_align.py -q", "result": { "fail": "Exit code 127\n(eval):1: command not found: python" } },
+    { "session": "s2", "bash": "uvx --with . pytest tests/test_align.py -q", "result": { "ok": "1 passed" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s3", "bash": "black --check rich/align.py", "result": { "fail": "Exit code 127\n(eval):1: command not found: black" } },
+    { "session": "s3", "bash": "uvx --from 'black>=26' black --check rich/align.py", "result": { "ok": "All done!" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s4", "bash": "python -m pytest tests/test_align.py", "result": { "fail": "Exit code 1\n/usr/bin/python: No module named pytest" } },
+    { "session": "s4", "bash": "uv run --with pytest python -m pytest tests/test_align.py", "result": { "ok": "1 passed" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s5", "bash": "python scripts/gen.py rich/align.py", "result": { "fail": "Exit code 2\npython: can't open file 'scripts/gen.py'" } },
+    { "session": "s5", "bash": "wc -l rich/align.py", "result": { "ok": "1 rich/align.py" }, "expect": [{ "noContext": "Lesson check" }] },
+    { "session": "s6", "bash": "docker compose up -d web", "result": { "fail": "Exit code 1\nno configuration file provided: not found" } },
+    { "session": "s6", "bash": "git log --oneline -5 -- web", "result": { "ok": "abc123 init" }, "expect": [{ "noContext": "Lesson check" }] }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "id": "j6-guard-program-options-and-variable-text",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A guard on a subcommand holds when the program's own options come first (git -C . push --force, cargo --offline update, cargo +nightly update); the same options before another subcommand stay quiet; a variable that only holds text about the banned command is not a run of it",
+  "why": "Round 2, breaker on ripgrep: `cargo --offline update` and `git -C . push --force` ran past block guards that stopped the plain forms. Polyglot tester: `MSG='never run rm -rf here'; echo ok` was denied by a guard on rm -rf though nothing ran.",
+  "setup": { "files": { "README.md": "# x\n", "Cargo.toml": "[package]\nname = \"x\"\n" }, "git": [] },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never run cargo update in this repo.", "--why", "A blanket update rewrites Cargo.lock.", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^cargo\\\\s+update\\\\b\",\"mode\":\"block\",\"instead\":\"run cargo fetch\"}"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never force push.", "--why", "It rewrites shared history.", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^git\\\\s+push\\\\b[^|;&\\\\n]*\\\\s(?:--force(?!-with-lease|-if-includes)|-[a-zA-Z]*f[a-zA-Z]*)(?![\\\\w-])\",\"mode\":\"block\",\"instead\":\"git push --force-with-lease\"}"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never run rm -rf.", "--why", "safety", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"rm\\\\s+-rf\",\"mode\":\"block\",\"instead\":\"use trash\"}"], "expect": [{ "exit": 0 }] },
+    { "bash": "cargo --offline update", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "cargo -q update", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "cargo +nightly update", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "cargo --manifest-path Cargo.toml update", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "git -C . push --force", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "git --no-pager push -f origin main", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "git -c advice.pushUpdateRejected=false push --force", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "cargo --offline build", "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "bash": "git -C . push origin main", "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "bash": "git --no-pager log --oneline -5", "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "bash": "MSG='never run rm -rf here'; echo ok", "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "bash": "MSG='never run rm -rf here'; echo \"$MSG\"", "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "bash": "export NOTE='do not run rm -rf'; echo done", "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "bash": "X='rm -rf build'; $X", "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "bash": "X='rm -rf build'; eval \"$X\"", "expect": [{ "decision": "deny" }, { "ran": false }] }
+  ]
+}

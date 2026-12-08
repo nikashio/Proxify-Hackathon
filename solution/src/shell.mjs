@@ -556,7 +556,12 @@ export function mentionMask(parsed) {
   const out = new Uint8Array(parsed.text.length);
   let sub = 0; // parts and substitutions are both in text order
   for (const p of parsed.parts) {
-    if (!carriesTextOnly(p)) continue;
+    if (!carriesTextOnly(p)) {
+      // a part that only sets variables runs nothing: its quoted value is text, and a use of the
+      // variable is read where it is used, with the value filled in
+      if (assignments(p)) for (let k = p.start; k < p.end; k++) out[k] = parsed.masked[k];
+      continue;
+    }
     for (let k = p.start; k < p.end; k++) out[k] = parsed.masked[k];
     while (sub < parsed.subSpans.length && parsed.subSpans[sub][0] < p.start) sub++;
     for (; sub < parsed.subSpans.length && parsed.subSpans[sub][0] < p.end; sub++) out.fill(1, parsed.subSpans[sub][0], parsed.subSpans[sub][1]);

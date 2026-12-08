@@ -27,6 +27,8 @@ function readStdin() {
 }
 
 async function main() {
+  // the second look's own model call must never run this plugin's hooks (no loop)
+  if (process.env.NSIT_INNER) return;
   const raw = await readStdin();
   /** @type {HookInput} */
   let input;

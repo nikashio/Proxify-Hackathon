@@ -42,6 +42,7 @@
  * @property {string} pattern   regex source; Bash: tested against the command, Edit/Write: against the project-relative path
  * @property {GuardMode} mode
  * @property {string} instead   what to do instead, quoted in the deny reason
+ * @property {string} [content] Edit/Write only: regex source tested against the text being written; the guard then fires only when the path and this both match
  */
 
 /**
@@ -134,7 +135,7 @@
 /**
  * @typedef {'saved' | 'superseded' | 'refused' | 'recalled' | 'retired' | 'stale' | 'revived' | 'warned'
  *   | 'blocked' | 'secret-blocked' | 'held' | 'nudged' | 'lesson-asked' | 'steered' | 'deferred'
- *   | 'missed' | 'repeated' | 'accepted' | 'dismissed' | 'first-run' | 'suggested' | 'error'} HistoryType
+ *   | 'missed' | 'repeated' | 'accepted' | 'dismissed' | 'first-run' | 'suggested' | 'reviewed' | 'outdated' | 'error'} HistoryType
  */
 
 /**

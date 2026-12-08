@@ -1,0 +1,28 @@
+{
+  "id": "j2-rule-naming-a-file-is-anchored",
+  "job": 2,
+  "split": "train",
+  "mode": "FM-J2-02",
+  "title": "A rule that names a tracked file is anchored to it without --anchors: renaming the file marks the rule stale with a reason; a rule that names no file, an untracked file, or a name two files share gets no anchor",
+  "why": "Round 2, two first-time judges: 'all error rendering lives in ErrorMiddleware.php' was saved without an anchor by both models, so renaming that file left the rule active and unflagged (job 2 scored 5 on that project).",
+  "setup": {
+    "files": {
+      "Slim/Middleware/ErrorMiddleware.php": "<?php\nclass ErrorMiddleware {}\n",
+      "Slim/App.php": "<?php\nclass App {}\n",
+      "a/config.yml": "a: 1\n",
+      "b/config.yml": "b: 1\n",
+      "README.md": "# x\n"
+    },
+    "git": []
+  },
+  "steps": [
+    { "fs": { "write": { "dist/bundle.js": "x\n" } } },
+    { "cli": ["remember", "--kind", "rule", "--rule", "All error rendering lives in ErrorMiddleware.php, never render errors in a route.", "--why", "one place for error output", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "anchors: Slim/Middleware/ErrorMiddleware.php" }, { "memory": { "id": "error-rendering", "status": "active" } }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Never edit dist/bundle.js by hand, it is build output.", "--why", "generated", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "^(?![\\s\\S]*anchors:)" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Keep config.yml keys sorted.", "--why", "diffs", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "^(?![\\s\\S]*anchors:)" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "Prefer composition over inheritance.", "--why", "style", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "^(?![\\s\\S]*anchors:)" }] },
+    { "cli": ["check"], "expect": [{ "memoryCount": { "status": "active", "equals": 4 } }] },
+    { "fs": { "move": [["Slim/Middleware/ErrorMiddleware.php", "Slim/Middleware/ErrorHandler.php"]] } },
+    { "cli": ["check"], "expect": [{ "stdout": "error-rendering[^\\n]*stale" }, { "stdout": "ErrorMiddleware.php" }, { "memoryCount": { "status": "active", "equals": 3 } }] }
+  ]
+}

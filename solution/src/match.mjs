@@ -236,6 +236,22 @@ export function timedMatches(re, text, flags = '') {
 }
 
 /**
+ * Does a text hold more matches of a pattern than the text it replaces (time limited)? So an edit
+ * that adds a banned call is seen in a file that already has one, and an edit that only keeps or
+ * removes one is not.
+ * @param {string} source
+ * @param {string} text
+ * @param {string} oldText
+ * @returns {boolean}
+ */
+export function addsMatch(source, text, oldText) {
+  const re = safeRegExp(source);
+  if (!re) return false;
+  const now = timedMatches(re, text).length;
+  return now > 0 && now > timedMatches(re, oldText).length;
+}
+
+/**
  * Does a pattern from a memory file match a text (time limited)?
  * @param {string} source
  * @param {string} text
@@ -304,8 +320,8 @@ const READ_ONLY_NSIT = new Set(['find', 'list', 'show', 'proposals', 'history', 
 /** Separators between parts that run them one after another, never into each other. */
 const SEQUENCE_SEPS = new Set(['', '&&', '||', ';', '\n']);
 
-/** nsit subcommands that write only the plugin's own memory store. */
-const STORE_NSIT = new Set(['remember', 'retire']);
+/** nsit subcommands that write only the plugin's own memory store (`check` marks a memory stale or retired when its anchor broke or its end came; `verify` is not here: it runs stored commands). */
+const STORE_NSIT = new Set(['remember', 'retire', 'check']);
 
 /**
  * Is the command nothing but calls of this plugin's own CLI, each with a subcommand from
@@ -472,11 +488,76 @@ export function spellings(command) {
       cur = next;
     }
   }
+  // `git -C . push`, `cargo --offline update`: the same subcommand with the program's own options in front
+  for (const text of [command, ...out]) {
+    const bare = withoutProgramOptions(text);
+    if (bare !== text) out.add(bare);
+  }
+  // `make test 2>&1`, `make test > log`: the same run with its output sent somewhere else
+  for (const text of [command, ...out]) {
+    const bare = withoutRedirects(text);
+    if (bare !== text) out.add(bare);
+  }
   out.delete(command);
   const list = [...out].slice(0, 40);
   if (spellingCache.size >= 16) spellingCache.clear();
   spellingCache.set(command, list);
   return list;
+}
+
+/**
+ * The command with each part's redirections left out (`make test > log 2>&1 | tail` as
+ * `make test | tail`). A part with a heredoc is left as written.
+ * @param {string} command
+ * @returns {string}
+ */
+function withoutRedirects(command) {
+  /** @type {[number, number][]} */
+  const cuts = [];
+  for (const p of parseCommand(command).parts) {
+    if (p.heredoc) continue;
+    const i = p.words.findIndex((w) => w.op && /^(?:>>?|<|>&|&>>?|>\|)$/.test(w.text));
+    // a redirect before the program (`> log make test`) is rare and left alone
+    if (i < 1) continue;
+    let from = p.words[i].start;
+    // `2>`, `&>`: the descriptor or the & written against the operator belongs to it
+    while (from > p.words[i - 1].end && /[\d&]/.test(command[from - 1])) from--;
+    while (from > p.words[i - 1].end && /\s/.test(command[from - 1])) from--;
+    cuts.push([from, p.words[p.words.length - 1].end]);
+  }
+  if (!cuts.length) return command;
+  cuts.sort((a, b) => b[0] - a[0]);
+  let out = command;
+  for (const [a, b] of cuts) out = out.slice(0, a) + out.slice(b);
+  return out;
+}
+
+/** Options of a program that take the next word as their value (`git -C dir`, `cargo --manifest-path f`, `kubectl -n ns`). */
+const VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namespace', '--manifest-path', '--config', '-Z', '--color', '--context', '-n', '--kubeconfig', '--prefix', '-H', '--host', '--profile', '--region', '--cwd', '--dir', '--project', '--exec-path', '--target-dir', '--filter']);
+
+/**
+ * The command with the options between each program and its subcommand left out
+ * (`git -C . push --force` as `git push --force`, `cargo +nightly update` as `cargo update`).
+ * @param {string} command
+ * @returns {string}
+ */
+function withoutProgramOptions(command) {
+  /** @type {[number, number][]} */
+  const cuts = [];
+  for (const p of parseCommand(command).parts) {
+    const { program } = commandHeads(p.words);
+    if (program === -1) continue;
+    let i = program + 1;
+    while (i < p.words.length && !p.words[i].op && !p.words[i].quoted && /^(?:--?|\+)\w/.test(p.words[i].text)) {
+      i += VALUE_OPTIONS.has(p.words[i].text) && p.words[i + 1] && !p.words[i + 1].op ? 2 : 1;
+    }
+    if (i > program + 1 && i < p.words.length && !p.words[i].op) cuts.push([p.words[program + 1].start, p.words[i].start]);
+  }
+  if (!cuts.length) return command;
+  cuts.sort((a, b) => b[0] - a[0]);
+  let out = command;
+  for (const [a, b] of cuts) out = out.slice(0, a) + out.slice(b);
+  return out;
 }
 
 /**
@@ -1010,7 +1091,9 @@ export function runsItsInstead(guard, command) {
  * rule only bans editing does not fire for a file that does not exist yet (`subject.exists`).
  * @param {Memory[]} memories
  * @param {string} toolName
- * @param {{ command?: string, rel?: string | null, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ownNsit?: boolean }} subject
+ * A file guard with `content` fires only when the text being written matches it too, and the text
+ * it replaces did not (an edit of a line that already breaks the rule adds nothing).
+ * @param {{ command?: string, rel?: string | null, writes?: string[], exists?: (rel: string) => boolean, projectDir?: string, cwd?: string, ownNsit?: boolean, text?: string, oldText?: string }} subject
  *   `ownNsit`: the command is nothing but this plugin's own CLI; `projectDir` (and `cwd` for a Bash command) lets a guard read the script files a command runs and follow the disk's letter case
  * @returns {Memory[]}
  */
@@ -1034,8 +1117,9 @@ export function firingGuards(memories, toolName, subject) {
     }
     /** @param {string} rel */
     const applies = (rel) => timedTest(g.pattern, rel, fold ? 'i' : '') && (!subject.exists || subject.exists(rel) || !editOnlyBan(m.rule));
-    if (isFileTool) return subject.rel != null && applies(subject.rel);
-    if (toolName === 'Bash') return (subject.writes ?? []).some(applies);
+    if (isFileTool) return subject.rel != null && applies(subject.rel) && (!g.content || addsMatch(g.content, subject.text ?? '', subject.oldText ?? ''));
+    // a shell write shows only its command: the text it writes is somewhere in it
+    if (toolName === 'Bash') return (subject.writes ?? []).some(applies) && (!g.content || timedTest(g.content, subject.command ?? ''));
     return false;
   });
 }
