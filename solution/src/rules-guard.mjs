@@ -131,18 +131,31 @@ function kindOfFileFolder(clean, projectDir) {
 }
 
 const FILE_EXT = /\.(?:md|mdx|json|ya?ml|toml|lock|txt|sh|css|scss|html|sql|xml|ini|cfg|conf|js|mjs|cjs|ts|tsx|jsx|py|rb|go|rs|php|java|kt|swift|c|h|cpp)$/i;
-const CODE_BAN = new RegExp(`\\b${NEG}\\s+(?:ever\\s+)?(?:(?:use|call|add|write|import|leave|commit|put)\\s+|log\\s+(?:with|through|via)\\s+)?(?:(?:a|an|any|the|raw|bare|plain|direct)\\s+){0,2}\`?([A-Za-z_$][\\w$]*(?:(?:\\.|::)[A-Za-z_$][\\w$]*)+)(?:\\(\\))?\`?`, 'i');
+/** A name that reads as code, not as a word: dotted (`console.log`, `os::system`) or with an underscore inside (`var_dump`). */
+const CODE_NAME = '[A-Za-z_$][\\w$]*(?:(?:\\.|::)[A-Za-z_$][\\w$]*)+|[A-Za-z$][A-Za-z0-9$]*_[A-Za-z0-9$][\\w$]*';
+const CODE_BAN = new RegExp(`\\b${NEG}\\s+(?:ever\\s+)?(?:(?:use|call|add|write|import|leave|commit|put)\\s+|log\\s+(?:with|through|via)\\s+)?(?:(?:a|an|any|the|raw|bare|plain|direct)\\s+){0,2}\`?(${CODE_NAME})(?:\\(\\))?\`?`, 'i');
+const CODE_BAN_MORE = new RegExp(`^\\s*(?:,\\s*(?:or|and)?|or|and|nor)\\s*\`?(${CODE_NAME})(?:\\(\\))?\`?`, 'i');
 
 /**
  * The call or member a rule bans from being written ("never console.log", "do not call
- * os.system"), as a regex for the text of an edit, or null. A dotted name only; a file name is not one.
+ * os.system", "never use var_dump or print_r"), as a regex for the text of an edit, or null.
+ * A dotted name or one with an underscore inside; a file name is not one.
  * @param {string} clean
  * @returns {string | null}
  */
 function codeBan(clean) {
   const m = CODE_BAN.exec(clean);
   if (!m || FILE_EXT.test(m[1])) return null;
-  return `(?<![\\w$.])${escRe(m[1])}(?![\\w$])`;
+  const names = [m[1]];
+  let rest = clean.slice(m.index + m[0].length);
+  for (let k = 0; k < 3; k++) {
+    const n = CODE_BAN_MORE.exec(rest);
+    if (!n || FILE_EXT.test(n[1])) break;
+    names.push(n[1]);
+    rest = rest.slice(n[0].length);
+  }
+  const alt = names.map(escRe).join('|');
+  return `(?<![\\w$.])${names.length > 1 ? `(?:${alt})` : alt}(?![\\w$])`;
 }
 
 /**
@@ -168,7 +181,7 @@ export function fileGuardPath(rule, scope, projectDir) {
  * @returns {boolean}
  */
 export function codeNotPath(pattern) {
-  if (/[A-Za-z_$\]]\\\(/.test(pattern)) return true;
+  if (/[A-Za-z_$\])]\\\(/.test(pattern)) return true;
   if (/\\s|\s/.test(pattern) && /[A-Za-z]{2}/.test(pattern)) return true;
   const m = /^\^?(?:\\b)?((?:[A-Za-z_$][\w$]*\\\.)+)([A-Za-z_$][\w$]*)(?:\\b)?\$?$/.exec(pattern);
   return Boolean(m) && !FILE_EXT.test(`.${m?.[2]}`);

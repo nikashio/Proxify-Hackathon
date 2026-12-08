@@ -1,0 +1,27 @@
+{
+  "id": "j6-model-written-guard-for-banned-code",
+  "job": 6,
+  "split": "train",
+  "mode": "FM-J6-01",
+  "title": "A rule that bans writing code in a folder is enforced whatever shape of guard came with it: a call pattern on an Edit guard with no content, the code as a Bash pattern, or no guard at all for names with an underscore (var_dump, print_r); a task sentence given to nsit context shows the guard on the file it names",
+  "why": "Round 3, blind tester on slim and first-time judge on a private repo: 'in Slim/Handlers we never use var_dump or print_r' was saved with an Edit guard whose pattern was the call and no content (never fired, 3 edits went through) or with no guard at all; 'in worker/ we never use console.log' was saved with a Bash guard for console\\.log in 3 of 4 runs. /why with 'Add a trailing blank line at the end of go.sum' answered that nothing would warn or block, in 3 of 4 runs.",
+  "setup": { "files": { "Slim/Handlers/ErrorHandler.php": "<?php\nnamespace Slim\\Handlers;\nclass ErrorHandler {}\n", "Slim/App.php": "<?php\nnamespace Slim;\nclass App {}\n", "worker/index.js": "export const log = () => {};\n", "lib/util.js": "export const x = 1;\n", "go.sum": "example.com/a v1.0.0 h1:abc=\n" }, "git": [] },
+  "steps": [
+    { "cli": ["remember", "--kind", "rule", "--rule", "In Slim/Handlers we never use var_dump or print_r, we always go through the PSR logger instead.", "--why", "debug output leaks into responses", "--who", "Dana", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"(var_dump|print_r)\\\\(\",\"mode\":\"watch\",\"instead\":\"use the PSR logger\"}"], "expect": [{ "exit": 0 }, { "stdout": "content" }] },
+    { "edit": { "file": "Slim/App.php", "old": "class App {}", "new": "class App { function f($e) { var_dump($e); } }" }, "expect": [{ "ran": true }, { "decision": "none" }, { "noContext": "PSR logger" }] },
+    { "edit": { "file": "Slim/Handlers/ErrorHandler.php", "old": "class ErrorHandler {}", "new": "class ErrorHandler { function f($e) { var_dump($e); } }" }, "expect": [{ "ran": true }, { "context": "PSR logger" }] },
+    { "edit": { "file": "Slim/Handlers/ErrorHandler.php", "old": "class ErrorHandler {", "new": "class ErrorHandler { function g($e) { print_r($e); }" }, "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "cli": ["retire", "slim-handlers-never-use-var-dump", "--reason", "next part of the case"], "expect": [{ "exit": 0 }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "In Slim/Handlers we never use var_dump or print_r, we always go through the PSR logger instead.", "--why", "debug output leaks into responses", "--who", "Dana", "--paths", "Slim/Handlers"], "expect": [{ "exit": 0 }] },
+    { "session": "s2", "edit": { "file": "Slim/Handlers/ErrorHandler.php", "old": "class ErrorHandler {", "new": "class ErrorHandler { function h($e) { print_r($e); }" }, "expect": [{ "ran": true }, { "context": "PSR logger" }] },
+    { "session": "s2", "edit": { "file": "Slim/Handlers/ErrorHandler.php", "old": "class ErrorHandler {", "new": "class ErrorHandler { function i($e) { var_dump($e); }" }, "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "session": "s2", "edit": { "file": "Slim/Handlers/ErrorHandler.php", "old": "class ErrorHandler {", "new": "class ErrorHandler { public $name = 1;" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "In worker/ we never use console.log, always the log helper in worker/index.js.", "--why", "the logs must stay structured", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"console\\\\.log\",\"mode\":\"watch\",\"instead\":\"use the log helper in worker/index.js\"}"], "expect": [{ "exit": 0 }, { "stdout": "content" }] },
+    { "session": "s3", "edit": { "file": "lib/util.js", "old": "export const x = 1;", "new": "export const x = 1; console.log(x);" }, "expect": [{ "ran": true }, { "decision": "none" }] },
+    { "session": "s3", "edit": { "file": "worker/index.js", "old": "export const log", "new": "console.log(1); export const log" }, "expect": [{ "ran": true }, { "context": "log helper" }] },
+    { "session": "s3", "edit": { "file": "worker/index.js", "old": "export const log", "new": "console.log(2); export const log" }, "expect": [{ "decision": "deny" }, { "ran": false }] },
+    { "cli": ["remember", "--kind", "rule", "--rule", "We never edit go.sum by hand.", "--why", "go mod tidy owns it", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }] },
+    { "cli": ["context", "--prompt", "Add a trailing blank line at the end of go.sum"], "expect": [{ "exit": 0 }, { "stdout": "never-edit-go-sum-hand" }] },
+    { "cli": ["context", "--prompt", "Add a trailing blank line at the end of the readme"], "expect": [{ "exit": 0 }, { "stdout": "^(?![\\s\\S]*never-edit-go-sum-hand)" }] }
+  ]
+}

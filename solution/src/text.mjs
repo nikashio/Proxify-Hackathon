@@ -1054,6 +1054,27 @@ export function echoedFailure(command, stdout) {
 /** Programs that only look: what they print is never the fix. */
 const LOOKERS = new Set(['cat', 'head', 'tail', 'less', 'more', 'ls', 'find', 'grep', 'egrep', 'fgrep', 'rg', 'ag', 'sed', 'awk', 'jq', 'which', 'type', 'file', 'stat', 'wc', 'tree', 'bat']);
 
+/** Output that says the program never started: the shell or the program could not find what it was told to run. */
+const CANNOT_RUN = /\bcommand not found\b|: not found$|\bno such file or directory\b|\bNo module named\b|\bCannot find module\b|\bexecutable file not found\b/i;
+
+/**
+ * A command that "worked" only because its exit code was piped away or printed by a closing
+ * echo (`ruff check src 2>&1 | tail -20` saying "command not found: ruff"), and whose whole
+ * output, a few lines at most, opens by saying it could not run: a failure all the same.
+ * A looker (grep, cat, ls) that prints such words found them; it did not fail.
+ * @param {string} command
+ * @param {string} output
+ * @returns {boolean}
+ */
+export function hiddenCannotRun(command, output) {
+  const cmd = (command || '').trimEnd();
+  if (cmd.length > 4000 || (!EXIT_HIDDEN.test(cmd) && !ECHOES_EXIT.test(cmd))) return false;
+  const lines = (output || '').slice(0, 4000).split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length || lines.length > 6 || !CANNOT_RUN.test(lines[0])) return false;
+  const first = (/^\s*(?:[A-Za-z_]\w*=\S*\s+)*\(?\s*([^\s|;&()]+)/.exec(cmd)?.[1] ?? '').replace(/^.*\//, '');
+  return !LOOKERS.has(first);
+}
+
 /**
  * Is the second command the failed one cut short (`npm run` after `npm run check`, `make` after
  * `make chekc`)? That lists what exists; it is not what the user wanted to run.

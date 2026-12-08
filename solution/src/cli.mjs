@@ -429,16 +429,29 @@ function cmdRemember(args, ctx) {
   if (guard && nestedRepeat(guard.pattern)) return usageError('--guard pattern repeats a group that holds a repeat, so it can take too long to match; simplify it');
   if (guard && guard.tool === 'Bash') {
     const spans = [...guard.instead.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
-    if ((spans.length ? spans : [guard.instead]).some((cmd) => bashGuardMatches(guard.pattern, cmd) && !runsItsInstead(guard, cmd))) {
+    // "use go test -race ./...": the command after the leading verb is what will be run
+    const bare = guard.instead.replace(/^\s*(?:please\s+)?(?:always\s+)?(?:use|run|try|prefer|call)\s+/i, '');
+    const told = spans.length ? spans : bare !== guard.instead ? [guard.instead, bare] : [guard.instead];
+    if (told.some((cmd) => bashGuardMatches(guard.pattern, cmd) && !runsItsInstead(guard, cmd))) {
       return refuse('the guard would block its own instead: change the pattern or the instead so the suggested command can run', 'guard blocks its own instead');
     }
   }
+  if (guard && guard.tool === 'Bash') {
+    // the code that must not be written was saved as a command pattern (`console\.log` on a Bash
+    // guard): that fires on a shell command holding the text, never on the edit that adds it.
+    // When the rule itself bans writing that code in a place, the guard becomes that file guard.
+    const meant = inferWatchGuard(rule, { paths }, ctx.projectDir);
+    if (meant?.content && safeRegExp(meant.content) && new RegExp(meant.content).test(guard.pattern.replace(/\\(.)/g, '$1'))) {
+      guardMoved = guard.pattern;
+      guard = { ...meant, mode: guard.mode, instead: guard.instead };
+    }
+  }
   const guardJson = guardRaw ? parseJson(guardRaw) : undefined;
-  if (guard && guardJson && typeof guardJson === 'object' && !Array.isArray(guardJson) && 'content' in guardJson) {
+  if (guard && !guardMoved && guardJson && typeof guardJson === 'object' && !Array.isArray(guardJson) && 'content' in guardJson) {
     if (guard.tool === 'Bash') return usageError('--guard content is for an Edit or Write guard (it tests the text written into a file); a Bash guard tests the command with pattern');
     if (!guard.content || !safeRegExp(guard.content) || nestedRepeat(guard.content)) return usageError('--guard content must be a regex that is quick to match, e.g. "console\\.log"');
   }
-  if (guard && guard.tool !== 'Bash' && !guard.content) {
+  if (guard && !guardMoved && guard.tool !== 'Bash' && !guard.content) {
     // a file guard tests the path of the file being changed, never what is written into it: one
     // that matches most of the project blocks ordinary work (a model wrote `\.(js|ts)$` for "don't use module X")
     const files = findFiles(ctx.projectDir, 6, () => true, 2000, (name) => !/^(?:\.git|node_modules|vendor|dist|build|target|\.venv|venv|\.next|coverage)$/.test(name) && name !== '.claude');
@@ -949,6 +962,12 @@ async function cmdContext(args, ctx) {
   if (!Object.keys(q).length || args.positionals.length) return usageError('context needs --path P, --command C or --prompt TEXT');
   const { explainContext, contextLines } = await loadInspect();
   const list = explainContext(ctx.projectDir, process.cwd(), q);
+  // "Add a blank line at the end of go.sum": a task sentence names the file it would change, so
+  // what guards that file belongs in the answer too
+  if (q.prompt !== undefined && q.path === undefined) {
+    const named = namedTrackedFiles(q.prompt, ctx.projectDir)[0];
+    if (named) list.push(...explainContext(ctx.projectDir, ctx.projectDir, { path: named }));
+  }
   // one key per subject given: path, command, prompt
   if (wantsJson(args)) out(redact(JSON.stringify(Object.fromEntries(list.map((r) => [r.kind, r]))), ctx.projectDir));
   else for (const line of contextLines(list, ctx.projectDir)) out(line);

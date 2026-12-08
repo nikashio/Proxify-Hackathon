@@ -1,0 +1,21 @@
+{
+  "id": "j4-piped-failure-that-cannot-run",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-01",
+  "title": "A command whose exit code is piped away (2>&1 | tail, | head, ; echo exit=$?) and whose whole output says it could not run (command not found, no such file or directory) is a failure, so the command that does the job next gets a lesson check; a long passing log that only mentions those words, and a search for them, are not failures",
+  "why": "Round 3, first-time judge on cleo and cobra, blind tester on a private repo: both models run commands as `ruff check src 2>&1 | tail -20` or `go build ./cmd/... 2>&1 | head -30`. The exit code is then 0, nothing was learned in 4 of 4 runs, and the next two sessions repeated the failing command. With the bare command the lesson came 4 of 4.",
+  "setup": { "files": { "src/a.py": "x = 1\n", "go.mod": "module x\n", "tests/test_a.py": "def test_ok():\n    assert True\n", "docs/faq.md": "if you see command not found: ruff, install it\n" }, "git": [] },
+  "steps": [
+    { "session": "s1", "bash": "ruff check src 2>&1 | tail -20", "result": { "ok": "(eval):1: command not found: ruff" } },
+    { "session": "s1", "bash": "uvx ruff check src 2>&1 | tail -20", "result": { "ok": "All checks passed!" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s2", "bash": "go build ./cmd/... 2>&1 | head -30", "result": { "ok": "pattern ./cmd/...: lstat ./cmd/: no such file or directory" } },
+    { "session": "s2", "bash": "go build ./... 2>&1 | head -30", "result": { "ok": "" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s3", "bash": "ruff check src 2>&1 | tail -5; echo \"exit=$?\"", "result": { "ok": "(eval):1: command not found: ruff\nexit=0" } },
+    { "session": "s3", "bash": "uvx ruff check src 2>&1 | tail -5", "result": { "ok": "All checks passed!" }, "expect": [{ "context": "Lesson check" }] },
+    { "session": "s4", "bash": "pytest tests -q 2>&1 | tail -20", "result": { "ok": "tests/test_a.py::test_ok PASSED\ntests/test_io.py::test_missing_file_says_no_such_file_or_directory PASSED\ntests/test_io.py::test_reads PASSED\ntests/test_cli.py::test_help PASSED\ntests/test_cli.py::test_version PASSED\ntests/test_cli.py::test_command_not_found_message PASSED\ntests/test_cli.py::test_run PASSED\n7 passed in 0.31s" } },
+    { "session": "s4", "bash": "pytest tests/test_a.py -q 2>&1 | tail -20", "result": { "ok": "1 passed in 0.02s" }, "expect": [{ "noContext": "Lesson check" }] },
+    { "session": "s5", "bash": "grep -rn 'command not found' docs | head -5", "result": { "ok": "docs/faq.md:1:if you see command not found: ruff, install it" } },
+    { "session": "s5", "bash": "grep -rn 'command not found' src | head -5", "result": { "ok": "" }, "expect": [{ "noContext": "Lesson check" }] }
+  ]
+}

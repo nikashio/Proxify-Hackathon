@@ -385,6 +385,9 @@ function sharedWords(a, b) {
  * @param {Job} job
  * @returns {Promise<void>}
  */
+/** Words that make a rule read as permission for something an earlier rule may have banned. */
+const LIFTS = /\b(?:no longer|not? any ?more|may (?:be|now)|can (?:be|now)|(?:is|are) (?:fine|ok|okay|allowed|permitted)|not required|allowed again)\b/i;
+
 export async function runSecondLook(job) {
   const release = lock(job.project);
   if (!release) return;
@@ -405,8 +408,18 @@ export async function runSecondLook(job) {
     // a rule that only reverses a saved rule the model flagged is not saved next to it: two active
     // rules that say the opposite help nobody. The flag is what the next session start reports.
     const flagged = active.filter((m) => parsed.answer.outdated.some((o) => o.id === m.id));
+    // a rule that reads as lifting a guarded rule ("phpcs may be run directly; composer phpcs is
+    // no longer required") is not saved by the review on its own either: the guarded rule is
+    // flagged as possibly out of date, and the next session start asks the user
+    const guarded = active.filter((m) => m.guard);
     for (const r of parsed.answer.rules) {
       if (flagged.some((m) => sharedWords(`${m.id.replace(/-/g, ' ')} ${m.rule}`, r.rule) >= 2)) { refused++; continue; }
+      const lifts = LIFTS.test(r.rule) ? guarded.find((m) => sharedWords(`${m.id.replace(/-/g, ' ')} ${m.rule}`, r.rule) >= 2) : undefined;
+      if (lifts) {
+        refused++;
+        if (!parsed.answer.outdated.some((o) => o.id === lifts.id)) parsed.answer.outdated.push({ id: lifts.id, why: clip(r.rule, 100) });
+        continue;
+      }
       const s = save(r, job.project);
       if (s.id) saved.push(s.id);
       else refused++;

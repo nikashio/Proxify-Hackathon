@@ -405,6 +405,37 @@ report(!!cm && cm.status === 1 && /FAILED/.test(cm.stdout), 'secret corpus fails
   report(start.stdout.includes('may be out of date') && start.stdout.includes(id), 'second look: the next session start says which rule the user may have reversed', start.stdout.slice(0, 160));
 }
 
+// 14. Second look: the review returns a rule that lifts a guarded rule without flagging it ("phpcs may be run
+// directly; composer phpcs is no longer required"). It is not saved next to the guard; the guarded rule is flagged.
+{
+  const proj = path.join(tmp, 'review-lift');
+  fs.mkdirSync(proj, { recursive: true });
+  spawnSync('git', ['init', '-q'], { cwd: proj });
+  const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('NSIT_') && !k.startsWith('CLAUDE')));
+  const env = { ...base, CLAUDE_PROJECT_DIR: proj, CLAUDE_PLUGIN_DATA: path.join(tmp, 'review-lift-data') };
+  spawnSync(process.execPath, [path.join(REAL, 'bin', 'nsit'), 'remember', '--kind', 'rule', '--rule', 'In lib we never use puts, use warn instead.', '--why', 'puts ends up in the host app stdout', '--who', 'Dana', '--paths', 'lib',
+    '--guard', '{"tool":"Edit","pattern":"^lib/","content":"\\\\bputs\\\\b","mode":"block","instead":"use warn"}'], { cwd: proj, env, encoding: 'utf8' });
+  const memDir = path.join(proj, '.claude', 'memory');
+  const before = fs.existsSync(memDir) ? fs.readdirSync(memDir).filter((f) => f.endsWith('.md')) : [];
+  const id = (before[0] ?? '').replace(/\.md$/, '');
+  const ran = path.join(tmp, 'review-lift-ran.txt');
+  const stub = path.join(tmp, 'review-lift-stub.sh');
+  const answer = JSON.stringify({ rules: [{ rule: 'puts is allowed again in lib, stdout is redirected in the test harness.', why: 'the user said so', who: 'the user', kind: 'rule' }], outdated: [] });
+  fs.writeFileSync(stub, `#!/bin/sh\ncat > /dev/null\necho run >> "${ran}"\ncat <<'J'\n${answer}\nJ\n`, { mode: 0o755 });
+  const transcript = path.join(tmp, 'review-lift-transcript.jsonl');
+  fs.writeFileSync(transcript, JSON.stringify({ type: 'user', uuid: 'f1', message: { role: 'user', content: 'actually puts is fine in lib now, we redirect stdout in the test harness anyway' } }) + '\n');
+  const hook = path.join(REAL, 'hooks', 'hook.mjs');
+  const sleep = (/** @type {number} */ ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+  spawnSync(process.execPath, [hook], { input: JSON.stringify({ hook_event_name: 'SessionEnd', session_id: 'review-lift', cwd: proj, transcript_path: transcript, reason: 'other' }), cwd: proj, env: { ...env, NSIT_REVIEW_CMD: stub }, encoding: 'utf8' });
+  for (let i = 0; i < 100 && !fs.existsSync(ran); i++) sleep(100);
+  sleep(1200);
+  const after = fs.existsSync(memDir) ? fs.readdirSync(memDir).filter((f) => f.endsWith('.md')) : [];
+  const old = id ? fs.readFileSync(path.join(memDir, `${id}.md`), 'utf8') : '';
+  report(before.length === 1 && after.length === 1 && /status: active/.test(old), 'second look: a rule that lifts a guarded rule is not saved by the review on its own', `memories before ${before.length}, after ${after.length}`);
+  const start = spawnSync(process.execPath, [hook], { input: JSON.stringify({ hook_event_name: 'SessionStart', session_id: 'review-lift-2', cwd: proj, source: 'startup' }), cwd: proj, env: { ...env, NSIT_SECOND_LOOK: '0' }, encoding: 'utf8' });
+  report(start.stdout.includes('may be out of date') && start.stdout.includes(id), 'second look: the guarded rule it would have lifted is flagged at the next session start', start.stdout.slice(0, 160));
+}
+
 fs.rmSync(tmp, { recursive: true, force: true });
 process.stdout.write(failures ? `\n${failures} selftest check(s) failed\n` : '\nselftest: all checks passed\n');
 process.exitCode = failures ? 1 : 0;

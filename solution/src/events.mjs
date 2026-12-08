@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -450,8 +450,13 @@ function flippedMemories(prompt, guarded, lint) {
   for (const m of guarded) {
     const opposite = lasting && (lint.contradicts(m.rule, declared) || lint.polarConflict(m.rule, declared));
     const theirs = cue && !opposite ? liftWords(`${m.id.replace(/-/g, ' ')} ${m.rule} ${m.guard?.pattern ?? ''}`) : new Set();
-    const shared = [...words].filter((w) => theirs.has(w)).length;
-    if (!opposite && shared < 2) continue;
+    const both = [...words].filter((w) => theirs.has(w));
+    const shared = both.length;
+    // "change of plan, pnpm is fine now": one shared word is enough when it is the very thing the
+    // guard bans and the sentence says in so many words that it is fine
+    const allowsIt = reversal && shared === 1 && (m.guard?.pattern ?? '').toLowerCase().includes(both[0])
+      && new RegExp(`(?<![\\w-])${both[0]}(?:s|es)?(?![\\w-])[^.!?\\n]{0,24}\\b(?:is|are)\\s+(?:fine|ok|okay|allowed|permitted)\\b`, 'i').test(stated);
+    if (!opposite && shared < 2 && !allowsIt) continue;
     ids.push(m.id);
     if (opposite || reversal) sure.push(m);
   }
@@ -1163,9 +1168,11 @@ export function onPostToolUse(input, ctx, j) {
   const hidden = hiddenFailure(command, output);
   // `node x.mjs; echo "exit: $?"` exits 0 whatever happened: the code it printed says whether it broke.
   // A printed 1 that is an answer (a diff that found differences, a search that found nothing) is not a break.
-  const echoed = hidden ? null : echoedFailure(command, response && typeof response === 'object' && !Array.isArray(response) && typeof response.stdout === 'string' ? response.stdout : output);
+  // `ruff check src 2>&1 | tail -20` exits 0 while the shell says "command not found: ruff"
+  const cannotRun = !hidden && hiddenCannotRun(command, output);
+  const echoed = hidden || cannotRun ? null : echoedFailure(command, response && typeof response === 'object' && !Array.isArray(response) && typeof response.stdout === 'string' ? response.stdout : output);
   const echoedError = echoed ? `Exit code ${echoed.code}\n${output}` : '';
-  if (hidden || (echoed && !comparisonOnly(echoed.command, echoedError) && !exploratoryFailure(echoed.command, echoedError))) {
+  if (hidden || cannotRun || (echoed && !comparisonOnly(echoed.command, echoedError) && !exploratoryFailure(echoed.command, echoedError))) {
     // `npm run check-data 2>&1 | tail -40` exits 0 while saying "Missing script": a failure whose
     // exit code was piped away, so the command that does the job next can still become a lesson
     const telling = hidden ? wrongName : (/** @type {string} */ l) => /\b(?:error|not found|no such|cannot|can't|unable|failed|missing)\b/i.test(l);

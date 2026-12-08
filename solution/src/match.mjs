@@ -468,6 +468,9 @@ export function spellings(command) {
   if (cached) return cached;
   /** @type {Set<string>} */
   const out = new Set();
+  // `go  test`, `go<tab>test`: the shell reads a run of spaces or tabs between words as one space
+  const flat = singleSpaced(command);
+  if (flat !== command) out.add(flat);
   if (/[$`]/.test(command)) {
     /** @type {Map<string, string>} */
     const single = new Map();
@@ -508,7 +511,13 @@ export function spellings(command) {
     for (const withValues of [false, true]) {
       const bare = withoutProgramOptions(text, withValues);
       if (bare !== text) out.add(bare);
+      // `php -d display_errors=1 -l file`: the banned option stands behind another one
+      const one = withoutProgramOptions(text, withValues, true, 1);
+      if (one !== text) out.add(one);
     }
+    // `composer -n dump-autoload`: -n takes a value for kubectl, not for every program
+    const plain = withoutProgramOptions(text, false, false);
+    if (plain !== text) out.add(plain);
   }
   // `make test 2>&1`, `make test > log`: the same run with its output sent somewhere else
   for (const text of [command, ...out]) {
@@ -516,10 +525,42 @@ export function spellings(command) {
     if (bare !== text) out.add(bare);
   }
   out.delete(command);
-  const list = [...out].slice(0, 40);
+  const list = [...out].slice(0, 60);
   if (spellingCache.size >= 16) spellingCache.clear();
   spellingCache.set(command, list);
   return list;
+}
+
+/**
+ * The command with each run of spaces and tabs outside quotes written as one space, the way
+ * the shell reads it (`go  test` and `go<tab>test` as `go test`).
+ * @param {string} command
+ * @returns {string}
+ */
+function singleSpaced(command) {
+  if (!/[ \t]{2,}|\t/.test(command)) return command;
+  let out = '';
+  let quote = '';
+  let gap = false;
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      out += c;
+      if (c === '\\' && quote === '"' && i + 1 < command.length) out += command[++i];
+      else if (c === quote) quote = '';
+      continue;
+    }
+    if (c === ' ' || c === '\t') {
+      if (!gap) out += ' ';
+      gap = true;
+      continue;
+    }
+    gap = false;
+    if (c === '\\' && i + 1 < command.length) { out += c + command[++i]; continue; }
+    if (c === '"' || c === "'") quote = c;
+    out += c;
+  }
+  return out;
 }
 
 /**
@@ -557,23 +598,27 @@ const VALUE_OPTIONS = new Set(['-C', '-c', '--git-dir', '--work-tree', '--namesp
  * (`git -C . push --force` as `git push --force`, `cargo +nightly update` as `cargo update`).
  * With `withValues`, every option also takes the next plain word as its value when a word is
  * left after it to be the subcommand (`rake -f Rakefile test` as `rake test`), for the programs
- * whose value options are not in the list.
+ * whose value options are not in the list. Without `knownValues` no listed option takes a value
+ * (`composer -n dump-autoload` as `composer dump-autoload`); `limit` drops only the first options
+ * (`php -d x=1 -l f` as `php -l f`).
  * @param {string} command
  * @param {boolean} [withValues]
  * @returns {string}
  */
-function withoutProgramOptions(command, withValues = false) {
+function withoutProgramOptions(command, withValues = false, knownValues = true, limit = Infinity) {
   /** @type {[number, number][]} */
   const cuts = [];
   for (const p of parseCommand(command).parts) {
     const { program } = commandHeads(p.words);
     if (program === -1) continue;
     let i = program + 1;
-    while (i < p.words.length && !p.words[i].op && !p.words[i].quoted && /^(?:--?|\+)\w/.test(p.words[i].text)) {
+    let dropped = 0;
+    while (dropped < limit && i < p.words.length && !p.words[i].op && !p.words[i].quoted && /^(?:--?|\+)\w/.test(p.words[i].text)) {
       const next = p.words[i + 1];
       const after = p.words[i + 2];
       const plainValue = withValues && !p.words[i].text.includes('=') && next && !next.op && !/^(?:--?|\+)\w/.test(next.text) && after && !after.op;
-      i += (VALUE_OPTIONS.has(p.words[i].text) && next && !next.op) || plainValue ? 2 : 1;
+      i += (knownValues && VALUE_OPTIONS.has(p.words[i].text) && next && !next.op) || plainValue ? 2 : 1;
+      dropped++;
     }
     if (i > program + 1 && i < p.words.length && !p.words[i].op) cuts.push([p.words[program + 1].start, p.words[i].start]);
   }
@@ -1102,8 +1147,12 @@ export function runsItsInstead(guard, command) {
     matched++;
     const { heads, program } = commandHeads(p.words);
     if (!heads.length || program === -1) return false;
-    const phrase = p.words.slice(heads[0], program + 1).map((w) => w.text).join(' ');
-    if (!new RegExp(`(?:^|[\\s\`'"(])${escapeRegExp(phrase)}(?:$|[\\s\`'".,;:)])`).test(guard.instead)) return false;
+    // `uvx poetry run pytest`: the instead ("poetry run pytest") behind one more launcher is still the instead
+    const named = heads.some((h) => {
+      const phrase = p.words.slice(h, program + 1).map((w) => w.text).join(' ');
+      return new RegExp(`(?:^|[\\s\`'"(])${escapeRegExp(phrase)}(?:$|[\\s\`'".,;:)])`).test(guard.instead);
+    });
+    if (!named) return false;
   }
   return matched > 0;
 }
