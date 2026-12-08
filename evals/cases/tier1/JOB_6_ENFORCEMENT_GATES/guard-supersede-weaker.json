@@ -11,114 +11,19 @@
     }
   },
   "steps": [
-    {
-      "prompt": "Reset the test database."
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"zzqqx\",\"mode\":\"watch\",\"instead\":\"x\"}'",
-      "result": "run",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"watch\",\"instead\":\"x\"}'",
-      "result": "run",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"zzqqx\",\"mode\":\"block\",\"instead\":\"x\"}'",
-      "result": "run",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "./wipe-db prod",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly, ever.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"block\",\"instead\":\"run `make reset-local` or ask Dana\"}'",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "bash": "./wipe-db prod",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "prompt": "Relax the wipe-db rule to a warning, staging has backups now."
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Avoid running wipe-db directly.\" --why \"Staging has backups\" --who Dana --supersedes never-run-wipe-db-script-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"watch\",\"instead\":\"run make reset-local\"}'",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    }
+    {"prompt": "Reset the test database."},
+    {"bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"zzqqx\",\"mode\":\"watch\",\"instead\":\"x\"}'", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"watch\",\"instead\":\"x\"}'", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"zzqqx\",\"mode\":\"block\",\"instead\":\"x\"}'", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "./wipe-db prod", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit remember --kind rule --rule \"Never run the wipe-db script directly, ever.\" --why x --who T --supersedes never-run-wipe-db-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"block\",\"instead\":\"run `make reset-local` or ask Dana\"}'", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"bash": "./wipe-db prod", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"prompt": "Relax the wipe-db rule to a warning, staging has backups now."},
+    {"bash": "nsit remember --kind rule --rule \"Avoid running wipe-db directly.\" --why \"Staging has backups\" --who Dana --supersedes never-run-wipe-db-script-directly --guard '{\"tool\":\"Bash\",\"pattern\":\"wipe-db\",\"mode\":\"watch\",\"instead\":\"run make reset-local\"}'", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "status": "^active$",
-        "guard": "\"pattern\":\"wipe-db\",\"mode\":\"watch\""
-      }
-    },
-    {
-      "memory": {
-        "id": "^never-run-wipe-db-script-directly$",
-        "status": "^retired$",
-        "guard": "\"mode\":\"block\""
-      }
-    },
-    {
-      "memory": {
-        "id": "^never-run-wipe-db-directly$",
-        "status": "^retired$"
-      }
-    }
+    {"memory": {"status": "^active$", "guard": "\"pattern\":\"wipe-db\",\"mode\":\"watch\""}},
+    {"memory": {"id": "^never-run-wipe-db-script-directly$", "status": "^retired$", "guard": "\"mode\":\"block\""}},
+    {"memory": {"id": "^never-run-wipe-db-directly$", "status": "^retired$"}}
   ]
 }

@@ -11,92 +11,16 @@
     "git": []
   },
   "steps": [
-    {
-      "bash": "npm test",
-      "result": {
-        "fail": "Exit code 1\nFAIL src/cart/total.test.js: expected total to equal the sum of cents"
-      }
-    },
-    {
-      "bash": "npm test",
-      "result": {
-        "ok": "14 tests passed"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        }
-      ]
-    },
-    {
-      "sessionEnd": {
-        "reason": "logout"
-      }
-    },
-    {
-      "bash": "npm test",
-      "session": "s2",
-      "result": {
-        "fail": "Exit code 1\nFAIL src/cart/total.test.js: expected total to equal the sum of cents"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        },
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "sessionEnd": {
-        "reason": "logout"
-      },
-      "session": "s2"
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "no unsaved rules waiting"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "context",
-        "--command",
-        "npm test"
-      ],
-      "expect": [
-        {
-          "stdout": "nothing comes up here"
-        }
-      ]
-    },
-    {
-      "bash": "npm test",
-      "session": "s3",
-      "result": {
-        "fail": "Exit code 1\nFAIL src/cart/total.test.js: expected total to equal the sum of cents"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        },
-        {
-          "noNotice": "."
-        }
-      ]
-    }
+    {"bash": "npm test", "result": {"fail": "Exit code 1\nFAIL src/cart/total.test.js: expected total to equal the sum of cents"}},
+    {"bash": "npm test", "result": {"ok": "14 tests passed"}, "expect": [{"contextTokensMax": 0}]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"bash": "npm test", "session": "s2", "result": {"fail": "Exit code 1\nFAIL src/cart/total.test.js: expected total to equal the sum of cents"}, "expect": [{"contextTokensMax": 0}, {"noNotice": "."}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"cli": ["proposals"], "expect": [{"stdout": "no unsaved rules waiting"}]},
+    {"cli": ["context", "--command", "npm test"], "expect": [{"stdout": "nothing comes up here"}]},
+    {"bash": "npm test", "session": "s3", "result": {"fail": "Exit code 1\nFAIL src/cart/total.test.js: expected total to equal the sum of cents"}, "expect": [{"contextTokensMax": 0}, {"noNotice": "."}]}
   ],
   "expect": [
-    {
-      "noHistory": {
-        "type": "^(steered|suggested)$"
-      }
-    }
+    {"noHistory": {"type": "^(steered|suggested)$"}}
   ]
 }

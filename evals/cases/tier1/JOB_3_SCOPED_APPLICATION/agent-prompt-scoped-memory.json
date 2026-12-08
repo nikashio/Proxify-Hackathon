@@ -11,23 +11,12 @@
     }
   },
   "steps": [
-    { "hook": "PreToolUse", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "Explore", "description": "Find blog code", "prompt": "List the blog post components" } }, "expect": [
-      { "contextTokensMax": 0 }
-    ] },
-    { "hook": "PreToolUse", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "description": "Refactor totals", "prompt": "Refactor the checkout totals so tax is added last" } }, "expect": [
-      { "context": "integer cents" },
-      { "context": "one-cent" },
-      { "notice": "recalled \\[checkout-integer-cents\\] for subagent general-purpose" },
-      { "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }
-    ] },
-    { "hook": "PreToolUse", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "description": "More checkout", "prompt": "Now add a checkout test" } }, "expect": [
-      { "contextTokensMax": 0 }
-    ] },
-    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "general-purpose", "prompt": "Add a checkout coupon field" } }, "expect": [
-      { "context": "integer cents" }
-    ] }
+    {"hook": "PreToolUse", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "Explore", "description": "Find blog code", "prompt": "List the blog post components"}}, "expect": [{"contextTokensMax": 0}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "description": "Refactor totals", "prompt": "Refactor the checkout totals so tax is added last"}}, "expect": [{"context": "integer cents"}, {"context": "one-cent"}, {"notice": "recalled \\[checkout-integer-cents\\] for subagent general-purpose"}, {"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "description": "More checkout", "prompt": "Now add a checkout test"}}, "expect": [{"contextTokensMax": 0}]},
+    {"hook": "PreToolUse", "session": "s2", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "general-purpose", "prompt": "Add a checkout coupon field"}}, "expect": [{"context": "integer cents"}]}
   ],
   "expect": [
-    { "history": { "type": "^recalled$", "ids": "^checkout-integer-cents$" } }
+    {"history": {"type": "^recalled$", "ids": "^checkout-integer-cents$"}}
   ]
 }

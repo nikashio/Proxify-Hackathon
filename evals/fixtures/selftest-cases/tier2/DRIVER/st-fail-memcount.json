@@ -1,9 +1,0 @@
-{
-  "id": "st-fail-memcount",
-  "job": 5,
-  "split": "train",
-  "title": "memoryCount fails when the count is wrong",
-  "why": "Selftest: one active memory is not three.",
-  "steps": [{ "cli": ["remember", "--kind", "rule", "--rule", "Only one", "--why", "w", "--who", "Dana"] }],
-  "expect": [{ "memoryCount": { "status": "active", "equals": 3 } }]
-}

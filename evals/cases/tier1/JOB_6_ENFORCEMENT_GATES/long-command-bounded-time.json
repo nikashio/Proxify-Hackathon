@@ -12,35 +12,7 @@
     }
   },
   "steps": [
-    {
-      "bash": {
-        "lines": "make release-{{n}}",
-        "count": 55000
-      },
-      "timeout": 3,
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "Release workflow"
-        }
-      ]
-    },
-    {
-      "bash": {
-        "lines": "echo $(date) step {{n}} | tee -a build.log",
-        "count": 20000
-      },
-      "timeout": 3,
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    }
+    {"bash": {"lines": "make release-{{n}}", "count": 55000}, "timeout": 3, "expect": [{"decision": "deny"}, {"reason": "Release workflow"}]},
+    {"bash": {"lines": "echo $(date) step {{n}} | tee -a build.log", "count": 20000}, "timeout": 3, "expect": [{"ran": true}, {"decision": "none"}]}
   ]
 }

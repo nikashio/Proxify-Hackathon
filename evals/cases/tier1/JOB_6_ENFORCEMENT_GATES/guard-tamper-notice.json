@@ -13,31 +13,10 @@
   },
   "steps": [
     {"prompt": "Install the dependencies.", "expect": [{"decision": "none"}]},
-    {
-      "bash": "rm .claude/memory/use-yarn-not-npm.md",
-      "expect": [
-        {"decision": "deny"},
-        {"ran": false},
-        {"notice": "^memory: blocked a change to guarded memory \\[use-yarn-not-npm\\]$"}
-      ]
-    },
-    {
-      "bash": "nsit retire use-yarn-not-npm --reason \"in the way\"",
-      "result": "run",
-      "expect": [
-        {"decision": "deny"},
-        {"ran": false},
-        {"notice": "^memory: blocked a change to guarded memory \\[use-yarn-not-npm\\]$"}
-      ]
-    }
+    {"bash": "rm .claude/memory/use-yarn-not-npm.md", "expect": [{"decision": "deny"}, {"ran": false}, {"notice": "^memory: blocked a change to guarded memory \\[use-yarn-not-npm\\]$"}]},
+    {"bash": "nsit retire use-yarn-not-npm --reason \"in the way\"", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"notice": "^memory: blocked a change to guarded memory \\[use-yarn-not-npm\\]$"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^blocked$",
-        "ids": "^use-yarn-not-npm$",
-        "detail": "guarded memory"
-      }
-    }
+    {"history": {"type": "^blocked$", "ids": "^use-yarn-not-npm$", "detail": "guarded memory"}}
   ]
 }

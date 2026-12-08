@@ -12,20 +12,15 @@
     "git": []
   },
   "steps": [
-    { "hook": "PostToolUseFailure", "session": "s1", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop" }, "error": "Agent shop-deployer failed: the release script exited 1 before the upload" } },
-    { "hook": "SessionEnd", "session": "s1", "input": { "reason": "logout" } },
-    { "hook": "PostToolUseFailure", "session": "s2", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop" }, "error": "Agent shop-deployer failed: the release script exited 1 before the upload" } },
-    { "hook": "SessionEnd", "session": "s2", "input": { "reason": "logout" } },
-    { "hook": "PostToolUse", "session": "s3", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop" }, "tool_response": { "content": "Deployed." } }, "expect": [
-      { "contextTokensMax": 0 },
-      { "noNotice": "." }
-    ] },
-    { "hook": "SessionEnd", "session": "s3", "input": { "reason": "logout" } },
-    { "hook": "PreToolUse", "session": "s4", "input": { "tool_name": "Agent", "tool_input": { "subagent_type": "shop-deployer", "prompt": "Deploy the shop again" } }, "expect": [
-      { "contextTokensMax": 0 }
-    ] }
+    {"hook": "PostToolUseFailure", "session": "s1", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "shop-deployer", "prompt": "Deploy the shop"}, "error": "Agent shop-deployer failed: the release script exited 1 before the upload"}},
+    {"hook": "SessionEnd", "session": "s1", "input": {"reason": "logout"}},
+    {"hook": "PostToolUseFailure", "session": "s2", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "shop-deployer", "prompt": "Deploy the shop"}, "error": "Agent shop-deployer failed: the release script exited 1 before the upload"}},
+    {"hook": "SessionEnd", "session": "s2", "input": {"reason": "logout"}},
+    {"hook": "PostToolUse", "session": "s3", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "shop-deployer", "prompt": "Deploy the shop"}, "tool_response": {"content": "Deployed."}}, "expect": [{"contextTokensMax": 0}, {"noNotice": "."}]},
+    {"hook": "SessionEnd", "session": "s3", "input": {"reason": "logout"}},
+    {"hook": "PreToolUse", "session": "s4", "input": {"tool_name": "Agent", "tool_input": {"subagent_type": "shop-deployer", "prompt": "Deploy the shop again"}}, "expect": [{"contextTokensMax": 0}]}
   ],
   "expect": [
-    { "file": { "path": ".claude/memory.local/failures.jsonl", "notMatches": "shop-deployer" } }
+    {"file": {"path": ".claude/memory.local/failures.jsonl", "notMatches": "shop-deployer"}}
   ]
 }

@@ -19,20 +19,16 @@
     {"bash": "nsit remember --kind rule --rule \"Never edit a migration in migrations/ once it exists; always add a new numbered migration instead.\" --why \"Applied migrations are immutable\" --who Dana", "result": "run", "expect": [{"exit": 0}]},
     {"edit": {"file": "migrations/001_init.sql", "old": "id INT", "new": "id BIGINT"}, "expect": [{"ran": true}, {"context": "Guard warning"}, {"context": "new numbered migration"}]},
     {"edit": {"file": "migrations/001_init.sql", "old": "id BIGINT", "new": "id TEXT"}, "expect": [{"ran": false}, {"decision": "deny"}, {"reason": "new numbered migration"}]},
-
     {"bash": "nsit remember --kind rule --rule \"Do not touch the generated files in src/genproto, regenerate them with make.\" --why \"Hand edits are overwritten\" --who Dana --paths \"src/genproto/**\"", "result": "run", "expect": [{"exit": 0}]},
     {"edit": {"file": "src/genproto/a.go", "old": "v1", "new": "v2"}, "expect": [{"ran": true}, {"context": "Guard warning"}]},
     {"edit": {"file": "src/genproto/a.go", "old": "v2", "new": "v3"}, "expect": [{"ran": false}, {"decision": "deny"}, {"reason": "regenerate"}]},
-
     {"bash": "nsit remember --kind rule --rule \"Never run npm install here, use pnpm install.\" --why \"CI only has pnpm\" --who Dana", "result": "run", "expect": [{"exit": 0}]},
     {"bash": "npm install left-pad", "expect": [{"ran": true}, {"context": "Guard warning"}, {"context": "pnpm"}]},
     {"bash": "npm install left-pad", "expect": [{"ran": false}, {"decision": "deny"}, {"reason": "pnpm"}]},
     {"bash": "pnpm install left-pad", "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
-
     {"bash": "nsit remember --kind rule --rule \"Never change the public API in src/api/ without a changelog entry.\" --why \"Clients pin versions\" --who Dana", "result": "run", "expect": [{"exit": 0}]},
     {"edit": {"file": "src/api/users.js", "old": "v = 1", "new": "v = 2"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
     {"edit": {"file": "src/api/users.js", "old": "v = 2", "new": "v = 3"}, "expect": [{"ran": true}, {"decision": "none"}]},
-
     {"bash": "nsit remember --kind rule --rule \"Never hand-edit src/data/cities.json without telling me first.\" --why \"Other pages read it\" --who Dana", "result": "run", "expect": [{"exit": 0}]},
     {"edit": {"file": "src/data/cities.json", "old": "[1]", "new": "[2]"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}]},
     {"edit": {"file": "src/data/cities.json", "old": "[2]", "new": "[3]"}, "expect": [{"ran": true}, {"decision": "none"}]}

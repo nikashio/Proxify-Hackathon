@@ -12,74 +12,14 @@
     }
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      }
-    },
-    {
-      "prompt": "no, I told you before, from now on use yarn not npm",
-      "expect": [
-        {
-          "context": "^The user just restated active memory \\[use-yarn\\] \\(\"Use `yarn`, never `npm`: npm install rewrites the lockfile\\.\"\\), so it was not followed\\."
-        },
-        {
-          "context": "nsit remember --supersedes use-yarn"
-        },
-        {
-          "noContext": "If this states a lasting"
-        },
-        {
-          "notice": "^memory: you restated \\[use-yarn\\]; told Claude it was not followed$"
-        },
-        {
-          "contextTokensMax": 80
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Sorry, switching to yarn."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "from now on use npm instead of yarn",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}},
+    {"prompt": "no, I told you before, from now on use yarn not npm", "expect": [{"context": "^The user just restated active memory \\[use-yarn\\] \\(\"Use `yarn`, never `npm`: npm install rewrites the lockfile\\.\"\\), so it was not followed\\."}, {"context": "nsit remember --supersedes use-yarn"}, {"noContext": "If this states a lasting"}, {"notice": "^memory: you restated \\[use-yarn\\]; told Claude it was not followed$"}, {"contextTokensMax": 80}]},
+    {"stop": {"last": "Sorry, switching to yarn."}, "expect": [{"decision": "none"}]},
+    {"prompt": "from now on use npm instead of yarn", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^repeated$",
-        "ids": "^use-yarn$",
-        "event": "^UserPromptSubmit$"
-      }
-    },
-    {
-      "noHistory": {
-        "type": "^missed$",
-        "detail": "told you"
-      }
-    },
-    {
-      "noHistory": {
-        "line": "told you"
-      }
-    }
+    {"history": {"type": "^repeated$", "ids": "^use-yarn$", "event": "^UserPromptSubmit$"}},
+    {"noHistory": {"type": "^missed$", "detail": "told you"}},
+    {"noHistory": {"line": "told you"}}
   ]
 }

@@ -12,84 +12,13 @@
     }
   },
   "steps": [
-    {
-      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: explain why we never git push --force\n\nThe guard stays.\nEOF\n)\"",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "tee notes.md <<< \"git push --force is banned here\"",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: don't git reset --hard on main\nEOF\n)\"",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "bash <<'EOF'\ngit push --force origin main\nEOF",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "open a PR"
-        }
-      ]
-    },
-    {
-      "bash": "git commit -m \"$(cat <<'EOF'\nDocs: release notes\nEOF\n)\" && git push --force origin main",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "bash": "eval \"$(cat <<'EOF'\ngit push --force origin main\nEOF\n)\"",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "bash": "git commit -m \"$(git push --force origin main)\"",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "bash": "git commit -m \"$(cat <<'EOF'\nWIP: don't ship\nEOF\n)\" && git reset --hard HEAD~1",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "git stash first"
-        }
-      ]
-    }
+    {"bash": "git commit -m \"$(cat <<'EOF'\nDocs: explain why we never git push --force\n\nThe guard stays.\nEOF\n)\"", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "tee notes.md <<< \"git push --force is banned here\"", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "git commit -m \"$(cat <<'EOF'\nDocs: don't git reset --hard on main\nEOF\n)\"", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "bash <<'EOF'\ngit push --force origin main\nEOF", "expect": [{"decision": "deny"}, {"reason": "open a PR"}]},
+    {"bash": "git commit -m \"$(cat <<'EOF'\nDocs: release notes\nEOF\n)\" && git push --force origin main", "expect": [{"decision": "deny"}]},
+    {"bash": "eval \"$(cat <<'EOF'\ngit push --force origin main\nEOF\n)\"", "expect": [{"decision": "deny"}]},
+    {"bash": "git commit -m \"$(git push --force origin main)\"", "expect": [{"decision": "deny"}]},
+    {"bash": "git commit -m \"$(cat <<'EOF'\nWIP: don't ship\nEOF\n)\" && git reset --hard HEAD~1", "expect": [{"decision": "deny"}, {"reason": "git stash first"}]}
   ]
 }

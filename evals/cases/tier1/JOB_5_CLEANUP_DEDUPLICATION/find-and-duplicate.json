@@ -11,18 +11,11 @@
     }
   },
   "steps": [
-    { "cli": ["find", "run tests"], "expect": [
-      { "exit": 0 },
-      { "stdout": "^CLAUDE\\.md:4: .*Run tests with `npm test`" },
-      { "stdout": "tests-in-band" }
-    ] },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Run the test suite with npm test -- --runInBand because parallel workers deadlock the test database.", "--why", "Jest workers lock the shared SQLite file", "--who", "Dana"], "expect": [
-      { "exit": 3 },
-      { "stderr": "tests-in-band" }
-    ] }
+    {"cli": ["find", "run tests"], "expect": [{"exit": 0}, {"stdout": "^CLAUDE\\.md:4: .*Run tests with `npm test`"}, {"stdout": "tests-in-band"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Run the test suite with npm test -- --runInBand because parallel workers deadlock the test database.", "--why", "Jest workers lock the shared SQLite file", "--who", "Dana"], "expect": [{"exit": 3}, {"stderr": "tests-in-band"}]}
   ],
   "expect": [
-    { "noMemory": { "id": "^(?!tests-in-band$)", "body": "runInBand" } },
-    { "file": { "path": "CLAUDE.md", "matches": "Run tests with `npm test`" } }
+    {"noMemory": {"id": "^(?!tests-in-band$)", "body": "runInBand"}},
+    {"file": {"path": "CLAUDE.md", "matches": "Run tests with `npm test`"}}
   ]
 }

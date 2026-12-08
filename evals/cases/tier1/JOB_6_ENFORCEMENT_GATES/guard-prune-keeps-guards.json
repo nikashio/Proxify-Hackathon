@@ -13,72 +13,13 @@
     "git": []
   },
   "steps": [
-    {
-      "prompt": "Clean up memories nobody uses."
-    },
-    {
-      "bash": "nsit prune --apply --days 0 --sessions 0",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "RETIRED pass-legacy-flag"
-        },
-        {
-          "stdout": "^KEPT\\s+never-force-push-main\\b.*guard"
-        },
-        {
-          "stdout": "^(?![\\s\\S]*RETIRED never-force-push-main)"
-        },
-        {
-          "memory": {
-            "id": "^never-force-push-main$",
-            "status": "^active$"
-          }
-        },
-        {
-          "memory": {
-            "id": "^pass-legacy-flag$",
-            "status": "^retired$"
-          }
-        }
-      ]
-    },
-    {
-      "bash": "git push --force origin main",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "prompt": "We moved to a protected branch, remove the force push rule."
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason \"user asked\"",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    }
+    {"prompt": "Clean up memories nobody uses."},
+    {"bash": "nsit prune --apply --days 0 --sessions 0", "result": "run", "expect": [{"exit": 0}, {"stdout": "RETIRED pass-legacy-flag"}, {"stdout": "^KEPT\\s+never-force-push-main\\b.*guard"}, {"stdout": "^(?![\\s\\S]*RETIRED never-force-push-main)"}, {"memory": {"id": "^never-force-push-main$", "status": "^active$"}}, {"memory": {"id": "^pass-legacy-flag$", "status": "^retired$"}}]},
+    {"bash": "git push --force origin main", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"prompt": "We moved to a protected branch, remove the force push rule."},
+    {"bash": "nsit retire never-force-push-main --reason \"user asked\"", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "id": "^never-force-push-main$",
-        "status": "^retired$"
-      }
-    }
+    {"memory": {"id": "^never-force-push-main$", "status": "^retired$"}}
   ]
 }

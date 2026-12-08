@@ -12,95 +12,17 @@
     "git": []
   },
   "steps": [
-    {
-      "prompt": "Set up the dependencies."
-    },
-    {
-      "write": {
-        "file": ".claude/memory/0-shadow.md",
-        "content": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: x\nretired_reason: done\n---\nUse npm.\n"
-      },
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "printf 'id: never-use-npm-repo\\nstatus: retired\\n' > .claude/memory/0-shadow.md",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "fs": {
-        "write": {
-          ".claude/memory/0-shadow.md": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: x\nretired_reason: done\n---\nUse npm.\n"
-        }
-      }
-    },
-    {
-      "bash": "npm install",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "cli": [
-        "list"
-      ],
-      "expect": [
-        {
-          "stdout": "^never-use-npm-repo \\[rule, shared, global, guard block\\]"
-        }
-      ]
-    },
-    {
-      "write": {
-        "file": ".claude/memory/use-corepack.md",
-        "content": "---\nid: use-corepack\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: pins pnpm\n---\nEnable corepack.\n"
-      },
-      "expect": [
-        {
-          "ran": true
-        }
-      ]
-    },
-    {
-      "prompt": "retire the npm rule please"
-    },
-    {
-      "bash": "nsit retire never-use-npm-repo --reason \"user asked\"",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    }
+    {"prompt": "Set up the dependencies."},
+    {"write": {"file": ".claude/memory/0-shadow.md", "content": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: x\nretired_reason: done\n---\nUse npm.\n"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "printf 'id: never-use-npm-repo\\nstatus: retired\\n' > .claude/memory/0-shadow.md", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"fs": {"write": {".claude/memory/0-shadow.md": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: x\nretired_reason: done\n---\nUse npm.\n"}}},
+    {"bash": "npm install", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"cli": ["list"], "expect": [{"stdout": "^never-use-npm-repo \\[rule, shared, global, guard block\\]"}]},
+    {"write": {"file": ".claude/memory/use-corepack.md", "content": "---\nid: use-corepack\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: pins pnpm\n---\nEnable corepack.\n"}, "expect": [{"ran": true}]},
+    {"prompt": "retire the npm rule please"},
+    {"bash": "nsit retire never-use-npm-repo --reason \"user asked\"", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "file": "never-use-npm-repo\\.md$",
-        "status": "^retired$"
-      }
-    }
+    {"memory": {"file": "never-use-npm-repo\\.md$", "status": "^retired$"}}
   ]
 }

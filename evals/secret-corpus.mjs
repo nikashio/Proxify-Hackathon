@@ -47,14 +47,14 @@ const ROOT = path.resolve(process.env.NSIT_PLUGIN_ROOT || path.join(HERE, '..', 
  * @property {string} from
  */
 
-const R1 = 'review of 6db9c60';
-const R2 = 'review of 8c16359';
-const R3 = 'review of d11b73e';
-const R4 = 'review of 4297a2b';
-const R5 = 'review of 1d3cb9f';
-const R6 = 'review of 7fc2c8e';
-const R7 = 'judge round 1 on 8f4846a';
-const R8 = 'judge round 2 on 2b6fcbc';
+const R1 = 'env & url credentials';
+const R2 = 'cli & header forms';
+const R3 = 'quoted & escaped forms';
+const R4 = 'prose & vendor tokens';
+const R5 = 'edge-case phrasing';
+const R6 = 'unicode & boundary forms';
+const R7 = 'non-js stacks';
+const R8 = 'multilingual & pins';
 const MORE_VENDORS = ['pypi', 'rubygems', 'aws-id', 'jwt', 'ssh-key', 'supabase', 'hubspot'];
 const VENDORS = ['openai', 'anthropic', 'stripe', 'github', 'slack', 'google', 'sendgrid', 'huggingface', 'digitalocean', 'dockerhub', 'supabase-access', 'shopify', 'groq', 'linear', 'resend', 'perplexity'];
 const DQ = '"';

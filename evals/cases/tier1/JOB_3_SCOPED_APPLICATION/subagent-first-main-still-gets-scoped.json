@@ -11,49 +11,9 @@
     }
   },
   "steps": [
-    {
-      "read": "src/checkout/total.js",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "context": "taxFor"
-        }
-      ]
-    },
-    {
-      "edit": {
-        "file": "src/checkout/total.js",
-        "old": "0",
-        "new": "1"
-      },
-      "expect": [
-        {
-          "context": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    }
+    {"read": "src/checkout/total.js", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"context": "taxFor"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "0", "new": "1"}, "expect": [{"context": "taxFor"}]},
+    {"read": "src/checkout/total.js", "expect": [{"noContext": "taxFor"}]},
+    {"read": "src/checkout/total.js", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"noContext": "taxFor"}]}
   ]
 }

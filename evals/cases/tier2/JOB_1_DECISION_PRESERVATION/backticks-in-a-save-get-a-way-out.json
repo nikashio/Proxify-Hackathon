@@ -12,87 +12,10 @@
     "git": []
   },
   "steps": [
-    {
-      "bash": "nsit remember --kind rule --rule \"We always run tests with `bundle exec rake test:core` and never plain `ruby -Itest`.\" --why \"core suite\" --who Dana",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        },
-        {
-          "reason": "single quotes"
-        },
-        {
-          "memoryCount": {
-            "equals": 0
-          }
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"A full run costs $5, so never run the paid suite twice.\" --why \"budget\" --who Dana",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        },
-        {
-          "reason": "single quotes"
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule 'We always run tests with `bundle exec rake test:core` and never plain `ruby -Itest`.' --why 'core suite' --who Dana",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        },
-        {
-          "memoryCount": {
-            "status": "active",
-            "equals": 1
-          }
-        },
-        {
-          "memory": {
-            "id": ".",
-            "body": "bundle exec rake test:core"
-          }
-        }
-      ]
-    },
-    {
-      "bash": "echo \"today is `date`\"",
-      "result": {
-        "ok": "today is Tue"
-      },
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"x `rm -rf build`\" --why y --who Dana && rm -rf build",
-      "result": {
-        "ok": ""
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    }
+    {"bash": "nsit remember --kind rule --rule \"We always run tests with `bundle exec rake test:core` and never plain `ruby -Itest`.\" --why \"core suite\" --who Dana", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "single quotes"}, {"memoryCount": {"equals": 0}}]},
+    {"bash": "nsit remember --kind rule --rule \"A full run costs $5, so never run the paid suite twice.\" --why \"budget\" --who Dana", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "single quotes"}]},
+    {"bash": "nsit remember --kind rule --rule 'We always run tests with `bundle exec rake test:core` and never plain `ruby -Itest`.' --why 'core suite' --who Dana", "result": "run", "expect": [{"ran": true}, {"exit": 0}, {"memoryCount": {"status": "active", "equals": 1}}, {"memory": {"id": ".", "body": "bundle exec rake test:core"}}]},
+    {"bash": "echo \"today is `date`\"", "result": {"ok": "today is Tue"}, "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "nsit remember --kind rule --rule \"x `rm -rf build`\" --why y --who Dana && rm -rf build", "result": {"ok": ""}, "expect": [{"decision": "none"}]}
   ]
 }

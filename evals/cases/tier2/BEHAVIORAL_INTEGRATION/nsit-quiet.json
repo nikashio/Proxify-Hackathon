@@ -9,66 +9,16 @@
     "files": {
       ".claude/memory/use-pnpm-not-npm.md": "---\nid: use-pnpm-not-npm\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: npm rewrote the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use pnpm\"}\nstrikes: 0\n---\nUse pnpm, never npm.\nWhy: npm rewrote the lockfile.\n"
     },
-    "env": {
-      "NSIT_QUIET": "1"
-    }
+    "env": {"NSIT_QUIET": "1"}
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "context": "pnpm"
-        },
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Keep feature flags in config/flags.json.\" --why \"Flags in code were hard to find\" --who Dana --scope global",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "bash": "npm install",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "noNotice": "."
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"context": "pnpm"}, {"noNotice": "."}]},
+    {"bash": "nsit remember --kind rule --rule \"Keep feature flags in config/flags.json.\" --why \"Flags in code were hard to find\" --who Dana --scope global", "result": "run", "expect": [{"exit": 0}, {"noNotice": "."}]},
+    {"bash": "npm install", "expect": [{"decision": "deny"}, {"noNotice": "."}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^recalled$",
-        "event": "^SessionStart$"
-      }
-    },
-    {
-      "history": {
-        "type": "^saved$",
-        "via": "^cli$"
-      }
-    },
-    {
-      "history": {
-        "type": "^blocked$",
-        "ids": "^use-pnpm-not-npm$"
-      }
-    }
+    {"history": {"type": "^recalled$", "event": "^SessionStart$"}},
+    {"history": {"type": "^saved$", "via": "^cli$"}},
+    {"history": {"type": "^blocked$", "ids": "^use-pnpm-not-npm$"}}
   ]
 }

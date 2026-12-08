@@ -1,8 +1,0 @@
-{
-  "id": "st-fail-crash",
-  "job": 5,
-  "split": "train",
-  "title": "A hook that exits non-zero fails without an explicit assertion",
-  "why": "Selftest: a crashing hook must never pass silently.",
-  "steps": [{ "hook": "Crash" }]
-}

@@ -14,10 +14,10 @@
     "git": []
   },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "Keep src/middleware.ts as the middleware file, do not rename it to proxy.ts.", "--why", "the Sentry edge config only hooks middleware.ts on Next 16", "--who", "Dana", "--scope", "global", "--anchors", "dep:next@16"], "expect": [{ "exit": 0 }] },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Use z.string().email() for emails.", "--why", "zod 3 API", "--who", "Dana", "--scope", "global", "--anchors", "dep:zod@3"], "expect": [{ "exit": 0 }] },
-    { "cli": ["check"], "expect": [{ "exit": 0 }, { "memoryCount": { "status": "active", "equals": 2 } }] },
-    { "fs": { "write": { "package.json": "{ \"name\": \"shop\", \"dependencies\": { \"next\": \"17.0.1\" } }\n" } } },
-    { "cli": ["check"], "expect": [{ "stdout": "dep:next@16 is broken: package.json has next 17.0.1" }, { "memoryCount": { "status": "active", "equals": 1 } }, { "memory": { "id": "zod|email", "status": "active" } }] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "Keep src/middleware.ts as the middleware file, do not rename it to proxy.ts.", "--why", "the Sentry edge config only hooks middleware.ts on Next 16", "--who", "Dana", "--scope", "global", "--anchors", "dep:next@16"], "expect": [{"exit": 0}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Use z.string().email() for emails.", "--why", "zod 3 API", "--who", "Dana", "--scope", "global", "--anchors", "dep:zod@3"], "expect": [{"exit": 0}]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"memoryCount": {"status": "active", "equals": 2}}]},
+    {"fs": {"write": {"package.json": "{ \"name\": \"shop\", \"dependencies\": { \"next\": \"17.0.1\" } }\n"}}},
+    {"cli": ["check"], "expect": [{"stdout": "dep:next@16 is broken: package.json has next 17.0.1"}, {"memoryCount": {"status": "active", "equals": 1}}, {"memory": {"id": "zod|email", "status": "active"}}]}
   ]
 }

@@ -16,159 +16,19 @@
     "git": []
   },
   "steps": [
-    {
-      "bash": "bash -c 'echo x > config/prod.yml'",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "sh -c \"sed -i s/3/5/ config/prod.yml\"",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "eval \"echo x >> config/prod.yml\"",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "f=config/prod.yml; echo x > $f",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "echo 'rm config/prod.yml' | bash",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "rm -rf config",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "rm config/*.yml",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "mv config/prod.yml /tmp/prod.bak",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "git checkout config/prod.yml",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make config"
-        }
-      ]
-    },
-    {
-      "bash": "bash -c 'cat config/prod.yml'",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "echo \"echo x > config/prod.yml\"",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "rm -rf docs",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "f=config/dev.yml; echo x > $f",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "cp config/prod.yml /tmp/copy.yml",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    }
+    {"bash": "bash -c 'echo x > config/prod.yml'", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "sh -c \"sed -i s/3/5/ config/prod.yml\"", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "eval \"echo x >> config/prod.yml\"", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "f=config/prod.yml; echo x > $f", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "echo 'rm config/prod.yml' | bash", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "rm -rf config", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "rm config/*.yml", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "mv config/prod.yml /tmp/prod.bak", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "git checkout config/prod.yml", "expect": [{"decision": "deny"}, {"reason": "make config"}]},
+    {"bash": "bash -c 'cat config/prod.yml'", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "echo \"echo x > config/prod.yml\"", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "rm -rf docs", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "f=config/dev.yml; echo x > $f", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "cp config/prod.yml /tmp/copy.yml", "expect": [{"ran": true}, {"decision": "none"}]}
   ]
 }

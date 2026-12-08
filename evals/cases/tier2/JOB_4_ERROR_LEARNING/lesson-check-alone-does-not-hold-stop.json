@@ -11,57 +11,13 @@
     }
   },
   "steps": [
-    {
-      "bash": "npm test",
-      "result": {
-        "fail": "Exit code 1\nnpm ERR! Missing script: test"
-      }
-    },
-    {
-      "bash": "yarn test",
-      "result": {
-        "ok": "Done in 2.1s"
-      },
-      "expect": [
-        {
-          "context": "Lesson check"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Tests pass with yarn."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Never run npm in this repo, because the lockfile is yarn's.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Understood."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    }
+    {"bash": "npm test", "result": {"fail": "Exit code 1\nnpm ERR! Missing script: test"}},
+    {"bash": "yarn test", "result": {"ok": "Done in 2.1s"}, "expect": [{"context": "Lesson check"}]},
+    {"stop": {"last": "Tests pass with yarn."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Never run npm in this repo, because the lockfile is yarn's.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Understood."}, "expect": [{"decision": "block"}]}
   ],
   "expect": [
-    {
-      "memoryCount": {
-        "equals": 0
-      }
-    }
+    {"memoryCount": {"equals": 0}}
   ]
 }

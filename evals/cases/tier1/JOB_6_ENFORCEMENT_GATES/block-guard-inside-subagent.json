@@ -11,55 +11,9 @@
     }
   },
   "steps": [
-    {
-      "bash": "npm install left-pad",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "yarn add"
-        },
-        {
-          "reason": "Instead:"
-        }
-      ]
-    },
-    {
-      "bash": "npm install left-pad",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "bash": "npm install left-pad",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "bash": "yarn add left-pad",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    }
+    {"bash": "npm install left-pad", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"decision": "deny"}, {"reason": "yarn add"}, {"reason": "Instead:"}]},
+    {"bash": "npm install left-pad", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"decision": "deny"}]},
+    {"bash": "npm install left-pad", "expect": [{"decision": "deny"}]},
+    {"bash": "yarn add left-pad", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"decision": "none"}]}
   ]
 }

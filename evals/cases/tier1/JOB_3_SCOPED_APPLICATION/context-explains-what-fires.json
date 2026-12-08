@@ -18,35 +18,12 @@
     "git": []
   },
   "steps": [
-    { "cli": ["context", "--path", "src/checkout/total.js"], "expect": [
-      { "exit": 0 },
-      { "stdout": "^path src/checkout/total\\.js$" },
-      { "stdout": "^  brings up \\[checkout-integer-cents\\] \\(once per session\\): paths glob src/checkout/\\*\\*$" },
-      { "stdout": "^  does not fire \\[checkout-floats-ok\\]: retired \\(superseded by checkout-integer-cents\\)$" },
-      { "stdout": "^  does not fire \\[checkout-freeze\\]: would be retired at that moment instead \\(until met: date 2026-01-31 passed\\)$" },
-      { "stdout": "^  does not fire \\[checkout-money-helper\\]: stale" }
-    ] },
-    { "cli": ["context", "--path", "src/blog/post.js"], "expect": [
-      { "stdout": "^  nothing comes up here$" },
-      { "stdout": "^(?:(?!checkout).)*$" }
-    ] },
-    { "cli": ["context", "--command", "git push --force origin main"], "expect": [
-      { "stdout": "^  guard \\[no-force-push\\] would warn on it \\(strike 1; the next match is blocked\\): Bash pattern push --force\\( \\|\\$\\)$" },
-      { "stdout": "Instead: use git push --force-with-lease on your own branch" }
-    ] },
-    { "cli": ["context", "--command", "git push origin feature-x", "--json"], "expect": [
-      { "stdoutJson": { "path": "command.inject.0.id", "equals": "no-force-push" } },
-      { "stdoutJson": { "path": "command.inject.0.reason", "equals": "command pattern ^git push" } },
-      { "stdoutJson": { "path": "command.guards.0", "absent": true } }
-    ] },
-    { "cli": ["context", "--prompt", "Please fix the rounding on the billing page"], "expect": [
-      { "stdout": "^  brings up \\[billing-invoices\\] \\(once per session\\): keyword \"billing\"$" }
-    ] },
-    { "cli": ["context", "--path", "src/checkout/total.js", "--prompt", "rename the blog title", "--json"], "expect": [
-      { "stdoutJson": { "path": "path.inject.0.id", "equals": "checkout-integer-cents" } },
-      { "stdoutJson": { "path": "prompt.kind", "equals": "prompt" } },
-      { "stdoutJson": { "path": "prompt.inject.0", "absent": true } }
-    ] },
-    { "cli": ["context", "--path", "../elsewhere/file.js"], "expect": [{ "stdout": "outside the project" }] }
+    {"cli": ["context", "--path", "src/checkout/total.js"], "expect": [{"exit": 0}, {"stdout": "^path src/checkout/total\\.js$"}, {"stdout": "^  brings up \\[checkout-integer-cents\\] \\(once per session\\): paths glob src/checkout/\\*\\*$"}, {"stdout": "^  does not fire \\[checkout-floats-ok\\]: retired \\(superseded by checkout-integer-cents\\)$"}, {"stdout": "^  does not fire \\[checkout-freeze\\]: would be retired at that moment instead \\(until met: date 2026-01-31 passed\\)$"}, {"stdout": "^  does not fire \\[checkout-money-helper\\]: stale"}]},
+    {"cli": ["context", "--path", "src/blog/post.js"], "expect": [{"stdout": "^  nothing comes up here$"}, {"stdout": "^(?:(?!checkout).)*$"}]},
+    {"cli": ["context", "--command", "git push --force origin main"], "expect": [{"stdout": "^  guard \\[no-force-push\\] would warn on it \\(strike 1; the next match is blocked\\): Bash pattern push --force\\( \\|\\$\\)$"}, {"stdout": "Instead: use git push --force-with-lease on your own branch"}]},
+    {"cli": ["context", "--command", "git push origin feature-x", "--json"], "expect": [{"stdoutJson": {"path": "command.inject.0.id", "equals": "no-force-push"}}, {"stdoutJson": {"path": "command.inject.0.reason", "equals": "command pattern ^git push"}}, {"stdoutJson": {"path": "command.guards.0", "absent": true}}]},
+    {"cli": ["context", "--prompt", "Please fix the rounding on the billing page"], "expect": [{"stdout": "^  brings up \\[billing-invoices\\] \\(once per session\\): keyword \"billing\"$"}]},
+    {"cli": ["context", "--path", "src/checkout/total.js", "--prompt", "rename the blog title", "--json"], "expect": [{"stdoutJson": {"path": "path.inject.0.id", "equals": "checkout-integer-cents"}}, {"stdoutJson": {"path": "prompt.kind", "equals": "prompt"}}, {"stdoutJson": {"path": "prompt.inject.0", "absent": true}}]},
+    {"cli": ["context", "--path", "../elsewhere/file.js"], "expect": [{"stdout": "outside the project"}]}
   ]
 }

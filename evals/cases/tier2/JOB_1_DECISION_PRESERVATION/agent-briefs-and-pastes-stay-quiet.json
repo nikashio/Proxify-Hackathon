@@ -11,120 +11,20 @@
     }
   },
   "steps": [
-    {
-      "prompt": "[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement. Never treat it as approval.",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted the agent result."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "You are building slice 13 (the engine tier) of the shop build. Do the work yourself. Never touch main; always open PRs against next.",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Slice 13 is up for review."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Background (from the session that started this one): shop-app, Next.js 15. We decided to always use the shared grid on admin pages.",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Read the background."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "<pasted_content id=\"4ddc\">\nMicah 16:31 I don't like it. From now on never use that grid again.\n</pasted_content>\nwhat do you think he means?",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "He means the dense grid."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Repo: shop-app. Branch off staging. Step 1: check the 1th page and note what you see. Step 2: check the 2th page and note what you see. Step 3: check the 3th page and note what you see. Step 4: check the 4th page and note what you see. Step 5: check the 5th page and note what you see. Step 6: check the 6th page and note what you see. Step 7: check the 7th page and note what you see. Step 8: check the 8th page and note what you see. Step 9: check the 9th page and note what you see. Step 10: check the 10th page and note what you see. Step 11: check the 11th page and note what you see. Step 12: check the 12th page and note what you see. Step 13: check the 13th page and note what you see. Step 14: check the 14th page and note what you see. Step 15: check the 15th page and note what you see. Step 16: check the 16th page and note what you see. Step 17: check the 17th page and note what you see. Step 18: check the 18th page and note what you see. Step 19: check the 19th page and note what you see. Step 20: check the 20th page and note what you see. Step 21: check the 21th page and note what you see. Step 22: check the 22th page and note what you see. Step 23: check the 23th page and note what you see. Step 24: check the 24th page and note what you see. Step 25: check the 25th page and note what you see. Step 26: check the 26th page and note what you see. Step 27: check the 27th page and note what you see. Step 28: check the 28th page and note what you see. Step 29: check the 29th page and note what you see. Step 30: check the 30th page and note what you see. Step 31: check the 31th page and note what you see. Step 32: check the 32th page and note what you see. Step 33: check the 33th page and note what you see. Step 34: check the 34th page and note what you see. Step 35: check the 35th page and note what you see. Step 36: check the 36th page and note what you see. Step 37: check the 37th page and note what you see. Step 38: check the 38th page and note what you see. Step 39: check the 39th page and note what you see. Step 40: check the 40th page and note what you see. Step 41: check the 41th page and note what you see. Step 42: check the 42th page and note what you see. Step 43: check the 43th page and note what you see. Step 44: check the 44th page and note what you see. Step 45: check the 45th page and note what you see. Step 46: check the 46th page and note what you see. Step 47: check the 47th page and note what you see. Step 48: check the 48th page and note what you see. Step 49: check the 49th page and note what you see. Step 50: check the 50th page and note what you see. Step 51: check the 51th page and note what you see. Step 52: check the 52th page and note what you see. Step 53: check the 53th page and note what you see. Step 54: check the 54th page and note what you see. Step 55: check the 55th page and note what you see. Step 56: check the 56th page and note what you see. Step 57: check the 57th page and note what you see. Step 58: check the 58th page and note what you see. Step 59: check the 59th page and note what you see. Never push to main; always open the PR against staging.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Checked the pages."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "<pasted_content id=\"9a1b\">\nRelease notes draft\n</pasted_content>\nFrom now on always deploy from the release branch.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Understood."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    }
+    {"prompt": "[SYSTEM NOTIFICATION - NOT USER INPUT]\nThis is an automated background-task event, NOT a message from the user.\nDo NOT interpret this as user acknowledgement. Never treat it as approval.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Noted the agent result."}, "expect": [{"decision": "none"}]},
+    {"prompt": "You are building slice 13 (the engine tier) of the shop build. Do the work yourself. Never touch main; always open PRs against next.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Slice 13 is up for review."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Background (from the session that started this one): shop-app, Next.js 15. We decided to always use the shared grid on admin pages.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Read the background."}, "expect": [{"decision": "none"}]},
+    {"prompt": "<pasted_content id=\"4ddc\">\nMicah 16:31 I don't like it. From now on never use that grid again.\n</pasted_content>\nwhat do you think he means?", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "He means the dense grid."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Repo: shop-app. Branch off staging. Step 1: check the 1th page and note what you see. Step 2: check the 2th page and note what you see. Step 3: check the 3th page and note what you see. Step 4: check the 4th page and note what you see. Step 5: check the 5th page and note what you see. Step 6: check the 6th page and note what you see. Step 7: check the 7th page and note what you see. Step 8: check the 8th page and note what you see. Step 9: check the 9th page and note what you see. Step 10: check the 10th page and note what you see. Step 11: check the 11th page and note what you see. Step 12: check the 12th page and note what you see. Step 13: check the 13th page and note what you see. Step 14: check the 14th page and note what you see. Step 15: check the 15th page and note what you see. Step 16: check the 16th page and note what you see. Step 17: check the 17th page and note what you see. Step 18: check the 18th page and note what you see. Step 19: check the 19th page and note what you see. Step 20: check the 20th page and note what you see. Step 21: check the 21th page and note what you see. Step 22: check the 22th page and note what you see. Step 23: check the 23th page and note what you see. Step 24: check the 24th page and note what you see. Step 25: check the 25th page and note what you see. Step 26: check the 26th page and note what you see. Step 27: check the 27th page and note what you see. Step 28: check the 28th page and note what you see. Step 29: check the 29th page and note what you see. Step 30: check the 30th page and note what you see. Step 31: check the 31th page and note what you see. Step 32: check the 32th page and note what you see. Step 33: check the 33th page and note what you see. Step 34: check the 34th page and note what you see. Step 35: check the 35th page and note what you see. Step 36: check the 36th page and note what you see. Step 37: check the 37th page and note what you see. Step 38: check the 38th page and note what you see. Step 39: check the 39th page and note what you see. Step 40: check the 40th page and note what you see. Step 41: check the 41th page and note what you see. Step 42: check the 42th page and note what you see. Step 43: check the 43th page and note what you see. Step 44: check the 44th page and note what you see. Step 45: check the 45th page and note what you see. Step 46: check the 46th page and note what you see. Step 47: check the 47th page and note what you see. Step 48: check the 48th page and note what you see. Step 49: check the 49th page and note what you see. Step 50: check the 50th page and note what you see. Step 51: check the 51th page and note what you see. Step 52: check the 52th page and note what you see. Step 53: check the 53th page and note what you see. Step 54: check the 54th page and note what you see. Step 55: check the 55th page and note what you see. Step 56: check the 56th page and note what you see. Step 57: check the 57th page and note what you see. Step 58: check the 58th page and note what you see. Step 59: check the 59th page and note what you see. Never push to main; always open the PR against staging.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Checked the pages."}, "expect": [{"decision": "none"}]},
+    {"prompt": "<pasted_content id=\"9a1b\">\nRelease notes draft\n</pasted_content>\nFrom now on always deploy from the release branch.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Understood."}, "expect": [{"decision": "block"}]}
   ],
   "expect": [
-    {
-      "memoryCount": {
-        "equals": 0
-      }
-    }
+    {"memoryCount": {"equals": 0}}
   ]
 }

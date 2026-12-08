@@ -12,54 +12,12 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "resume"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "compact"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "clear"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "notice": "^memory: new project: watching 1 rule from CLAUDE\\.md$"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "resume"}, "expect": [{"noNotice": "."}]},
+    {"sessionStart": {"source": "compact"}, "expect": [{"noNotice": "."}]},
+    {"sessionStart": {"source": "clear"}, "expect": [{"noNotice": "."}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"notice": "^memory: new project: watching 1 rule from CLAUDE\\.md$"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^first-run$",
-        "session": "^s2"
-      }
-    }
+    {"history": {"type": "^first-run$", "session": "^s2"}}
   ]
 }

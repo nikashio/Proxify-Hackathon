@@ -13,88 +13,14 @@
     }
   },
   "steps": [
-    {
-      "prompt": "From now on use npm instead of pnpm.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Ok."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Ok.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "context": "Always use `pnpm` instead of `npm`\\."
-        },
-        {
-          "context": "- 1 rule the user stated in earlier sessions was not saved"
-        },
-        {
-          "notice": "recalled 1 project rule; 1 unsaved rule from earlier sessions"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "1x  \\d{4}-\\d{2}-\\d{2}  \"From now on use npm instead of pnpm\\.\"$"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals",
-        "--json"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "^\\[\\{\"id\":\"p-[0-9a-f]{7}\",\"text\":\"From now on use npm instead of pnpm\\.\",\"count\":1,"
-        }
-      ]
-    }
+    {"prompt": "From now on use npm instead of pnpm.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}]},
+    {"stop": {"last": "Ok."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Ok.", "active": true}, "expect": [{"decision": "none"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"context": "Always use `pnpm` instead of `npm`\\."}, {"context": "- 1 rule the user stated in earlier sessions was not saved"}, {"notice": "recalled 1 project rule; 1 unsaved rule from earlier sessions"}]},
+    {"cli": ["proposals"], "expect": [{"exit": 0}, {"stdout": "1x  \\d{4}-\\d{2}-\\d{2}  \"From now on use npm instead of pnpm\\.\"$"}]},
+    {"cli": ["proposals", "--json"], "expect": [{"exit": 0}, {"stdout": "^\\[\\{\"id\":\"p-[0-9a-f]{7}\",\"text\":\"From now on use npm instead of pnpm\\.\",\"count\":1,"}]}
   ],
   "expect": [
-    {
-      "noHistory": {
-        "type": "^error$"
-      }
-    }
+    {"noHistory": {"type": "^error$"}}
   ]
 }

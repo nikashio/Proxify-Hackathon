@@ -11,110 +11,19 @@
     }
   },
   "steps": [
-    {
-      "prompt": "<task-notification>\n<task-id>ab5c1889af71a9fb1</task-id>\n<status>completed</status>\n<summary>Agent \"Trace prefixes usage\" finished</summary>\n<result>Done. We decided to always load prefixes through the shared settings module; never read them from the table directly.</result>\n</task-notification>",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "The agent traced prefixes; nothing else to do."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Delegated task node:delegated-task:command%3Amcp%3Ac6ef%3Adelegate-task%3A6e78 (SOW page redesign) in child thread thread:delegated-task:command%3Amcp%3Ac6ef [completed]:\nThe SOW page now follows the new design. From now on always open PRs against staging, never main.",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Reviewed the child report."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Update on pull request #192 (https://github.com/acme/shop-app/pull/192), which T3 Code is watching for you:\n- New review comment: From now on always squash-merge into staging.\n\nLook into each item and act on it as your task requires. This PR stays linked and watched, so do not link, watch, or list it again.",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Answered the review comment."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "<system-reminder>\n## The user forked this session from another session\n\nThe user forked this session at this point to ask something on the side; continue from here on whatever they ask. Nothing you say here is reported automatically to the original session.\n</system-reminder>\n\npwd",
-      "expect": [
-        {
-          "noContext": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "/repo"
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "<system-reminder>\nThe user forked this session at this point to ask something on the side; continue from here on whatever they ask.\n</system-reminder>\n\nWe decided to always run migrations from the release branch.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "prompt": "From now on always open PRs against staging, never main.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Understood."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    }
+    {"prompt": "<task-notification>\n<task-id>ab5c1889af71a9fb1</task-id>\n<status>completed</status>\n<summary>Agent \"Trace prefixes usage\" finished</summary>\n<result>Done. We decided to always load prefixes through the shared settings module; never read them from the table directly.</result>\n</task-notification>", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "The agent traced prefixes; nothing else to do."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Delegated task node:delegated-task:command%3Amcp%3Ac6ef%3Adelegate-task%3A6e78 (SOW page redesign) in child thread thread:delegated-task:command%3Amcp%3Ac6ef [completed]:\nThe SOW page now follows the new design. From now on always open PRs against staging, never main.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Reviewed the child report."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Update on pull request #192 (https://github.com/acme/shop-app/pull/192), which T3 Code is watching for you:\n- New review comment: From now on always squash-merge into staging.\n\nLook into each item and act on it as your task requires. This PR stays linked and watched, so do not link, watch, or list it again.", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "Answered the review comment."}, "expect": [{"decision": "none"}]},
+    {"prompt": "<system-reminder>\n## The user forked this session from another session\n\nThe user forked this session at this point to ask something on the side; continue from here on whatever they ask. Nothing you say here is reported automatically to the original session.\n</system-reminder>\n\npwd", "expect": [{"noContext": "nsit remember"}]},
+    {"stop": {"last": "/repo"}, "expect": [{"decision": "none"}]},
+    {"prompt": "<system-reminder>\nThe user forked this session at this point to ask something on the side; continue from here on whatever they ask.\n</system-reminder>\n\nWe decided to always run migrations from the release branch.", "expect": [{"context": "nsit remember"}]},
+    {"prompt": "From now on always open PRs against staging, never main.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Understood."}, "expect": [{"decision": "block"}]}
   ],
   "expect": [
-    {
-      "memoryCount": {
-        "equals": 0
-      }
-    }
+    {"memoryCount": {"equals": 0}}
   ]
 }

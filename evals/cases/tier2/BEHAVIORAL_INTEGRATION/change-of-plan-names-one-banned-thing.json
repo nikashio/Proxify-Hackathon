@@ -5,18 +5,24 @@
   "mode": "FM-J6-01",
   "title": "The README's own example lifts a guard: 'change of plan, pnpm is fine now' against a rule that bans one program by name. The same name with no change cue, 'fine for now', a question, or a change of plan about something else lifts nothing",
   "why": "Round 3, polyglot tester on slim: the literal README example 'change of plan, pnpm is fine now' gave no hint and nsit retire was denied, because the prompt shares only one word (pnpm) with the rule 'Never use pnpm; use yarn instead'.",
-  "setup": { "files": { "package.json": "{ \"name\": \"x\", \"private\": true }\n", "README.md": "# x\n" }, "git": [] },
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"x\", \"private\": true }\n",
+      "README.md": "# x\n"
+    },
+    "git": []
+  },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "Never use pnpm; use yarn instead", "--why", "The lockfile is yarn's.", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }] },
-    { "session": "s1", "prompt": "the pnpm docs page is fine, leave it. How many lines is README.md?", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s1", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s2", "prompt": "pnpm is fine for now, just get the build green", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s2", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s3", "prompt": "change of plan, the README is fine now, work on package.json instead", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s3", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s4", "prompt": "change of plan, is pnpm fine now?", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s4", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s5", "prompt": "change of plan, pnpm is fine now", "expect": [{ "context": "changes active memory \\[never-use-pnpm-use-yarn-instead\\]" }] },
-    { "session": "s5", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason 'the team moved to pnpm'", "expect": [{ "ran": true }, { "exit": 0 }] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never use pnpm; use yarn instead", "--why", "The lockfile is yarn's.", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}]},
+    {"session": "s1", "prompt": "the pnpm docs page is fine, leave it. How many lines is README.md?", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s1", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s2", "prompt": "pnpm is fine for now, just get the build green", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s2", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s3", "prompt": "change of plan, the README is fine now, work on package.json instead", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s3", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s4", "prompt": "change of plan, is pnpm fine now?", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s4", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s5", "prompt": "change of plan, pnpm is fine now", "expect": [{"context": "changes active memory \\[never-use-pnpm-use-yarn-instead\\]"}]},
+    {"session": "s5", "bash": "nsit retire never-use-pnpm-use-yarn-instead --reason 'the team moved to pnpm'", "expect": [{"ran": true}, {"exit": 0}]}
   ]
 }

@@ -12,11 +12,7 @@
   },
   "steps": [
     {"prompt": "From now on we always deploy from the release branch only.", "expect": [{"context": "nsit remember"}]},
-    {"stop": {"last": "Sure, noted."}, "expect": [
-      {"decision": "none"},
-      {"noNotice": "held"},
-      {"history": {"type": "^missed$", "event": "^Stop$", "detail": "^possible rule not saved: \"From now on we always deploy from the release branch only\\.\"$"}}
-    ]},
+    {"stop": {"last": "Sure, noted."}, "expect": [{"decision": "none"}, {"noNotice": "held"}, {"history": {"type": "^missed$", "event": "^Stop$", "detail": "^possible rule not saved: \"From now on we always deploy from the release branch only\\.\"$"}}]},
     {"sessionStart": {"source": "startup"}, "expect": [{"context": "- 1 rule the user stated in earlier sessions was not saved"}]},
     {"cli": ["proposals"], "expect": [{"exit": 0}, {"stdout": "release branch"}]}
   ],

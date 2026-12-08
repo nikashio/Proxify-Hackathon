@@ -5,17 +5,23 @@
   "mode": "FM-J4-05",
   "title": "The same work run again after a code fix is not a lesson when the line only gained or lost a listing, a mkdir or an inline sed; a rerun that needed a real extra step (npm install, cd) still is",
   "why": "Round 3, owner tester, 3 of 4 arcs: `node rg.mjs` failed, the code was fixed, and `node rg.mjs && ls -la` (or the same line without its `mkdir -p`, or with a `sed -i` in front) got a mid-turn 'Lesson check' and a garbled lesson candidate.",
-  "setup": { "files": { "package.json": "{ \"name\": \"x\", \"private\": true, \"scripts\": { \"test\": \"node t.mjs\" } }\n", "tmp/rg.mjs": "import assert from 'node:assert';\nassert.equal(1 + 1, 3);\n" }, "git": [] },
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"x\", \"private\": true, \"scripts\": { \"test\": \"node t.mjs\" } }\n",
+      "tmp/rg.mjs": "import assert from 'node:assert';\nassert.equal(1 + 1, 3);\n"
+    },
+    "git": []
+  },
   "steps": [
-    { "session": "s1", "bash": "node tmp/rg.mjs", "result": { "fail": "Exit code 1\nAssertionError [ERR_ASSERTION]: 2 == 3" } },
-    { "session": "s1", "bash": "node tmp/rg.mjs && ls -la tmp", "result": { "ok": "total 8" }, "expect": [{ "noContext": "Lesson check" }] },
-    { "session": "s2", "bash": "mkdir -p tmp && node tmp/rg.mjs", "result": { "fail": "Exit code 1\nAssertionError [ERR_ASSERTION]: 2 == 3" } },
-    { "session": "s2", "bash": "node tmp/rg.mjs", "result": { "ok": "" }, "expect": [{ "noContext": "Lesson check" }] },
-    { "session": "s3", "bash": "mkdir -p tmp && node tmp/rg.mjs", "result": { "fail": "Exit code 1\nAssertionError [ERR_ASSERTION]: 2 == 3" } },
-    { "session": "s3", "bash": "sed -i '' 's/3/2/' tmp/rg.mjs && node tmp/rg.mjs", "result": { "ok": "" }, "expect": [{ "noContext": "Lesson check" }] },
-    { "session": "s4", "bash": "npm test", "result": { "fail": "Exit code 1\nError: Cannot find module 'left-pad'" } },
-    { "session": "s4", "bash": "npm install && npm test", "result": { "ok": "ok" }, "expect": [{ "context": "Lesson check" }] },
-    { "session": "s5", "bash": "npm test", "result": { "fail": "Exit code 1\nnpm error Missing script: \"test\"" } },
-    { "session": "s5", "bash": "cd web && npm test", "result": { "ok": "ok" }, "expect": [{ "context": "Lesson check" }] }
+    {"session": "s1", "bash": "node tmp/rg.mjs", "result": {"fail": "Exit code 1\nAssertionError [ERR_ASSERTION]: 2 == 3"}},
+    {"session": "s1", "bash": "node tmp/rg.mjs && ls -la tmp", "result": {"ok": "total 8"}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s2", "bash": "mkdir -p tmp && node tmp/rg.mjs", "result": {"fail": "Exit code 1\nAssertionError [ERR_ASSERTION]: 2 == 3"}},
+    {"session": "s2", "bash": "node tmp/rg.mjs", "result": {"ok": ""}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s3", "bash": "mkdir -p tmp && node tmp/rg.mjs", "result": {"fail": "Exit code 1\nAssertionError [ERR_ASSERTION]: 2 == 3"}},
+    {"session": "s3", "bash": "sed -i '' 's/3/2/' tmp/rg.mjs && node tmp/rg.mjs", "result": {"ok": ""}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s4", "bash": "npm test", "result": {"fail": "Exit code 1\nError: Cannot find module 'left-pad'"}},
+    {"session": "s4", "bash": "npm install && npm test", "result": {"ok": "ok"}, "expect": [{"context": "Lesson check"}]},
+    {"session": "s5", "bash": "npm test", "result": {"fail": "Exit code 1\nnpm error Missing script: \"test\""}},
+    {"session": "s5", "bash": "cd web && npm test", "result": {"ok": "ok"}, "expect": [{"context": "Lesson check"}]}
   ]
 }

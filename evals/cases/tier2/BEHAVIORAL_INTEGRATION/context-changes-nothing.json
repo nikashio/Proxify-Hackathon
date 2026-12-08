@@ -15,34 +15,24 @@
     "git": []
   },
   "steps": [
-    { "bash": "npm test", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
-    { "bash": "pnpm test", "result": { "ok": "14 tests passed" } },
-    { "bash": "gh pr create --fill", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" } },
-    { "sessionEnd": { "reason": "logout" } },
-    { "bash": "gh pr create --fill", "session": "s2", "result": { "fail": "Exit code 1\nerror: your account is not allowed to open pull requests here" } },
-    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
-    { "cli": ["context", "--command", "npm test"], "expect": [
-      { "stdout": "^  lesson candidate: earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test` failed and `pnpm test` worked$" }
-    ] },
-    { "cli": ["context", "--command", "gh pr create --fill", "--json"], "expect": [
-      { "stdoutJson": { "path": "command.learned.0", "matches": "^repeated failure: `gh pr create --fill` failed with the same error in 2 earlier sessions, last on \\d{4}-\\d\\d-\\d\\d; Claude is told not to retry it unchanged$" } }
-    ] },
-    { "cli": ["status", "--json"], "expect": [{ "stdoutJson": { "path": "lessonCandidates", "equals": 1 } }] },
-    { "cli": ["context", "--command", "git push --force origin main"], "expect": [{ "stdout": "strike 1;" }] },
-    { "cli": ["context", "--command", "git push --force origin main"], "expect": [{ "stdout": "strike 1;" }] },
-    { "cli": ["context", "--path", "src/checkout/total.js"], "expect": [{ "stdout": "brings up \\[checkout-integer-cents\\]" }, { "stdout": "does not fire \\[checkout-freeze\\]: would be retired" }] },
-    { "cli": ["context", "--prompt", "From now on we always deploy from the release branch only."], "expect": [
-      { "stdout": "strong rule signal" },
-      { "file": { "path": ".claude/memory.local/strikes.jsonl", "absent": true } },
-      { "file": { "path": ".claude/memory/checkout-freeze.md", "matches": "^status: active$" } },
-      { "noHistory": { "event": "^context$" } },
-      { "noHistory": { "detail": "release branch" } }
-    ] },
-    { "sessionStart": { "source": "startup" }, "session": "s3", "expect": [{ "notice": "retired \\[checkout-freeze\\]" }] },
-    { "bash": "git push --force origin main", "session": "s3", "expect": [{ "context": "Guard warning, the next match is blocked" }, { "decision": "none" }] },
-    { "edit": { "file": "src/checkout/total.js", "old": "0", "new": "100" }, "session": "s3", "expect": [{ "context": "integer cents" }] }
+    {"bash": "npm test", "result": {"fail": "Exit code 1\nnpm ERR! missing script: test"}},
+    {"bash": "pnpm test", "result": {"ok": "14 tests passed"}},
+    {"bash": "gh pr create --fill", "result": {"fail": "Exit code 1\nerror: your account is not allowed to open pull requests here"}},
+    {"sessionEnd": {"reason": "logout"}},
+    {"bash": "gh pr create --fill", "session": "s2", "result": {"fail": "Exit code 1\nerror: your account is not allowed to open pull requests here"}},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"cli": ["context", "--command", "npm test"], "expect": [{"stdout": "^  lesson candidate: earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `npm test` failed and `pnpm test` worked$"}]},
+    {"cli": ["context", "--command", "gh pr create --fill", "--json"], "expect": [{"stdoutJson": {"path": "command.learned.0", "matches": "^repeated failure: `gh pr create --fill` failed with the same error in 2 earlier sessions, last on \\d{4}-\\d\\d-\\d\\d; Claude is told not to retry it unchanged$"}}]},
+    {"cli": ["status", "--json"], "expect": [{"stdoutJson": {"path": "lessonCandidates", "equals": 1}}]},
+    {"cli": ["context", "--command", "git push --force origin main"], "expect": [{"stdout": "strike 1;"}]},
+    {"cli": ["context", "--command", "git push --force origin main"], "expect": [{"stdout": "strike 1;"}]},
+    {"cli": ["context", "--path", "src/checkout/total.js"], "expect": [{"stdout": "brings up \\[checkout-integer-cents\\]"}, {"stdout": "does not fire \\[checkout-freeze\\]: would be retired"}]},
+    {"cli": ["context", "--prompt", "From now on we always deploy from the release branch only."], "expect": [{"stdout": "strong rule signal"}, {"file": {"path": ".claude/memory.local/strikes.jsonl", "absent": true}}, {"file": {"path": ".claude/memory/checkout-freeze.md", "matches": "^status: active$"}}, {"noHistory": {"event": "^context$"}}, {"noHistory": {"detail": "release branch"}}]},
+    {"sessionStart": {"source": "startup"}, "session": "s3", "expect": [{"notice": "retired \\[checkout-freeze\\]"}]},
+    {"bash": "git push --force origin main", "session": "s3", "expect": [{"context": "Guard warning, the next match is blocked"}, {"decision": "none"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "0", "new": "100"}, "session": "s3", "expect": [{"context": "integer cents"}]}
   ],
   "expect": [
-    { "file": { "path": ".claude/memory/checkout-freeze.md", "matches": "^status: retired$" } }
+    {"file": {"path": ".claude/memory/checkout-freeze.md", "matches": "^status: retired$"}}
   ]
 }

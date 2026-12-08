@@ -5,21 +5,23 @@
   "title": "The word after a flag is never kept as a name: git -C <dir> status, docker compose --password <value> up and pnpm --filter <name> build keep the flags and the subcommands, not the words in between",
   "why": "A flag's value read as a subcommand put a password or a folder name into failures.jsonl for good.",
   "setup": {
-    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" },
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    },
     "git": []
   },
   "steps": [
-    { "bash": "git -C {{fake:word:dir}} status", "result": { "fail": "Exit code 128\nfatal: cannot change to the given folder for this repository" } },
-    { "bash": "docker compose --password {{fake:word:pw}} up", "result": { "fail": "Exit code 1\nunknown flag for the compose command here" } },
-    { "bash": "pnpm --filter {{fake:word:pkg}} build", "result": { "fail": "Exit code 1\nno projects matched the filters in this workspace" } },
-    { "sessionEnd": { "reason": "logout" } }
+    {"bash": "git -C {{fake:word:dir}} status", "result": {"fail": "Exit code 128\nfatal: cannot change to the given folder for this repository"}},
+    {"bash": "docker compose --password {{fake:word:pw}} up", "result": {"fail": "Exit code 1\nunknown flag for the compose command here"}},
+    {"bash": "pnpm --filter {{fake:word:pkg}} build", "result": {"fail": "Exit code 1\nno projects matched the filters in this workspace"}},
+    {"sessionEnd": {"reason": "logout"}}
   ],
   "expect": [
-    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"git -C status\"" } },
-    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"docker compose --password up\"" } },
-    { "file": { "path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"pnpm --filter build\"" } },
-    { "noSecret": "{{fake:word:dir}}" },
-    { "noSecret": "{{fake:word:pw}}" },
-    { "noSecret": "{{fake:word:pkg}}" }
+    {"file": {"path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"git -C status\""}},
+    {"file": {"path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"docker compose --password up\""}},
+    {"file": {"path": ".claude/memory.local/failures.jsonl", "matches": "\"shape\":\"pnpm --filter build\""}},
+    {"noSecret": "{{fake:word:dir}}"},
+    {"noSecret": "{{fake:word:pw}}"},
+    {"noSecret": "{{fake:word:pkg}}"}
   ]
 }

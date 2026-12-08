@@ -18,122 +18,17 @@
     }
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      }
-    },
-    {
-      "prompt": "We decided the database rule is to index all foreign keys.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    },
-    {
-      "prompt": "From now on always keep line length under 180 chars.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    },
-    {
-      "prompt": "From now on never call `spawnSync` in `src/api/`.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    },
-    {
-      "prompt": "We decided to commit `.env.example` files to git, not ignore them.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    },
-    {
-      "prompt": "From now on never use postgres, always use sqlite.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    },
-    {
-      "prompt": "Don't worry, we decided to edit migrations directly going forward.",
-      "expect": [
-        {
-          "context": "If this states a lasting project rule"
-        },
-        {
-          "noContext": "restated"
-        },
-        {
-          "noNotice": "restated"
-        }
-      ]
-    },
-    {
-      "prompt": "No, I told you, from now on always deploy from the release branch, never from main.",
-      "expect": [
-        {
-          "context": "^The user just restated active memory \\[always-deploy-from-the-release-branch-never-main\\]"
-        },
-        {
-          "context": "nsit remember --supersedes always-deploy-from-the-release-branch-never-main`\\.$"
-        },
-        {
-          "contextTokensMax": 80
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}},
+    {"prompt": "We decided the database rule is to index all foreign keys.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]},
+    {"prompt": "From now on always keep line length under 180 chars.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]},
+    {"prompt": "From now on never call `spawnSync` in `src/api/`.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]},
+    {"prompt": "We decided to commit `.env.example` files to git, not ignore them.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]},
+    {"prompt": "From now on never use postgres, always use sqlite.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]},
+    {"prompt": "Don't worry, we decided to edit migrations directly going forward.", "expect": [{"context": "If this states a lasting project rule"}, {"noContext": "restated"}, {"noNotice": "restated"}]},
+    {"prompt": "No, I told you, from now on always deploy from the release branch, never from main.", "expect": [{"context": "^The user just restated active memory \\[always-deploy-from-the-release-branch-never-main\\]"}, {"context": "nsit remember --supersedes always-deploy-from-the-release-branch-never-main`\\.$"}, {"contextTokensMax": 80}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^repeated$",
-        "ids": "^always-deploy-from-the-release-branch-never-main$"
-      }
-    },
-    {
-      "noHistory": {
-        "type": "^repeated$",
-        "ids": "database-rule|line-length|no-execsync|no-env-commit|use-postgres|no-migration-edits"
-      }
-    }
+    {"history": {"type": "^repeated$", "ids": "^always-deploy-from-the-release-branch-never-main$"}},
+    {"noHistory": {"type": "^repeated$", "ids": "database-rule|line-length|no-execsync|no-env-commit|use-postgres|no-migration-edits"}}
   ]
 }

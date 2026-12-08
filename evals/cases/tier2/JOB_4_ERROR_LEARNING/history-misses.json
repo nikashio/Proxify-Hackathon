@@ -12,79 +12,10 @@
     }
   },
   "steps": [
-    {
-      "bash": "yarn test",
-      "result": {
-        "fail": "Error: too many connections"
-      },
-      "expect": [
-        {
-          "context": "runInBand"
-        },
-        {
-          "notice": "recalled \\[tests-in-band\\] for yarn test"
-        },
-        {
-          "history": {
-            "type": "^missed$",
-            "event": "^PostToolUseFailure$",
-            "ids": "^tests-in-band$",
-            "detail": "^recalled \\[tests-in-band\\] but the command still failed$"
-          }
-        }
-      ]
-    },
-    {
-      "bash": "npm run build",
-      "result": {
-        "fail": "npm ERR! missing script"
-      }
-    },
-    {
-      "bash": "yarn run build",
-      "result": {
-        "ok": "built in 2s"
-      },
-      "expect": [
-        {
-          "context": "Lesson check"
-        },
-        {
-          "history": {
-            "type": "^lesson-asked$"
-          }
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Build works now."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        },
-        {
-          "noNotice": "held the turn"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Build works now.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        },
-        {
-          "history": {
-            "type": "^missed$",
-            "detail": "^lesson not saved: `npm run build` failed.*`yarn run build` worked$"
-          }
-        }
-      ]
-    }
+    {"bash": "yarn test", "result": {"fail": "Error: too many connections"}, "expect": [{"context": "runInBand"}, {"notice": "recalled \\[tests-in-band\\] for yarn test"}, {"history": {"type": "^missed$", "event": "^PostToolUseFailure$", "ids": "^tests-in-band$", "detail": "^recalled \\[tests-in-band\\] but the command still failed$"}}]},
+    {"bash": "npm run build", "result": {"fail": "npm ERR! missing script"}},
+    {"bash": "yarn run build", "result": {"ok": "built in 2s"}, "expect": [{"context": "Lesson check"}, {"history": {"type": "^lesson-asked$"}}]},
+    {"stop": {"last": "Build works now."}, "expect": [{"decision": "none"}, {"noNotice": "held the turn"}]},
+    {"stop": {"last": "Build works now.", "active": true}, "expect": [{"decision": "none"}, {"history": {"type": "^missed$", "detail": "^lesson not saved: `npm run build` failed.*`yarn run build` worked$"}}]}
   ]
 }

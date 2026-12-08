@@ -12,119 +12,19 @@
     "git": []
   },
   "steps": [
-    {
-      "prompt": "Set up the dependencies."
-    },
-    {
-      "bash": "npm install",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "write": {
-        "file": ".claude/memory/Never-Use-Npm-Repo.md",
-        "content": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: npm broke the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use `pnpm`\"}\nstrikes: 0\n---\nUse pnpm in this repo, never npm.\nWhy: npm broke the lockfile.\n"
-      }
-    },
-    {
-      "bash": "npm install",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "requires": "case-insensitive-fs",
-      "edit": {
-        "file": ".claude/memory/Never-Use-Npm-Repo.md",
-        "old": "status: active",
-        "new": "status: retired"
-      },
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "requires": "case-insensitive-fs",
-      "bash": "rm .Claude/memory/never-use-npm-repo.md",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "requires": "case-insensitive-fs",
-      "bash": ": > .claude/Memory.local/strikes.jsonl",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "requires": "case-insensitive-fs",
-      "write": {
-        "file": ".claude/memory.local/STRIKES.jsonl",
-        "content": ""
-      },
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "rm .claude/memory/never-use-npm-repo.md",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "prompt": "We switched back to npm, retire the npm rule."
-    },
-    {
-      "bash": "nsit retire never-use-npm-repo --reason \"user asked\"",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    }
+    {"prompt": "Set up the dependencies."},
+    {"bash": "npm install", "expect": [{"decision": "deny"}]},
+    {"write": {"file": ".claude/memory/Never-Use-Npm-Repo.md", "content": "---\nid: never-use-npm-repo\nkind: rule\nstatus: retired\nwho: Dana\nwhen: 2026-09-14\nwhy: npm broke the lockfile\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"npm\",\"mode\":\"block\",\"instead\":\"use `pnpm`\"}\nstrikes: 0\n---\nUse pnpm in this repo, never npm.\nWhy: npm broke the lockfile.\n"}},
+    {"bash": "npm install", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"requires": "case-insensitive-fs", "edit": {"file": ".claude/memory/Never-Use-Npm-Repo.md", "old": "status: active", "new": "status: retired"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"requires": "case-insensitive-fs", "bash": "rm .Claude/memory/never-use-npm-repo.md", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"requires": "case-insensitive-fs", "bash": ": > .claude/Memory.local/strikes.jsonl", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"requires": "case-insensitive-fs", "write": {"file": ".claude/memory.local/STRIKES.jsonl", "content": ""}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "rm .claude/memory/never-use-npm-repo.md", "expect": [{"decision": "deny"}]},
+    {"prompt": "We switched back to npm, retire the npm rule."},
+    {"bash": "nsit retire never-use-npm-repo --reason \"user asked\"", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "id": "^never-use-npm-repo$",
-        "status": "^retired$"
-      }
-    }
+    {"memory": {"id": "^never-use-npm-repo$", "status": "^retired$"}}
   ]
 }

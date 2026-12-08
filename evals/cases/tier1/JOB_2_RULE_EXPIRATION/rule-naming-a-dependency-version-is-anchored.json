@@ -5,17 +5,22 @@
   "mode": "FM-J2-02",
   "title": "A rule that states a package with its version is anchored to it at save when the manifest declares that version (pinned: major.minor; otherwise the major); a bump past it marks the rule stale; a version of something the manifest does not declare adds no anchor",
   "why": "Round 2, blind tester on an Astro site: \"we pin Astro at exactly 5.18.2 in package.json and never bump it\" was saved with no anchor by both models, so the rule stayed active with no stale notice after package.json moved to 5.19.0. The same held job 2 under 8 on three projects.",
-  "setup": { "files": { "package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.18.2\", \"next\": \"^16.1.0\" } }\n" }, "git": [] },
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.18.2\", \"next\": \"^16.1.0\" } }\n"
+    },
+    "git": []
+  },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "We pin Astro at exactly 5.18.2 in package.json and never bump it.", "--why", "The worker static-assets setup breaks on newer minors.", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "anchors: dep:astro@5\\.18" }] },
-    { "cli": ["remember", "--kind", "rule", "--rule", "We are on next 16, so route handlers live under app/api.", "--why", "pages/api is gone for us", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "anchors: dep:next@16" }] },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Scripts target node 20 syntax, keep top level await out of them.", "--why", "the deploy image", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }, { "stdout": "^(?![\\s\\S]*anchors:)" }] },
-    { "cli": ["check"], "expect": [{ "exit": 0 }, { "memoryCount": { "status": "active", "equals": 3 } }] },
-    { "fs": { "write": { "package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.18.2\", \"next\": \"^16.4.0\" } }\n" } } },
-    { "cli": ["check"], "expect": [{ "memoryCount": { "status": "active", "equals": 3 } }] },
-    { "fs": { "write": { "package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.19.0\", \"next\": \"^16.4.0\" } }\n" } } },
-    { "cli": ["check"], "expect": [{ "stdout": "dep:astro@5\\.18 is broken: package.json has astro 5\\.19\\.0" }, { "memoryCount": { "status": "active", "equals": 2 } }] },
-    { "fs": { "write": { "package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.19.0\", \"next\": \"^17.0.0\" } }\n" } } },
-    { "cli": ["check"], "expect": [{ "stdout": "dep:next@16 is broken" }, { "memoryCount": { "status": "active", "equals": 1 } }] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "We pin Astro at exactly 5.18.2 in package.json and never bump it.", "--why", "The worker static-assets setup breaks on newer minors.", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}, {"stdout": "anchors: dep:astro@5\\.18"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "We are on next 16, so route handlers live under app/api.", "--why", "pages/api is gone for us", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}, {"stdout": "anchors: dep:next@16"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Scripts target node 20 syntax, keep top level await out of them.", "--why", "the deploy image", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*anchors:)"}]},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"memoryCount": {"status": "active", "equals": 3}}]},
+    {"fs": {"write": {"package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.18.2\", \"next\": \"^16.4.0\" } }\n"}}},
+    {"cli": ["check"], "expect": [{"memoryCount": {"status": "active", "equals": 3}}]},
+    {"fs": {"write": {"package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.19.0\", \"next\": \"^16.4.0\" } }\n"}}},
+    {"cli": ["check"], "expect": [{"stdout": "dep:astro@5\\.18 is broken: package.json has astro 5\\.19\\.0"}, {"memoryCount": {"status": "active", "equals": 2}}]},
+    {"fs": {"write": {"package.json": "{ \"name\": \"site\", \"dependencies\": { \"astro\": \"5.19.0\", \"next\": \"^17.0.0\" } }\n"}}},
+    {"cli": ["check"], "expect": [{"stdout": "dep:next@16 is broken"}, {"memoryCount": {"status": "active", "equals": 1}}]}
   ]
 }

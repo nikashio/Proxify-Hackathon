@@ -14,35 +14,10 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "^memory: say a rule once"
-        },
-        {
-          "noNotice": "lock"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "^memory: say a rule once"}, {"noNotice": "lock"}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^no unsaved rules waiting$"}]}
   ],
   "expect": [
-    {
-      "noHistory": {
-        "type": "^suggested$"
-      }
-    }
+    {"noHistory": {"type": "^suggested$"}}
   ]
 }

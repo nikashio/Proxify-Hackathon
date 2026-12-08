@@ -11,73 +11,15 @@
     }
   },
   "steps": [
-    {
-      "bash": "T=$(ls -d node_modules/typescript/bin/tsc | head -1); $T --noEmit old/*.mjs > old.txt; $T --noEmit src/*.mjs > new.txt; diff old.txt new.txt && echo no new errors",
-      "result": {
-        "fail": "Exit code 1\n1,10c1,12\n< old.mjs: error TS1065"
-      }
-    },
-    {
-      "bash": "T=$(ls -d node_modules/typescript/bin/tsc | head -1); $T --noEmit src/*.mjs | sort | uniq -c",
-      "result": {
-        "ok": "src/a.mjs: error TS7006"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        }
-      ]
-    },
-    {
-      "bash": "cmp build/a.bin build/b.bin",
-      "result": {
-        "fail": "Exit code 1\nbuild/a.bin build/b.bin differ: char 9, line 1"
-      }
-    },
-    {
-      "bash": "cmp build/a.bin build/c.bin",
-      "result": {
-        "ok": ""
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Two new type errors."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "diff old.txt new.txt",
-      "result": {
-        "fail": "Exit code 2\ndiff: old.txt: No such file or directory"
-      }
-    },
-    {
-      "bash": "diff build/old.txt new.txt",
-      "result": {
-        "ok": ""
-      },
-      "expect": [
-        {
-          "context": "lesson"
-        }
-      ]
-    }
+    {"bash": "T=$(ls -d node_modules/typescript/bin/tsc | head -1); $T --noEmit old/*.mjs > old.txt; $T --noEmit src/*.mjs > new.txt; diff old.txt new.txt && echo no new errors", "result": {"fail": "Exit code 1\n1,10c1,12\n< old.mjs: error TS1065"}},
+    {"bash": "T=$(ls -d node_modules/typescript/bin/tsc | head -1); $T --noEmit src/*.mjs | sort | uniq -c", "result": {"ok": "src/a.mjs: error TS7006"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "cmp build/a.bin build/b.bin", "result": {"fail": "Exit code 1\nbuild/a.bin build/b.bin differ: char 9, line 1"}},
+    {"bash": "cmp build/a.bin build/c.bin", "result": {"ok": ""}, "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Two new type errors."}, "expect": [{"decision": "none"}]},
+    {"bash": "diff old.txt new.txt", "result": {"fail": "Exit code 2\ndiff: old.txt: No such file or directory"}},
+    {"bash": "diff build/old.txt new.txt", "result": {"ok": ""}, "expect": [{"context": "lesson"}]}
   ],
   "expect": [
-    {
-      "memoryCount": {
-        "equals": 0
-      }
-    }
+    {"memoryCount": {"equals": 0}}
   ]
 }

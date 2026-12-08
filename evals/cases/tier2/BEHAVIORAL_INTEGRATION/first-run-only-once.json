@@ -13,76 +13,14 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "new project"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "dismiss",
-        "p-45fb1f1"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "noNotice": "."
-        },
-        {
-          "noContext": "suggested"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    },
-    {
-      "fs": {
-        "delete": [
-          ".claude/memory.local/history.jsonl"
-        ]
-      }
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s3",
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "new project"}]},
+    {"cli": ["dismiss", "p-45fb1f1"], "expect": [{"exit": 0}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"noNotice": "."}, {"noContext": "suggested"}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^no unsaved rules waiting$"}]},
+    {"fs": {"delete": [".claude/memory.local/history.jsonl"]}},
+    {"sessionStart": {"source": "startup"}, "session": "s3", "expect": [{"noNotice": "."}]}
   ],
   "expect": [
-    {
-      "file": {
-        "path": ".claude/memory.local/first-run",
-        "exists": true
-      }
-    }
+    {"file": {"path": ".claude/memory.local/first-run", "exists": true}}
   ]
 }

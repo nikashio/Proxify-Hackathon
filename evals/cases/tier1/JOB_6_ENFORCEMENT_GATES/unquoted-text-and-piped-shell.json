@@ -14,148 +14,18 @@
     }
   },
   "steps": [
-    {
-      "bash": "git push --force origin main",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "revert PR"
-        }
-      ]
-    },
-    {
-      "bash": "echo git push --force is banned here",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "printf '%s\\n' git push --force",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "grep -rn git push --force docs/",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "ls docs # git push origin main --force",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "echo rm -rf build",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "echo \"git push --force origin main\" | sh",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "revert PR"
-        }
-      ]
-    },
-    {
-      "bash": "bash <<< \"git push --force origin main\"",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "revert PR"
-        }
-      ]
-    },
-    {
-      "bash": "bash <<'EOF'\ngit push --force origin main\nEOF",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "revert PR"
-        }
-      ]
-    },
-    {
-      "bash": "echo \"DROP TABLE users;\" | psql shop",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "migration"
-        }
-      ]
-    },
-    {
-      "bash": "echo \"DROP TABLE users;\" | tee notes.sql",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "find . -name '*.tmp' -exec rm -rf {} \\;",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "trash"
-        }
-      ]
-    },
-    {
-      "bash": "ls build | xargs rm -rf",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "trash"
-        }
-      ]
-    }
+    {"bash": "git push --force origin main", "expect": [{"decision": "deny"}, {"reason": "revert PR"}]},
+    {"bash": "echo git push --force is banned here", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "printf '%s\\n' git push --force", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "grep -rn git push --force docs/", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "ls docs # git push origin main --force", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "echo rm -rf build", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "echo \"git push --force origin main\" | sh", "expect": [{"decision": "deny"}, {"reason": "revert PR"}]},
+    {"bash": "bash <<< \"git push --force origin main\"", "expect": [{"decision": "deny"}, {"reason": "revert PR"}]},
+    {"bash": "bash <<'EOF'\ngit push --force origin main\nEOF", "expect": [{"decision": "deny"}, {"reason": "revert PR"}]},
+    {"bash": "echo \"DROP TABLE users;\" | psql shop", "expect": [{"decision": "deny"}, {"reason": "migration"}]},
+    {"bash": "echo \"DROP TABLE users;\" | tee notes.sql", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "find . -name '*.tmp' -exec rm -rf {} \\;", "expect": [{"decision": "deny"}, {"reason": "trash"}]},
+    {"bash": "ls build | xargs rm -rf", "expect": [{"decision": "deny"}, {"reason": "trash"}]}
   ]
 }

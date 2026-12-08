@@ -5,20 +5,15 @@
   "title": "remember refuses an unknown flag with a suggestion and writes nothing; --help exits 0 and writes nothing",
   "why": "A mistyped scope flag that is silently ignored turns a folder rule into a global one.",
   "setup": {
-    "files": { "src/checkout/total.js": "export const total = () => 0;\n" }
+    "files": {
+      "src/checkout/total.js": "export const total = () => 0;\n"
+    }
   },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "Keep money as integer cents.", "--why", "Float rounding broke totals", "--who", "Dana", "--scoep", "src/checkout/**"], "expect": [
-      { "exit": 2 },
-      { "stderr": "--scoep" },
-      { "stderr": "--scope" }
-    ] },
-    { "cli": ["remember", "--help"], "expect": [
-      { "exit": 0 },
-      { "stdout": "usage" }
-    ] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "Keep money as integer cents.", "--why", "Float rounding broke totals", "--who", "Dana", "--scoep", "src/checkout/**"], "expect": [{"exit": 2}, {"stderr": "--scoep"}, {"stderr": "--scope"}]},
+    {"cli": ["remember", "--help"], "expect": [{"exit": 0}, {"stdout": "usage"}]}
   ],
   "expect": [
-    { "noMemory": { "body": "." } }
+    {"noMemory": {"body": "."}}
   ]
 }

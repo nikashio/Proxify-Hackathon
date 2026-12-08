@@ -16,99 +16,17 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "; marked \\[deploy-runbook\\] stale \\(anchor docs/runbook\\.md is broken\\)$"
-        },
-        {
-          "notice": "^memory: recalled 1 project rule, 1 need review; "
-        }
-      ]
-    },
-    {
-      "git": [
-        "tag",
-        "v2.0"
-      ]
-    },
-    {
-      "bash": "git push origin main",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "notice": "^memory: retired \\[freeze-pushes-until-v2\\] \\(until met: tag v2\\.0 exists\\)$"
-        }
-      ]
-    },
-    {
-      "bash": "nsit retire old-lint-rule --reason \"Replaced by the shared config\"",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "notice": "^memory: retired \\[old-lint-rule\\] \\(Replaced by the shared config\\)$"
-        }
-      ]
-    },
-    {
-      "fs": {
-        "delete": [
-          "src/api.js"
-        ]
-      }
-    },
-    {
-      "bash": "nsit check",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "notice": "^memory: marked \\[api-client-wrapper\\] stale \\(anchor src/api\\.js#api is broken\\)$"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "; marked \\[deploy-runbook\\] stale \\(anchor docs/runbook\\.md is broken\\)$"}, {"notice": "^memory: recalled 1 project rule, 1 need review; "}]},
+    {"git": ["tag", "v2.0"]},
+    {"bash": "git push origin main", "expect": [{"ran": true}, {"notice": "^memory: retired \\[freeze-pushes-until-v2\\] \\(until met: tag v2\\.0 exists\\)$"}]},
+    {"bash": "nsit retire old-lint-rule --reason \"Replaced by the shared config\"", "result": "run", "expect": [{"exit": 0}, {"notice": "^memory: retired \\[old-lint-rule\\] \\(Replaced by the shared config\\)$"}]},
+    {"fs": {"delete": ["src/api.js"]}},
+    {"bash": "nsit check", "result": "run", "expect": [{"exit": 0}, {"notice": "^memory: marked \\[api-client-wrapper\\] stale \\(anchor src/api\\.js#api is broken\\)$"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^stale$",
-        "event": "^SessionStart$",
-        "ids": "^deploy-runbook$"
-      }
-    },
-    {
-      "history": {
-        "type": "^retired$",
-        "event": "^PreToolUse$",
-        "ids": "^freeze-pushes-until-v2$",
-        "detail": "tag v2\\.0"
-      }
-    },
-    {
-      "history": {
-        "type": "^retired$",
-        "via": "^cli$",
-        "event": "^retire$",
-        "ids": "^old-lint-rule$"
-      }
-    },
-    {
-      "history": {
-        "type": "^stale$",
-        "via": "^cli$",
-        "event": "^check$",
-        "ids": "^api-client-wrapper$"
-      }
-    }
+    {"history": {"type": "^stale$", "event": "^SessionStart$", "ids": "^deploy-runbook$"}},
+    {"history": {"type": "^retired$", "event": "^PreToolUse$", "ids": "^freeze-pushes-until-v2$", "detail": "tag v2\\.0"}},
+    {"history": {"type": "^retired$", "via": "^cli$", "event": "^retire$", "ids": "^old-lint-rule$"}},
+    {"history": {"type": "^stale$", "via": "^cli$", "event": "^check$", "ids": "^api-client-wrapper$"}}
   ]
 }

@@ -10,23 +10,10 @@
     }
   },
   "steps": [
-    {"prompt": "From now on we always deploy from the release branch only, because main is not always green.", "expect": [
-      {"context": "If this states a lasting project rule"},
-      {"context": "nsit remember --kind rule --rule \"<the full rule, in the user's words>\" --why \"<their reason>\" --who \"<who said it>\""},
-      {"context": "--scope global"},
-      {"noContext": "--rule \"From now on"}
-    ]},
-    {"stop": {"last": "Sure, noted."}, "expect": [
-      {"decision": "block"},
-      {"reason": "nsit remember --kind rule --rule \"<the full rule"},
-      {"reason": "give your complete previous answer again"}
-    ]},
+    {"prompt": "From now on we always deploy from the release branch only, because main is not always green.", "expect": [{"context": "If this states a lasting project rule"}, {"context": "nsit remember --kind rule --rule \"<the full rule, in the user's words>\" --why \"<their reason>\" --who \"<who said it>\""}, {"context": "--scope global"}, {"noContext": "--rule \"From now on"}]},
+    {"stop": {"last": "Sure, noted."}, "expect": [{"decision": "block"}, {"reason": "nsit remember --kind rule --rule \"<the full rule"}, {"reason": "give your complete previous answer again"}]},
     {"stop": {"last": "Sure, noted.", "active": true}, "expect": [{"decision": "none"}]},
-    {"prompt": "Prefer early returns over nested ifs in the report module.", "expect": [
-      {"context": "nsit remember"},
-      {"noContext": "--kind rule"},
-      {"contextTokensMax": 45}
-    ]},
+    {"prompt": "Prefer early returns over nested ifs in the report module.", "expect": [{"context": "nsit remember"}, {"noContext": "--kind rule"}, {"contextTokensMax": 45}]},
     {"stop": {"last": "Done."}, "expect": [{"decision": "none"}]}
   ],
   "expect": [

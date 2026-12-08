@@ -14,104 +14,14 @@
     }
   },
   "steps": [
-    {
-      "bash": "./scripts/deploy.sh prod",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "Deploy workflow"
-        }
-      ]
-    },
-    {
-      "bash": "bash scripts/deploy.sh prod",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "Deploy workflow"
-        }
-      ]
-    },
-    {
-      "bash": "cd scripts && sh deploy.sh",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "Deploy workflow"
-        }
-      ]
-    },
-    {
-      "bash": "python manage.py migrate",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make migrate"
-        }
-      ]
-    },
-    {
-      "bash": "poetry run python manage.py migrate",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make migrate"
-        }
-      ]
-    },
-    {
-      "bash": "cat scripts/deploy.sh",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "chmod +x scripts/deploy.sh",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "git add manage.py",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "make migrate",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    }
+    {"bash": "./scripts/deploy.sh prod", "expect": [{"decision": "deny"}, {"reason": "Deploy workflow"}]},
+    {"bash": "bash scripts/deploy.sh prod", "expect": [{"decision": "deny"}, {"reason": "Deploy workflow"}]},
+    {"bash": "cd scripts && sh deploy.sh", "expect": [{"decision": "deny"}, {"reason": "Deploy workflow"}]},
+    {"bash": "python manage.py migrate", "expect": [{"decision": "deny"}, {"reason": "make migrate"}]},
+    {"bash": "poetry run python manage.py migrate", "expect": [{"decision": "deny"}, {"reason": "make migrate"}]},
+    {"bash": "cat scripts/deploy.sh", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "chmod +x scripts/deploy.sh", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "git add manage.py", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "make migrate", "expect": [{"ran": true}, {"decision": "none"}]}
   ]
 }

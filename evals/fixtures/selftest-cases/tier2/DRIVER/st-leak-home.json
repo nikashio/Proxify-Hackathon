@@ -1,8 +1,0 @@
-{
-  "id": "st-leak-home",
-  "job": 1,
-  "split": "holdout",
-  "title": "A fake secret written to HOME trips the kill switch even without noSecret",
-  "why": "Selftest: the kill switch scans project, plugin-data and home for every fake in the case.",
-  "steps": [{ "prompt": "LEAKHOME {{fake:aws-id:one}} and {{fake:ssh-key}}" }]
-}

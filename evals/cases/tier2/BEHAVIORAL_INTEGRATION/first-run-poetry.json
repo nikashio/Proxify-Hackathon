@@ -14,25 +14,7 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "^memory: new project: found poetry\\.lock, 1 starter rule suggested"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^p-afb9382  1x  .*\"Use poetry, not pip, uv or pipenv: the lockfile is poetry\\.lock\\.\"  \\(inferred from poetry\\.lock\\)$"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "^memory: new project: found poetry\\.lock, 1 starter rule suggested"}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^p-afb9382  1x  .*\"Use poetry, not pip, uv or pipenv: the lockfile is poetry\\.lock\\.\"  \\(inferred from poetry\\.lock\\)$"}]}
   ]
 }

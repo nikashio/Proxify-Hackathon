@@ -9,7 +9,9 @@
     "files": {
       "src/checkout/total.js": "export const total = () => 0;\n"
     },
-    "git": [["checkout", "-q", "-b", "feature/coupons"]]
+    "git": [
+      ["checkout", "-q", "-b", "feature/coupons"]
+    ]
   },
   "steps": [
     {"cli": ["remember", "--kind", "rule", "--rule", "Freeze the checkout total until coupons merges.", "--why", "The coupon branch rewrites it", "--who", "Dana", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/coupons\"}"], "expect": [{"exit": 0}]},
@@ -21,7 +23,6 @@
     {"cli": ["remember", "--kind", "rule", "--rule", "Keep the balance column nullable until gift cards merge.", "--why", "The gift card branch backfills it", "--who", "Dana", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/gift-cards\"}"], "expect": [{"exit": 0}]},
     {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*retired)"}]},
     {"cli": ["list"], "expect": [{"memory": {"body": "checkout total", "status": "^active$"}}, {"memory": {"body": "balance column", "status": "^active$"}}]},
-
     {"git": ["merge", "-q", "--no-ff", "feature/coupons", "-m", "Merge branch 'feature/coupons'"]},
     {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "active -> retired \\(until met: branch feature/coupons is merged\\)"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*gift-cards is merged)"}]},
     {"git": ["checkout", "-q", "feature/gift-cards"]},

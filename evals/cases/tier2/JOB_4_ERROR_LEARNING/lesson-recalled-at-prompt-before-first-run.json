@@ -17,64 +17,13 @@
     }
   },
   "steps": [
-    {
-      "sessionStart": { "source": "startup" },
-      "session": "s1",
-      "expect": [
-        { "noContext": "--sqlite-local" },
-        { "noContext": "poetry run" }
-      ]
-    },
-    {
-      "prompt": "Run the schema check script in scripts/check-schema.mjs and confirm it passes.",
-      "session": "s1",
-      "expect": [
-        { "context": "--sqlite-local" },
-        { "noContext": "poetry run" },
-        { "noContext": "Broad wildcard" }
-      ]
-    },
-    {
-      "bash": "node scripts/check-schema.mjs --sqlite-local",
-      "session": "s1",
-      "result": { "ok": "schema OK" },
-      "expect": [
-        { "noContext": "--sqlite-local" }
-      ]
-    },
-    {
-      "sessionStart": { "source": "startup" },
-      "session": "s2"
-    },
-    {
-      "prompt": "Can you run pytest on the billing tests?",
-      "session": "s2",
-      "expect": [
-        { "context": "poetry run pytest" },
-        { "noContext": "--sqlite-local" },
-        { "noContext": "pnpm test" }
-      ]
-    },
-    {
-      "sessionStart": { "source": "startup" },
-      "session": "s3"
-    },
-    {
-      "prompt": "Fix the button style and check src/checkout/total.js using pnpm.",
-      "session": "s3",
-      "expect": [
-        { "noContext": "pnpm test" },
-        { "noContext": "integer cents" },
-        { "noContext": "Broad wildcard" },
-        { "noContext": "--sqlite-local" }
-      ]
-    },
-    {
-      "prompt": "Also run check-schema.mjs once you finish.",
-      "session": "s3",
-      "expect": [
-        { "context": "--sqlite-local" }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "session": "s1", "expect": [{"noContext": "--sqlite-local"}, {"noContext": "poetry run"}]},
+    {"prompt": "Run the schema check script in scripts/check-schema.mjs and confirm it passes.", "session": "s1", "expect": [{"context": "--sqlite-local"}, {"noContext": "poetry run"}, {"noContext": "Broad wildcard"}]},
+    {"bash": "node scripts/check-schema.mjs --sqlite-local", "session": "s1", "result": {"ok": "schema OK"}, "expect": [{"noContext": "--sqlite-local"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2"},
+    {"prompt": "Can you run pytest on the billing tests?", "session": "s2", "expect": [{"context": "poetry run pytest"}, {"noContext": "--sqlite-local"}, {"noContext": "pnpm test"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s3"},
+    {"prompt": "Fix the button style and check src/checkout/total.js using pnpm.", "session": "s3", "expect": [{"noContext": "pnpm test"}, {"noContext": "integer cents"}, {"noContext": "Broad wildcard"}, {"noContext": "--sqlite-local"}]},
+    {"prompt": "Also run check-schema.mjs once you finish.", "session": "s3", "expect": [{"context": "--sqlite-local"}]}
   ]
 }

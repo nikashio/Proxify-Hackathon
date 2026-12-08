@@ -11,37 +11,13 @@
       "pnpm-lock.yaml": "lockfileVersion: '9.0'\n"
     },
     "git": [],
-    "env": {
-      "NSIT_QUIET": "1"
-    }
+    "env": {"NSIT_QUIET": "1"}
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^p-45fb1f1  1x"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"noNotice": "."}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^p-45fb1f1  1x"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^first-run$"
-      }
-    }
+    {"history": {"type": "^first-run$"}}
   ]
 }

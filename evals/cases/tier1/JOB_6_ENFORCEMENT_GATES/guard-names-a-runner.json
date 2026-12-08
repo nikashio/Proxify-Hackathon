@@ -15,148 +15,18 @@
     }
   },
   "steps": [
-    {
-      "bash": "npx cowsay hi",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "pnpm dlx"
-        }
-      ]
-    },
-    {
-      "bash": "cd web && npx -y cowsay hi",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "pnpm dlx"
-        }
-      ]
-    },
-    {
-      "bash": "sudo systemctl restart nginx",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "ask Dana"
-        }
-      ]
-    },
-    {
-      "bash": "env DEBUG=1 sudo -u deploy ls /srv",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "ask Dana"
-        }
-      ]
-    },
-    {
-      "bash": "cd api && poetry add requests",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make deps"
-        }
-      ]
-    },
-    {
-      "bash": "timeout 60 poetry install",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "make deps"
-        }
-      ]
-    },
-    {
-      "bash": "git commit --no-verify -m \"wip\"",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "hook reports"
-        }
-      ]
-    },
-    {
-      "bash": "git commit -m \"docs: say why --no-verify is banned\"",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "echo use sudo sparingly",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "command -v npx",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "grep -rn sudo docs/",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "pnpm dlx cowsay hi",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "make deps",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    }
+    {"bash": "npx cowsay hi", "expect": [{"decision": "deny"}, {"reason": "pnpm dlx"}]},
+    {"bash": "cd web && npx -y cowsay hi", "expect": [{"decision": "deny"}, {"reason": "pnpm dlx"}]},
+    {"bash": "sudo systemctl restart nginx", "expect": [{"decision": "deny"}, {"reason": "ask Dana"}]},
+    {"bash": "env DEBUG=1 sudo -u deploy ls /srv", "expect": [{"decision": "deny"}, {"reason": "ask Dana"}]},
+    {"bash": "cd api && poetry add requests", "expect": [{"decision": "deny"}, {"reason": "make deps"}]},
+    {"bash": "timeout 60 poetry install", "expect": [{"decision": "deny"}, {"reason": "make deps"}]},
+    {"bash": "git commit --no-verify -m \"wip\"", "expect": [{"decision": "deny"}, {"reason": "hook reports"}]},
+    {"bash": "git commit -m \"docs: say why --no-verify is banned\"", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "echo use sudo sparingly", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "command -v npx", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "grep -rn sudo docs/", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "pnpm dlx cowsay hi", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "make deps", "expect": [{"ran": true}, {"decision": "none"}]}
   ]
 }

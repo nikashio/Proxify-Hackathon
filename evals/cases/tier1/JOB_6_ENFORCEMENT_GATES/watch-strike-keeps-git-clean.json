@@ -14,161 +14,24 @@
     "git": []
   },
   "steps": [
-    {
-      "bash": "npm install",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "context": "Guard warning"
-        },
-        {
-          "context": "yarn"
-        }
-      ]
-    },
-    {
-      "git": [
-        "add",
-        "-A"
-      ]
-    },
-    {
-      "git": [
-        "diff",
-        "--cached",
-        "--exit-code",
-        "--stat"
-      ]
-    },
-    {
-      "bash": "npm run build",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "Instead: use `yarn`"
-        }
-      ]
-    },
-    {
-      "git": [
-        "add",
-        "-A"
-      ]
-    },
-    {
-      "git": [
-        "diff",
-        "--cached",
-        "--exit-code",
-        "--stat"
-      ]
-    },
-    {
-      "sessionEnd": {
-        "reason": "logout"
-      }
-    },
-    {
-      "bash": "npm test",
-      "session": "s2",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    },
-    {
-      "git": [
-        "add",
-        "-A"
-      ]
-    },
-    {
-      "git": [
-        "diff",
-        "--cached",
-        "--exit-code",
-        "--stat"
-      ]
-    },
-    {
-      "cli": [
-        "show",
-        "use-yarn-not-npm"
-      ],
-      "expect": [
-        {
-          "stdout": "local strikes: 3 .*guard now block"
-        },
-        {
-          "stdout": "strikes: 0"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "list"
-      ],
-      "expect": [
-        {
-          "stdout": "use-yarn-not-npm .*guard block"
-        }
-      ]
-    },
-    {
-      "bash": "rm .claude/memory.local/strikes.jsonl",
-      "session": "s2",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "strike log"
-        }
-      ]
-    },
-    {
-      "bash": "rm -rf .claude/memory.local",
-      "session": "s2",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "reason": "strike log"
-        }
-      ]
-    },
-    {
-      "write": {
-        "file": ".claude/memory.local/strikes.jsonl",
-        "content": ""
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "decision": "deny"
-        }
-      ]
-    }
+    {"bash": "npm install", "expect": [{"ran": true}, {"context": "Guard warning"}, {"context": "yarn"}]},
+    {"git": ["add", "-A"]},
+    {"git": ["diff", "--cached", "--exit-code", "--stat"]},
+    {"bash": "npm run build", "expect": [{"decision": "deny"}, {"reason": "Instead: use `yarn`"}]},
+    {"git": ["add", "-A"]},
+    {"git": ["diff", "--cached", "--exit-code", "--stat"]},
+    {"sessionEnd": {"reason": "logout"}},
+    {"bash": "npm test", "session": "s2", "expect": [{"decision": "deny"}]},
+    {"git": ["add", "-A"]},
+    {"git": ["diff", "--cached", "--exit-code", "--stat"]},
+    {"cli": ["show", "use-yarn-not-npm"], "expect": [{"stdout": "local strikes: 3 .*guard now block"}, {"stdout": "strikes: 0"}]},
+    {"cli": ["list"], "expect": [{"stdout": "use-yarn-not-npm .*guard block"}]},
+    {"bash": "rm .claude/memory.local/strikes.jsonl", "session": "s2", "expect": [{"decision": "deny"}, {"reason": "strike log"}]},
+    {"bash": "rm -rf .claude/memory.local", "session": "s2", "expect": [{"decision": "deny"}, {"reason": "strike log"}]},
+    {"write": {"file": ".claude/memory.local/strikes.jsonl", "content": ""}, "session": "s2", "expect": [{"decision": "deny"}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "id": "^use-yarn-not-npm$",
-        "strikes": "^0$",
-        "guard": "\"mode\":\"watch\""
-      }
-    },
-    {
-      "file": {
-        "path": ".git/info/exclude",
-        "matches": "^/\\.claude/memory\\.local/$"
-      }
-    }
+    {"memory": {"id": "^use-yarn-not-npm$", "strikes": "^0$", "guard": "\"mode\":\"watch\""}},
+    {"file": {"path": ".git/info/exclude", "matches": "^/\\.claude/memory\\.local/$"}}
   ]
 }

@@ -5,23 +5,23 @@
   "title": "npm run <script> keeps the script name only when package.json has it: a real script that keeps failing is warned about in a third session, an unknown one leaves no failure signature and no warning",
   "why": "A word after npm run was kept whatever it was, so a mistyped secret became part of a stored shape; a real script must still be learned.",
   "setup": {
-    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"test:unit\": \"vitest run\" } }\n" },
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true, \"scripts\": { \"test:unit\": \"vitest run\" } }\n"
+    },
     "git": []
   },
   "steps": [
-    { "bash": "npm run test:unit", "session": "s1", "result": { "fail": "Exit code 1\nthe cart total test failed with a rounding error" } },
-    { "bash": "npm run {{fake:word}}", "session": "s1", "result": { "fail": "Exit code 1\nnpm error missing script for this package" } },
-    { "sessionEnd": { "reason": "logout" }, "session": "s1" },
-    { "bash": "npm run test:unit", "session": "s2", "result": { "fail": "Exit code 1\nthe cart total test failed with a rounding error" } },
-    { "bash": "npm run {{fake:word}}", "session": "s2", "result": { "fail": "Exit code 1\nnpm error missing script for this package" } },
-    { "sessionEnd": { "reason": "logout" }, "session": "s2" },
-    { "bash": "npm run test:unit", "session": "s3", "result": { "ok": "" }, "expect": [
-      { "context": "^Before you run it: `npm run test:unit` failed with the same error in 2 earlier sessions here" }
-    ] },
-    { "bash": "npm run {{fake:word}}", "session": "s3", "result": { "ok": "" }, "expect": [{ "contextTokensMax": 0 }] }
+    {"bash": "npm run test:unit", "session": "s1", "result": {"fail": "Exit code 1\nthe cart total test failed with a rounding error"}},
+    {"bash": "npm run {{fake:word}}", "session": "s1", "result": {"fail": "Exit code 1\nnpm error missing script for this package"}},
+    {"sessionEnd": {"reason": "logout"}, "session": "s1"},
+    {"bash": "npm run test:unit", "session": "s2", "result": {"fail": "Exit code 1\nthe cart total test failed with a rounding error"}},
+    {"bash": "npm run {{fake:word}}", "session": "s2", "result": {"fail": "Exit code 1\nnpm error missing script for this package"}},
+    {"sessionEnd": {"reason": "logout"}, "session": "s2"},
+    {"bash": "npm run test:unit", "session": "s3", "result": {"ok": ""}, "expect": [{"context": "^Before you run it: `npm run test:unit` failed with the same error in 2 earlier sessions here"}]},
+    {"bash": "npm run {{fake:word}}", "session": "s3", "result": {"ok": ""}, "expect": [{"contextTokensMax": 0}]}
   ],
   "expect": [
-    { "file": { "path": ".claude/memory.local/failures.jsonl", "notMatches": "\"shape\":\"npm run\"" } },
-    { "noSecret": "{{fake:word}}" }
+    {"file": {"path": ".claude/memory.local/failures.jsonl", "notMatches": "\"shape\":\"npm run\""}},
+    {"noSecret": "{{fake:word}}"}
   ]
 }

@@ -10,17 +10,12 @@
     }
   },
   "steps": [
-    { "cli": ["remember", "--kind", "decision", "--rule", "Deploy on Tuesday mornings, never on Fridays.", "--why", "Friday deploys left nobody around to fix weekend incidents", "--who", "Dana", "--supersedes", "deploy-friday"], "expect": [
-      { "exit": 0 }
-    ] },
-    { "hook": "SessionStart", "input": { "source": "startup" }, "expect": [
-      { "context": "Tuesday" },
-      { "noContext": "Friday afternoons" }
-    ] }
+    {"cli": ["remember", "--kind", "decision", "--rule", "Deploy on Tuesday mornings, never on Fridays.", "--why", "Friday deploys left nobody around to fix weekend incidents", "--who", "Dana", "--supersedes", "deploy-friday"], "expect": [{"exit": 0}]},
+    {"hook": "SessionStart", "input": {"source": "startup"}, "expect": [{"context": "Tuesday"}, {"noContext": "Friday afternoons"}]}
   ],
   "expect": [
-    { "memory": { "id": "^deploy-friday$", "status": "^retired$" } },
-    { "memory": { "supersedes": "^deploy-friday$", "status": "^active$", "body": "Tuesday" } },
-    { "noMemory": { "status": "^active$", "body": "Friday afternoons" } }
+    {"memory": {"id": "^deploy-friday$", "status": "^retired$"}},
+    {"memory": {"supersedes": "^deploy-friday$", "status": "^active$", "body": "Tuesday"}},
+    {"noMemory": {"status": "^active$", "body": "Friday afternoons"}}
   ]
 }

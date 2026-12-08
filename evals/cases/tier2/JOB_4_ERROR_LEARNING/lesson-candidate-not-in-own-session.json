@@ -5,17 +5,19 @@
   "title": "A lesson candidate is never recalled in the session that wrote it, neither to the main agent nor to its subagents",
   "why": "The session that just found the fix already knows it; repeating it there is noise.",
   "setup": {
-    "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" },
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    },
     "git": []
   },
   "steps": [
-    { "bash": "npm test", "result": { "fail": "Exit code 1\nnpm ERR! missing script: test" } },
-    { "bash": "pnpm test", "result": { "ok": "14 tests passed" }, "expect": [{ "context": "Lesson check" }] },
-    { "bash": "npm test", "result": { "ok": "" }, "expect": [{ "contextTokensMax": 0 }] },
-    { "bash": "npm test", "agent": { "id": "a1", "type": "general-purpose" }, "result": { "ok": "" }, "expect": [{ "contextTokensMax": 0 }] }
+    {"bash": "npm test", "result": {"fail": "Exit code 1\nnpm ERR! missing script: test"}},
+    {"bash": "pnpm test", "result": {"ok": "14 tests passed"}, "expect": [{"context": "Lesson check"}]},
+    {"bash": "npm test", "result": {"ok": ""}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "npm test", "agent": {"id": "a1", "type": "general-purpose"}, "result": {"ok": ""}, "expect": [{"contextTokensMax": 0}]}
   ],
   "expect": [
-    { "file": { "path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"npm test\"" } },
-    { "noHistory": { "type": "^recalled$" } }
+    {"file": {"path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"npm test\""}},
+    {"noHistory": {"type": "^recalled$"}}
   ]
 }

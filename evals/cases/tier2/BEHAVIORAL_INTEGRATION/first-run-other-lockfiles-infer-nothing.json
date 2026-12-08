@@ -15,36 +15,10 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "^memory: say a rule once \\(\"from now on we \\.\\.\\.\"\\) and it is kept for this project$"
-        },
-        {
-          "noNotice": "Cargo|Gemfile|go\\.sum|composer"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "no unsaved rules waiting"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "^memory: say a rule once \\(\"from now on we \\.\\.\\.\"\\) and it is kept for this project$"}, {"noNotice": "Cargo|Gemfile|go\\.sum|composer"}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "no unsaved rules waiting"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^first-run$",
-        "detail": "^nothing inferred"
-      }
-    }
+    {"history": {"type": "^first-run$", "detail": "^nothing inferred"}}
   ]
 }

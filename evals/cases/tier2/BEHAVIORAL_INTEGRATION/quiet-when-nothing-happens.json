@@ -13,100 +13,18 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "resume"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "prompt": "What does exportRows return when the table is empty?",
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "read": "src/a.js",
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "edit": {
-        "file": "src/a.js",
-        "old": "1",
-        "new": "2"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "bash": "yarn test",
-      "result": {
-        "ok": "1 passed"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "bash": "yarn lint",
-      "result": {
-        "fail": "1 problem"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "It returns an empty array."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        },
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "sessionEnd": {
-        "reason": "exit"
-      }
-    }
+    {"sessionStart": {"source": "resume"}, "expect": [{"noNotice": "."}]},
+    {"prompt": "What does exportRows return when the table is empty?", "expect": [{"noNotice": "."}]},
+    {"read": "src/a.js", "expect": [{"noNotice": "."}]},
+    {"edit": {"file": "src/a.js", "old": "1", "new": "2"}, "expect": [{"noNotice": "."}]},
+    {"bash": "yarn test", "result": {"ok": "1 passed"}, "expect": [{"noNotice": "."}]},
+    {"bash": "yarn lint", "result": {"fail": "1 problem"}, "expect": [{"noNotice": "."}]},
+    {"stop": {"last": "It returns an empty array."}, "expect": [{"decision": "none"}, {"noNotice": "."}]},
+    {"sessionEnd": {"reason": "exit"}}
   ],
   "expect": [
-    {
-      "file": {
-        "path": ".claude/memory.local",
-        "absent": true
-      }
-    },
-    {
-      "file": {
-        "path": ".git/info/exclude",
-        "notMatches": "memory\\.local"
-      }
-    },
-    {
-      "noHistory": {}
-    }
+    {"file": {"path": ".claude/memory.local", "absent": true}},
+    {"file": {"path": ".git/info/exclude", "notMatches": "memory\\.local"}},
+    {"noHistory": {}}
   ]
 }

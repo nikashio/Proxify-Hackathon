@@ -13,50 +13,12 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "^memory: new project: found pnpm-lock\\.yaml, 1 starter rule suggested"
-        }
-      ]
-    },
-    {
-      "bash": "npm install left-pad",
-      "expect": [
-        {
-          "decision": "none"
-        },
-        {
-          "ran": true
-        },
-        {
-          "noContext": "pnpm"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "^memory: new project: found pnpm-lock\\.yaml, 1 starter rule suggested"}]},
+    {"bash": "npm install left-pad", "expect": [{"decision": "none"}, {"ran": true}, {"noContext": "pnpm"}]}
   ],
   "expect": [
-    {
-      "file": {
-        "path": ".claude/memory",
-        "absent": true
-      }
-    },
-    {
-      "memoryCount": {
-        "status": "active",
-        "equals": 0
-      }
-    },
-    {
-      "history": {
-        "type": "^suggested$",
-        "ids": "^p-45fb1f1$",
-        "detail": "^inferred from pnpm-lock\\.yaml: "
-      }
-    }
+    {"file": {"path": ".claude/memory", "absent": true}},
+    {"memoryCount": {"status": "active", "equals": 0}},
+    {"history": {"type": "^suggested$", "ids": "^p-45fb1f1$", "detail": "^inferred from pnpm-lock\\.yaml: "}}
   ]
 }

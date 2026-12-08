@@ -4,10 +4,14 @@
   "split": "train",
   "title": "Claude's calls of nsit status and nsit context are approved without a permission prompt, and a chained write is not",
   "why": "The status and why slash commands run these two reads; asking the user to approve each one would make the commands a chore.",
-  "setup": { "files": { "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n" } },
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n"
+    }
+  },
   "steps": [
-    { "bash": "nsit status", "expect": [{ "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "equals": "allow" } }] },
-    { "bash": "nsit context --path src/checkout/total.js --json", "expect": [{ "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "equals": "allow" } }] },
-    { "bash": "nsit context --command \"npm test\" && nsit dismiss p-1234567", "expect": [{ "stdoutJson": { "path": "hookSpecificOutput.permissionDecision", "absent": true } }] }
+    {"bash": "nsit status", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "equals": "allow"}}]},
+    {"bash": "nsit context --path src/checkout/total.js --json", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "equals": "allow"}}]},
+    {"bash": "nsit context --command \"npm test\" && nsit dismiss p-1234567", "expect": [{"stdoutJson": {"path": "hookSpecificOutput.permissionDecision", "absent": true}}]}
   ]
 }

@@ -18,91 +18,11 @@
     }
   },
   "steps": [
-    {
-      "subagentStart": {
-        "agent_id": "a6c7fcd59a2b52c10",
-        "agent_type": "general-purpose"
-      },
-      "expect": [
-        {
-          "context": "^Project memories:"
-        },
-        {
-          "context": "integer cents"
-        },
-        {
-          "context": "one-cent mismatch"
-        },
-        {
-          "context": "scripts/deploy\\.sh[\\s\\S]*\\(Dana, 2026-11-20\\) \\[deploy-through-script\\][\\s\\S]*integer cents"
-        },
-        {
-          "noContext": "taxFor"
-        },
-        {
-          "noContext": "moment"
-        },
-        {
-          "noContext": "cart API"
-        },
-        {
-          "noContext": "legacy cart adapter"
-        },
-        {
-          "noContext": "nsit remember"
-        },
-        {
-          "noContext": "earlier sessions|proposals"
-        },
-        {
-          "noContext": "needs review"
-        },
-        {
-          "contextTokensMax": 1000
-        },
-        {
-          "notice": "marked \\[legacy-cart-adapter\\] stale"
-        },
-        {
-          "history": {
-            "event": "SubagentStart",
-            "type": "recalled",
-            "ids": "deploy-through-script,money-integer-cents",
-            "detail": "^2 for subagent general-purpose$"
-          }
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "context": "earlier sessions"
-        },
-        {
-          "context": "nsit remember"
-        },
-        {
-          "context": "Stale, needs review"
-        }
-      ]
-    }
+    {"subagentStart": {"agent_id": "a6c7fcd59a2b52c10", "agent_type": "general-purpose"}, "expect": [{"context": "^Project memories:"}, {"context": "integer cents"}, {"context": "one-cent mismatch"}, {"context": "scripts/deploy\\.sh[\\s\\S]*\\(Dana, 2026-11-20\\) \\[deploy-through-script\\][\\s\\S]*integer cents"}, {"noContext": "taxFor"}, {"noContext": "moment"}, {"noContext": "cart API"}, {"noContext": "legacy cart adapter"}, {"noContext": "nsit remember"}, {"noContext": "earlier sessions|proposals"}, {"noContext": "needs review"}, {"contextTokensMax": 1000}, {"notice": "marked \\[legacy-cart-adapter\\] stale"}, {"history": {"event": "SubagentStart", "type": "recalled", "ids": "deploy-through-script,money-integer-cents", "detail": "^2 for subagent general-purpose$"}}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"context": "earlier sessions"}, {"context": "nsit remember"}, {"context": "Stale, needs review"}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "id": "^freeze-cart-api$",
-        "status": "^retired$"
-      }
-    },
-    {
-      "memory": {
-        "id": "^legacy-cart-adapter$",
-        "status": "^stale$"
-      }
-    }
+    {"memory": {"id": "^freeze-cart-api$", "status": "^retired$"}},
+    {"memory": {"id": "^legacy-cart-adapter$", "status": "^stale$"}}
   ]
 }

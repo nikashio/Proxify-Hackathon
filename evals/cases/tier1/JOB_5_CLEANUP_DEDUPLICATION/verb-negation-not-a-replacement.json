@@ -12,14 +12,11 @@
   },
   "steps": [
     {"prompt": "Set up the test database."},
-    {"bash": "nsit remember --kind rule --rule \"Do not run migrations in tests.\" --why \"Tests load a fresh schema\" --who Dana --scope global", "result": "run",
-      "expect": [{"exit": 0}, {"stdout": "do-not-run-migrations"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*contradict)"}]},
+    {"bash": "nsit remember --kind rule --rule \"Do not run migrations in tests.\" --why \"Tests load a fresh schema\" --who Dana --scope global", "result": "run", "expect": [{"exit": 0}, {"stdout": "do-not-run-migrations"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*contradict)"}]},
     {"cli": ["lint"], "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*contradiction)"}]},
     {"stop": {"last": "Saved the rule."}, "expect": [{"decision": "none"}]},
-
     {"prompt": "Switch the unit tests over.", "session": "s2"},
-    {"bash": "nsit remember --kind decision --rule \"We use vitest, never jest.\" --why \"jest needs a babel config\" --who Dana --scope global", "result": "run", "session": "s2",
-      "expect": [{"exit": 0}, {"stdout": "contradict"}, {"stdout": "CLAUDE\\.md:4"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*CLAUDE\\.md:3)"}]},
+    {"bash": "nsit remember --kind decision --rule \"We use vitest, never jest.\" --why \"jest needs a babel config\" --who Dana --scope global", "result": "run", "session": "s2", "expect": [{"exit": 0}, {"stdout": "contradict"}, {"stdout": "CLAUDE\\.md:4"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*CLAUDE\\.md:3)"}]},
     {"stop": {"last": "Recorded it."}, "session": "s2", "expect": [{"decision": "block"}, {"reason": "CLAUDE\\.md:4"}]}
   ]
 }

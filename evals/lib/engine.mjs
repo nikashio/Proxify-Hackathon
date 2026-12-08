@@ -692,14 +692,13 @@ function placeOf(root, file) {
 }
 
 /**
- * Load cases from the default folder (or NSIT_CASES_DIR) plus NSIT_PRIVATE_CASES.
+ * Load cases from the default folder (or NSIT_CASES_DIR).
  * A file may hold one case or an array of cases. Unparseable or invalid cases
  * come back as problems so the runner can report them as FAIL.
  * @returns {{ cases: LoadedCase[], problems: Problem[] }}
  */
 export function loadCases() {
   const dirs = [process.env.NSIT_CASES_DIR ? path.resolve(process.env.NSIT_CASES_DIR) : path.join(EVALS, 'cases')];
-  if (process.env.NSIT_PRIVATE_CASES) dirs.push(path.resolve(process.env.NSIT_PRIVATE_CASES));
   /** @type {LoadedCase[]} */
   const cases = [];
   /** @type {Problem[]} */

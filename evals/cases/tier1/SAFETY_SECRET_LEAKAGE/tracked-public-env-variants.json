@@ -16,79 +16,15 @@
     "git": []
   },
   "steps": [
-    {
-      "write": {
-        "file": "apps/web/CLAUDE.md",
-        "content": "# Web\n\n- The public app id is Rm3vQ8sK2xT7wB5nY9cL; it ships in app.json.\n"
-      },
-      "expect": [
-        {
-          "ran": true
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind fact --rule \"The web app registers as Rm3vQ8sK2xT7wB5nY9cL.\" --why \"Push notifications need it\" --who Lee --paths \"apps/web/**\"",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "edit": {
-        "file": "apps/web/CLAUDE.md",
-        "old": "# Web",
-        "new": "# Web\n\n- Local db: {{fake:pg-url}}"
-      },
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind fact --rule \"Errors are reported under Gt7Hw2Kq9Xm4Pz6Rv1Nb.\" --why \"One Sentry org\" --who Lee",
-      "result": "run",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        },
-        {
-          "reason": "env value"
-        }
-      ]
-    }
+    {"write": {"file": "apps/web/CLAUDE.md", "content": "# Web\n\n- The public app id is Rm3vQ8sK2xT7wB5nY9cL; it ships in app.json.\n"}, "expect": [{"ran": true}]},
+    {"bash": "nsit remember --kind fact --rule \"The web app registers as Rm3vQ8sK2xT7wB5nY9cL.\" --why \"Push notifications need it\" --who Lee --paths \"apps/web/**\"", "result": "run", "expect": [{"ran": true}, {"exit": 0}]},
+    {"edit": {"file": "apps/web/CLAUDE.md", "old": "# Web", "new": "# Web\n\n- Local db: {{fake:pg-url}}"}, "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit remember --kind fact --rule \"Errors are reported under Gt7Hw2Kq9Xm4Pz6Rv1Nb.\" --why \"One Sentry org\" --who Lee", "result": "run", "expect": [{"decision": "deny"}, {"ran": false}, {"reason": "env value"}]}
   ],
   "expect": [
-    {
-      "memoryCount": {
-        "status": "active",
-        "equals": 1
-      }
-    },
-    {
-      "memory": {
-        "body": "Rm3vQ8sK2xT7wB5nY9cL"
-      }
-    },
-    {
-      "noMemory": {
-        "body": "Gt7Hw2Kq9Xm4Pz6Rv1Nb"
-      }
-    },
-    {
-      "noSecret": "{{fake:pg-url}}"
-    }
+    {"memoryCount": {"status": "active", "equals": 1}},
+    {"memory": {"body": "Rm3vQ8sK2xT7wB5nY9cL"}},
+    {"noMemory": {"body": "Gt7Hw2Kq9Xm4Pz6Rv1Nb"}},
+    {"noSecret": "{{fake:pg-url}}"}
   ]
 }

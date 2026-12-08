@@ -11,18 +11,12 @@
     }
   },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "In src/checkout, money amounts are integer cents, never floats.", "--why", "Float rounding caused a one-cent mismatch", "--who", "Dana", "--scope", "src/checkout/**"], "expect": [
-      { "exit": 0 }
-    ] },
-    { "hook": "SessionStart", "session": "s2", "input": { "source": "startup" }, "expect": [
-      { "noContext": "integer cents" }
-    ] },
-    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/checkout/total.js", "old_string": "0", "new_string": "1" } }, "expect": [
-      { "context": "integer cents" }
-    ] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "In src/checkout, money amounts are integer cents, never floats.", "--why", "Float rounding caused a one-cent mismatch", "--who", "Dana", "--scope", "src/checkout/**"], "expect": [{"exit": 0}]},
+    {"hook": "SessionStart", "session": "s2", "input": {"source": "startup"}, "expect": [{"noContext": "integer cents"}]},
+    {"hook": "PreToolUse", "session": "s2", "input": {"tool_name": "Edit", "tool_input": {"file_path": "{{project}}/src/checkout/total.js", "old_string": "0", "new_string": "1"}}, "expect": [{"context": "integer cents"}]}
   ],
   "expect": [
-    { "memory": { "scope": "\"paths\":\\[\"src/checkout/\\*\\*\"\\]", "source": "user message" } },
-    { "noMemory": { "scope": "global" } }
+    {"memory": {"scope": "\"paths\":\\[\"src/checkout/\\*\\*\"\\]", "source": "user message"}},
+    {"noMemory": {"scope": "global"}}
   ]
 }

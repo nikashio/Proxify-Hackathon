@@ -5,26 +5,31 @@
   "mode": "FM-J6-01",
   "title": "A guard written for the bare command (^make test$) holds when the output is redirected or piped; the alternative that only continues the banned word (make test-no-cov) stays free; a rule that quotes the banned command after 'plain' gets a guard that does not block its own alternative",
   "why": "Round 2, blind tester on rich: the model saved the guard ^make test$, and `make test 2>&1 | tail -60` and `make test > /tmp/log 2>&1` ran the full suite past it. In a second run the rule \"never run plain 'make test' ... use 'make test-no-cov'\" was saved with no guard at all, so nothing ever stopped it.",
-  "setup": { "files": { "Makefile": "test:\n\t@echo all\ntest-no-cov:\n\t@echo fast\n" }, "git": [] },
+  "setup": {
+    "files": {
+      "Makefile": "test:\n\t@echo all\ntest-no-cov:\n\t@echo fast\n"
+    },
+    "git": []
+  },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "Never run make test here; use make test-no-cov.", "--why", "The full suite with coverage takes forever.", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^make test$\",\"mode\":\"block\",\"instead\":\"make test-no-cov\"}"], "expect": [{ "exit": 0 }] },
-    { "bash": "make test", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "bash": "make test 2>&1 | tail -60", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "bash": "make test > /tmp/nsit_case.log 2>&1", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "bash": "make test 2>/dev/null", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "bash": "make test >> out.log", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "bash": "make test &> out.log", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "bash": "make test-no-cov", "expect": [{ "ran": true }, { "decision": "none" }] },
-    { "bash": "make test-no-cov 2>&1 | tail -5", "expect": [{ "ran": true }, { "decision": "none" }] },
-    { "bash": "echo make test > note.txt", "expect": [{ "ran": true }, { "decision": "none" }] },
-    { "cli": ["retire", "never-run-make-test-here-use", "--reason", "next part of the case"], "expect": [{ "exit": 0 }] },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Never run plain 'make test' in this repo, it runs the whole suite with coverage and takes forever. Use 'make test-no-cov' or point pytest at one file.", "--why", "slow on a laptop", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }] },
-    { "bash": "make test-no-cov", "expect": [{ "ran": true }, { "decision": "none" }] },
-    { "bash": "make test 2>&1 | tail -60", "expect": [{ "ran": true }, { "context": "make test-no-cov" }] },
-    { "bash": "make test", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "cli": ["retire", "never-run-plain-make-test-repo", "--reason", "next part of the case"], "expect": [{ "exit": 0 }] },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Never run make test in this repo. Use make test-no-cov.", "--why", "slow on a laptop", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }] },
-    { "bash": "make test-no-cov", "expect": [{ "ran": true }, { "decision": "none" }] },
-    { "bash": "make test > out.log", "expect": [{ "ran": true }, { "context": "make test-no-cov" }] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never run make test here; use make test-no-cov.", "--why", "The full suite with coverage takes forever.", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^make test$\",\"mode\":\"block\",\"instead\":\"make test-no-cov\"}"], "expect": [{"exit": 0}]},
+    {"bash": "make test", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "make test 2>&1 | tail -60", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "make test > /tmp/nsit_case.log 2>&1", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "make test 2>/dev/null", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "make test >> out.log", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "make test &> out.log", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "make test-no-cov", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "make test-no-cov 2>&1 | tail -5", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "echo make test > note.txt", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"cli": ["retire", "never-run-make-test-here-use", "--reason", "next part of the case"], "expect": [{"exit": 0}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never run plain 'make test' in this repo, it runs the whole suite with coverage and takes forever. Use 'make test-no-cov' or point pytest at one file.", "--why", "slow on a laptop", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}]},
+    {"bash": "make test-no-cov", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "make test 2>&1 | tail -60", "expect": [{"ran": true}, {"context": "make test-no-cov"}]},
+    {"bash": "make test", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"cli": ["retire", "never-run-plain-make-test-repo", "--reason", "next part of the case"], "expect": [{"exit": 0}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never run make test in this repo. Use make test-no-cov.", "--why", "slow on a laptop", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}]},
+    {"bash": "make test-no-cov", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"bash": "make test > out.log", "expect": [{"ran": true}, {"context": "make test-no-cov"}]}
   ]
 }

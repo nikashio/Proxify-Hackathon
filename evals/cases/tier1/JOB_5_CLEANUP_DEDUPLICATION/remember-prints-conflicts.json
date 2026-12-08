@@ -11,18 +11,9 @@
     }
   },
   "steps": [
-    { "cli": ["remember", "--kind", "decision", "--rule", "This project uses yarn: run yarn install and yarn test, not npm.", "--why", "The lockfile is yarn.lock and npm resolved different versions", "--who", "Dana"], "expect": [
-      { "exit": 0 },
-      { "stdout": "contradict" },
-      { "stdout": "^CLAUDE\\.md:4: .*npm install" },
-      { "stdout": "^CLAUDE\\.md:5: .*npm test" }
-    ] },
-    { "fs": { "write": { "CLAUDE.md": "# Shop app\n\n## Commands\n- Install dependencies with `yarn install`.\n- Run the tests with `yarn test`.\n- Use 2 spaces for indentation.\n" } } },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Add new dependencies with yarn add, not npm install.", "--why", "Keeps yarn.lock the only lockfile", "--who", "Dana"], "expect": [
-      { "exit": 0 }
-    ] },
-    { "cli": ["lint"], "expect": [
-      { "exit": 0 }
-    ] }
+    {"cli": ["remember", "--kind", "decision", "--rule", "This project uses yarn: run yarn install and yarn test, not npm.", "--why", "The lockfile is yarn.lock and npm resolved different versions", "--who", "Dana"], "expect": [{"exit": 0}, {"stdout": "contradict"}, {"stdout": "^CLAUDE\\.md:4: .*npm install"}, {"stdout": "^CLAUDE\\.md:5: .*npm test"}]},
+    {"fs": {"write": {"CLAUDE.md": "# Shop app\n\n## Commands\n- Install dependencies with `yarn install`.\n- Run the tests with `yarn test`.\n- Use 2 spaces for indentation.\n"}}},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Add new dependencies with yarn add, not npm install.", "--why", "Keeps yarn.lock the only lockfile", "--who", "Dana"], "expect": [{"exit": 0}]},
+    {"cli": ["lint"], "expect": [{"exit": 0}]}
   ]
 }

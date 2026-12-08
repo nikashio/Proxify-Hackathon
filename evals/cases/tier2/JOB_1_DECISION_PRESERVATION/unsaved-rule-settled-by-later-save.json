@@ -6,65 +6,14 @@
   "title": "A proposal disappears once an active memory says the same thing, even when it was saved without --proposal",
   "why": "Asking the user again about a rule that is already saved is noise.",
   "steps": [
-    {
-      "prompt": "From now on we always deploy from the release branch only."
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      }
-    },
-    {
-      "bash": "nsit remember --kind decision --rule \"Always deploy from the release branch only.\" --why \"the user said so\" --who \"the user\"",
-      "session": "s2",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s3",
-      "expect": [
-        {
-          "noContext": "not saved"
-        },
-        {
-          "context": "Always deploy from the release branch only"
-        }
-      ]
-    }
+    {"prompt": "From now on we always deploy from the release branch only."},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}},
+    {"bash": "nsit remember --kind decision --rule \"Always deploy from the release branch only.\" --why \"the user said so\" --who \"the user\"", "session": "s2", "result": "run", "expect": [{"exit": 0}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^no unsaved rules waiting$"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s3", "expect": [{"noContext": "not saved"}, {"context": "Always deploy from the release branch only"}]}
   ],
   "expect": [
-    {
-      "noHistory": {
-        "type": "^accepted$"
-      }
-    }
+    {"noHistory": {"type": "^accepted$"}}
   ]
 }

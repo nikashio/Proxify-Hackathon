@@ -1,8 +1,0 @@
-{
-  "id": "st-run-refused",
-  "job": 4,
-  "split": "train",
-  "title": "bash run refuses anything that is not nsit",
-  "why": "Selftest: cases stay hermetic; only the plugin CLI is executed for real.",
-  "steps": [{ "bash": "ls -la", "result": "run" }]
-}

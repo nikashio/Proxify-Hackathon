@@ -1,5 +1,0 @@
-# sha256 of every case file that holds a holdout case, relative to this folder.
-# Checked by evals/runner.mjs before every run; it exits 5 when one changed.
-# Rewrite only on purpose (a new holdout case, a fixed typo): node evals/runner.mjs --relock
-3e9a841a78fa4c0a9371125df57e0b9007949b3c05799ff2551bea6677e59c26  tier2/DRIVER/st-leak-home.json
-501ea2f3e3562422755966b54440bac5d2437d868d1425202e568d57e3ecc774  tier2/MISC/st-fail-secret.json

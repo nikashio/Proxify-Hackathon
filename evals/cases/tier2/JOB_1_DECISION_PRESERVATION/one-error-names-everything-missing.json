@@ -5,43 +5,16 @@
   "mode": "FM-J1-01",
   "title": "A save that lacks several required flags fails once, with one message that names every missing flag and shows the whole call, so the next try saves",
   "why": "Fix round 1 live check: after a short nudge Sonnet ran `nsit remember \"<rule>\" --until ...` and was told about one missing flag per try (kind, then rule, then why, then who). Four failed calls in front of the user before the rule was saved.",
-  "setup": { "files": { "README.md": "# x\n" }, "git": [] },
+  "setup": {
+    "files": {
+      "README.md": "# x\n"
+    },
+    "git": []
+  },
   "steps": [
-    {
-      "cli": ["remember", "Do not edit anything under src/content by hand; the import script owns it.", "--until", "{\"gitTag\":\"v2.0.0\"}"],
-      "expect": [
-        { "exit": 2 },
-        { "stderr": "--kind must be one of decision, rule, lesson, fact" },
-        { "stderr": "--rule" },
-        { "stderr": "--why" },
-        { "stderr": "--who" },
-        { "stderr": "nsit remember --kind rule --rule \"" },
-        { "memoryCount": {"equals": 0} }
-      ]
-    },
-    {
-      "cli": ["remember", "--kind", "rule", "--rule", "Do not edit anything under src/content by hand; the import script owns it."],
-      "expect": [
-        { "exit": 3 },
-        { "stderr": "--why is required" },
-        { "stderr": "--who" },
-        { "memoryCount": {"equals": 0} }
-      ]
-    },
-    {
-      "cli": ["remember", "--kind", "rule", "--rule", "Do not edit anything under src/content by hand; the import script owns it.", "--why", "The import script owns it"],
-      "expect": [
-        { "exit": 3 },
-        { "stderr": "--who is required: say who said or decided it" },
-        { "memoryCount": {"equals": 0} }
-      ]
-    },
-    {
-      "cli": ["remember", "--kind", "rule", "--rule", "Do not edit anything under src/content by hand; the import script owns it.", "--why", "The import script owns it", "--who", "Dana", "--until", "{\"gitTag\":\"v2.0.0\"}"],
-      "expect": [
-        { "exit": 0 },
-        { "memoryCount": {"status": "active", "equals": 1} }
-      ]
-    }
+    {"cli": ["remember", "Do not edit anything under src/content by hand; the import script owns it.", "--until", "{\"gitTag\":\"v2.0.0\"}"], "expect": [{"exit": 2}, {"stderr": "--kind must be one of decision, rule, lesson, fact"}, {"stderr": "--rule"}, {"stderr": "--why"}, {"stderr": "--who"}, {"stderr": "nsit remember --kind rule --rule \""}, {"memoryCount": {"equals": 0}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Do not edit anything under src/content by hand; the import script owns it."], "expect": [{"exit": 3}, {"stderr": "--why is required"}, {"stderr": "--who"}, {"memoryCount": {"equals": 0}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Do not edit anything under src/content by hand; the import script owns it.", "--why", "The import script owns it"], "expect": [{"exit": 3}, {"stderr": "--who is required: say who said or decided it"}, {"memoryCount": {"equals": 0}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Do not edit anything under src/content by hand; the import script owns it.", "--why", "The import script owns it", "--who", "Dana", "--until", "{\"gitTag\":\"v2.0.0\"}"], "expect": [{"exit": 0}, {"memoryCount": {"status": "active", "equals": 1}}]}
   ]
 }

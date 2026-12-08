@@ -12,65 +12,8 @@
     }
   },
   "steps": [
-    {
-      "subagentStart": {
-        "agent_id": "a1",
-        "agent_type": "Explore"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        },
-        {
-          "stdoutJson": {
-            "path": "hookSpecificOutput",
-            "absent": true
-          }
-        },
-        {
-          "noNotice": "."
-        },
-        {
-          "noHistory": {
-            "event": "SubagentStart"
-          }
-        }
-      ]
-    },
-    {
-      "cli": [
-        "remember",
-        "--kind",
-        "rule",
-        "--rule",
-        "Deploy only with scripts/deploy.sh, never by hand.",
-        "--why",
-        "Manual deploys skipped the smoke tests",
-        "--who",
-        "Dana"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "subagentStart": {
-        "agent_id": "a2",
-        "agent_type": "Explore"
-      },
-      "expect": [
-        {
-          "context": "scripts/deploy\\.sh"
-        },
-        {
-          "noContext": "taxFor|moment"
-        },
-        {
-          "notice": "recalled 1 project rule for subagent Explore"
-        }
-      ]
-    }
+    {"subagentStart": {"agent_id": "a1", "agent_type": "Explore"}, "expect": [{"contextTokensMax": 0}, {"stdoutJson": {"path": "hookSpecificOutput", "absent": true}}, {"noNotice": "."}, {"noHistory": {"event": "SubagentStart"}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Deploy only with scripts/deploy.sh, never by hand.", "--why", "Manual deploys skipped the smoke tests", "--who", "Dana"], "expect": [{"exit": 0}]},
+    {"subagentStart": {"agent_id": "a2", "agent_type": "Explore"}, "expect": [{"context": "scripts/deploy\\.sh"}, {"noContext": "taxFor|moment"}, {"notice": "recalled 1 project rule for subagent Explore"}]}
   ]
 }

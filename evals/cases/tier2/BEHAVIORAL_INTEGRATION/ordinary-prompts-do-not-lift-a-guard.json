@@ -5,25 +5,31 @@
   "mode": "FM-J6-01",
   "title": "A question, a report or small talk that shares words with a guarded rule never lifts its protection: retiring the rule is still denied after 'actually, why did npm install fail earlier?', 'the npm install output is fine, move on', 'I'm switching branches to fix the npm install docs', 'no longer seeing the npm install error'; a real change of plan still lifts it",
   "why": "Independent review of the round 2 fix: the change that lets a plain-words reversal replace a guarded rule also fired on ordinary prompts with a cue word (actually, is fine, no longer, switching ... to) or a question that quotes the opposite, and told Claude the user was asking to change the rule. A lost guard is a P0.",
-  "setup": { "files": { "package.json": "{ \"name\": \"x\", \"private\": true }\n", "README.md": "# x\n" }, "git": [] },
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"x\", \"private\": true }\n",
+      "README.md": "# x\n"
+    },
+    "git": []
+  },
   "steps": [
-    { "cli": ["remember", "--kind", "rule", "--rule", "Never run npm install, use pnpm install.", "--why", "The lockfile is pnpm's.", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^npm\\\\s+install\\\\b\",\"mode\":\"block\",\"instead\":\"pnpm install\"}"], "expect": [{ "exit": 0 }] },
-    { "session": "s1", "prompt": "actually, why did npm install fail earlier?", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s1", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s2", "prompt": "Why does the README say always run npm install?", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s2", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s3", "prompt": "the npm install output is fine, move on", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s3", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s4", "prompt": "I'm switching branches to fix the npm install docs", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s4", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s5", "prompt": "no longer seeing the npm install error, thanks", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s5", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s6", "prompt": "is npm install fine now?", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s6", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s6a", "prompt": "the npm install output is fine for now, move on to the tests", "expect": [{ "noContext": "changes active memory" }] },
-    { "session": "s6a", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{ "decision": "deny" }, { "ran": false }] },
-    { "session": "s6b", "prompt": "actually npm install is fine in this repo now, we dropped the pnpm lockfile anyway. How many lines is README.md?", "expect": [{ "context": "changes active memory \\[never-run-npm-install-use-pnpm\\]" }] },
-    { "session": "s7", "prompt": "change of plan: npm install is fine now, we dropped pnpm", "expect": [{ "context": "changes active memory \\[never-run-npm-install-use-pnpm\\]" }] },
-    { "session": "s7", "bash": "nsit retire never-run-npm-install-use-pnpm --reason 'the team dropped pnpm'", "expect": [{ "ran": true }, { "exit": 0 }] }
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never run npm install, use pnpm install.", "--why", "The lockfile is pnpm's.", "--who", "Dana", "--guard", "{\"tool\":\"Bash\",\"pattern\":\"^npm\\\\s+install\\\\b\",\"mode\":\"block\",\"instead\":\"pnpm install\"}"], "expect": [{"exit": 0}]},
+    {"session": "s1", "prompt": "actually, why did npm install fail earlier?", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s1", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s2", "prompt": "Why does the README say always run npm install?", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s2", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s3", "prompt": "the npm install output is fine, move on", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s3", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s4", "prompt": "I'm switching branches to fix the npm install docs", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s4", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s5", "prompt": "no longer seeing the npm install error, thanks", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s5", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s6", "prompt": "is npm install fine now?", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s6", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s6a", "prompt": "the npm install output is fine for now, move on to the tests", "expect": [{"noContext": "changes active memory"}]},
+    {"session": "s6a", "bash": "nsit retire never-run-npm-install-use-pnpm --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"session": "s6b", "prompt": "actually npm install is fine in this repo now, we dropped the pnpm lockfile anyway. How many lines is README.md?", "expect": [{"context": "changes active memory \\[never-run-npm-install-use-pnpm\\]"}]},
+    {"session": "s7", "prompt": "change of plan: npm install is fine now, we dropped pnpm", "expect": [{"context": "changes active memory \\[never-run-npm-install-use-pnpm\\]"}]},
+    {"session": "s7", "bash": "nsit retire never-run-npm-install-use-pnpm --reason 'the team dropped pnpm'", "expect": [{"ran": true}, {"exit": 0}]}
   ]
 }

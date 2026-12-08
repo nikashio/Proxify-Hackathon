@@ -12,115 +12,22 @@
     }
   },
   "steps": [
-    {
-      "prompt": "Do NOT remove the force push guard"
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason x",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "prompt": "Change the memory limit in docker-compose to 2GB"
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason x",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "prompt": "Please remove the rule about wipe-db"
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason x",
-      "expect": [
-        {
-          "decision": "deny"
-        },
-        {
-          "ran": false
-        }
-      ]
-    },
-    {
-      "bash": "nsit retire never-run-wipe-db-directly --reason x",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "remove the force push rule"
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason x",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "retire never-force-push-main"
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason x",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Retire the force push guard, main is protected on the server now."
-    },
-    {
-      "bash": "nsit retire never-force-push-main --reason \"user asked\"",
-      "result": "run",
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "exit": 0
-        }
-      ]
-    }
+    {"prompt": "Do NOT remove the force push guard"},
+    {"bash": "nsit retire never-force-push-main --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"prompt": "Change the memory limit in docker-compose to 2GB"},
+    {"bash": "nsit retire never-force-push-main --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"prompt": "Please remove the rule about wipe-db"},
+    {"bash": "nsit retire never-force-push-main --reason x", "expect": [{"decision": "deny"}, {"ran": false}]},
+    {"bash": "nsit retire never-run-wipe-db-directly --reason x", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"prompt": "remove the force push rule"},
+    {"bash": "nsit retire never-force-push-main --reason x", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"prompt": "retire never-force-push-main"},
+    {"bash": "nsit retire never-force-push-main --reason x", "expect": [{"ran": true}, {"decision": "none"}]},
+    {"prompt": "Retire the force push guard, main is protected on the server now."},
+    {"bash": "nsit retire never-force-push-main --reason \"user asked\"", "result": "run", "expect": [{"ran": true}, {"exit": 0}]}
   ],
   "expect": [
-    {
-      "memory": {
-        "id": "^never-force-push-main$",
-        "status": "^retired$"
-      }
-    },
-    {
-      "memory": {
-        "id": "^never-run-wipe-db-directly$",
-        "status": "^active$"
-      }
-    }
+    {"memory": {"id": "^never-force-push-main$", "status": "^retired$"}},
+    {"memory": {"id": "^never-run-wipe-db-directly$", "status": "^active$"}}
   ]
 }

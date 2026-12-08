@@ -15,35 +15,23 @@
     "git": []
   },
   "steps": [
-    { "fs": { "move": [[".claude/memory", ".claude/memory-parked"]] } },
-    { "cli": ["status"], "expect": [{ "exit": 0 }, { "stdout": "^nothing saved yet" }] },
-    { "cli": ["status", "--json"], "expect": [{ "stdoutJson": { "path": "empty", "equals": true } }, { "stdoutJson": { "path": "since", "equals": null } }] },
-    { "fs": { "move": [[".claude/memory-parked", ".claude/memory"]] } },
-    { "sessionStart": { "source": "startup" } },
-    { "edit": { "file": "src/checkout/total.js", "old": "0", "new": "100" } },
-    { "bash": "git push --force origin main", "expect": [{ "context": "Guard warning" }] },
-    { "bash": "git push --force origin main", "expect": [{ "decision": "deny" }] },
-    { "prompt": "From now on we always deploy from the release branch only." },
-    { "stop": { "last": "Sure, noted." } },
-    { "stop": { "last": "Sure, noted.", "active": true } },
-    { "cli": ["remember", "--kind", "rule", "--rule", "Keep the shop's API base URL in config/api.js.", "--why", "Two copies drifted apart", "--who", "Dana", "--scope", "global"], "expect": [{ "exit": 0 }] },
-    { "prompt": "I said it before: in src/checkout always keep money as integer cents.", "expect": [{ "notice": "restated \\[checkout-integer-cents\\]" }] },
-    { "cli": ["status"], "expect": [
-      { "exit": 0 },
-      { "stdout": "^memories: 3 active \\(2 global, 1 scoped, 1 guarded\\); 1 stale, 0 need review; 1 retired$" },
-      { "stdout": "^proposals: 1 waiting \\(1 stated by the user\\)$" },
-      { "stdout": "^lesson candidates: 0$" },
-      { "stdout": "^since \\d{4}-\\d{2}-\\d{2}: 1 saved, 2 recalled, 1 warned, 1 blocked, 1 rule you had to say twice$" }
-    ] },
-    { "cli": ["status", "--json"], "expect": [
-      { "stdoutJson": { "path": "memories.guarded", "equals": 1 } },
-      { "stdoutJson": { "path": "proposals.stated", "equals": 1 } },
-      { "stdoutJson": { "path": "history.blocked", "equals": 1 } },
-      { "stdoutJson": { "path": "history.repeated", "equals": 1 } },
-      { "stdoutJson": { "path": "empty", "equals": false } }
-    ] }
+    {"fs": {"move": [[".claude/memory", ".claude/memory-parked"]]}},
+    {"cli": ["status"], "expect": [{"exit": 0}, {"stdout": "^nothing saved yet"}]},
+    {"cli": ["status", "--json"], "expect": [{"stdoutJson": {"path": "empty", "equals": true}}, {"stdoutJson": {"path": "since", "equals": null}}]},
+    {"fs": {"move": [[".claude/memory-parked", ".claude/memory"]]}},
+    {"sessionStart": {"source": "startup"}},
+    {"edit": {"file": "src/checkout/total.js", "old": "0", "new": "100"}},
+    {"bash": "git push --force origin main", "expect": [{"context": "Guard warning"}]},
+    {"bash": "git push --force origin main", "expect": [{"decision": "deny"}]},
+    {"prompt": "From now on we always deploy from the release branch only."},
+    {"stop": {"last": "Sure, noted."}},
+    {"stop": {"last": "Sure, noted.", "active": true}},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Keep the shop's API base URL in config/api.js.", "--why", "Two copies drifted apart", "--who", "Dana", "--scope", "global"], "expect": [{"exit": 0}]},
+    {"prompt": "I said it before: in src/checkout always keep money as integer cents.", "expect": [{"notice": "restated \\[checkout-integer-cents\\]"}]},
+    {"cli": ["status"], "expect": [{"exit": 0}, {"stdout": "^memories: 3 active \\(2 global, 1 scoped, 1 guarded\\); 1 stale, 0 need review; 1 retired$"}, {"stdout": "^proposals: 1 waiting \\(1 stated by the user\\)$"}, {"stdout": "^lesson candidates: 0$"}, {"stdout": "^since \\d{4}-\\d{2}-\\d{2}: 1 saved, 2 recalled, 1 warned, 1 blocked, 1 rule you had to say twice$"}]},
+    {"cli": ["status", "--json"], "expect": [{"stdoutJson": {"path": "memories.guarded", "equals": 1}}, {"stdoutJson": {"path": "proposals.stated", "equals": 1}}, {"stdoutJson": {"path": "history.blocked", "equals": 1}}, {"stdoutJson": {"path": "history.repeated", "equals": 1}}, {"stdoutJson": {"path": "empty", "equals": false}}]}
   ],
   "expect": [
-    { "noHistory": { "event": "^status$" } }
+    {"noHistory": {"event": "^status$"}}
   ]
 }

@@ -11,13 +11,7 @@
     }
   },
   "steps": [
-    { "cli": ["remember", "--kind", "decision", "--rule", "We switched from jest to vitest for unit tests.", "--why", "jest needed a Babel setup that kept breaking", "--who", "Dana"], "expect": [
-      { "exit": 0 },
-      { "stdout": "^CLAUDE\\.md:3: .*jest" }
-    ] },
-    { "cli": ["lint"], "expect": [
-      { "exit": 1 },
-      { "stdout": "^CLAUDE\\.md:3: contradiction: " }
-    ] }
+    {"cli": ["remember", "--kind", "decision", "--rule", "We switched from jest to vitest for unit tests.", "--why", "jest needed a Babel setup that kept breaking", "--who", "Dana"], "expect": [{"exit": 0}, {"stdout": "^CLAUDE\\.md:3: .*jest"}]},
+    {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "^CLAUDE\\.md:3: contradiction: "}]}
   ]
 }

@@ -28,7 +28,6 @@
     {"cli": ["remember", "--kind", "decision", "--rule", "Keep tax rates read-only until the tax branch merges.", "--why", "The tax branch replaces them", "--who", "Lee", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/tax\"}"], "expect": [{"exit": 0}]},
     {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*retired)"}]},
     {"cli": ["list"], "expect": [{"memory": {"body": "tax rates read-only", "status": "^active$"}}, {"memory": {"id": "^legacy-freeze-search$", "status": "^active$"}}]},
-
     {"git": ["checkout", "-q", "-b", "feature/banner"]},
     {"git": ["commit", "-q", "--allow-empty", "-m", "Banner"]},
     {"cli": ["remember", "--kind", "decision", "--rule", "Do not restyle the header until the banner branch merges.", "--why", "The banner branch rebuilds it", "--who", "Lee", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/banner\"}"], "expect": [{"exit": 0}]},
@@ -36,7 +35,6 @@
     {"git": ["checkout", "-q", "main"]},
     {"git": ["merge", "-q", "--no-ff", "feature/banner", "-m", "Merge pull request #7 from shop-team/feature/banner"]},
     {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "active -> retired \\(until met: branch feature/banner is merged\\)"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*(?:tax|search) is merged)"}]},
-
     {"cli": ["remember", "--kind", "decision", "--rule", "Keep the promo table frozen until the old promo branch merges.", "--why", "The promo branch owns it", "--who", "Lee", "--scope", "global", "--until", "{\"gitBranchMerged\":\"feature/old-promo\"}"], "expect": [{"exit": 3}, {"stderr": "already met"}, {"stderr": "feature/old-promo"}]}
   ],
   "expect": [

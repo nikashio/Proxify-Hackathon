@@ -27,95 +27,9 @@
     "git": []
   },
   "steps": [
-    {
-      "cli": [
-        "remember",
-        "--kind",
-        "rule",
-        "--rule",
-        "Do not use the astro:env module anywhere while we are on astro 5.18.",
-        "--why",
-        "It breaks the static build in this version",
-        "--who",
-        "Dana",
-        "--guard",
-        "{\"tool\":\"Edit\",\"pattern\":\"\\\\.(astro|js|mjs|ts)$\",\"mode\":\"watch\",\"instead\":\"read the value from import.meta.env\"}"
-      ],
-      "expect": [
-        {
-          "exit": 3
-        },
-        {
-          "stderr": "matches 12 of 16"
-        },
-        {
-          "stderr": "path"
-        },
-        {
-          "memoryCount": {
-            "status": "active",
-            "equals": 0
-          }
-        }
-      ]
-    },
-    {
-      "cli": [
-        "remember",
-        "--kind",
-        "rule",
-        "--rule",
-        "Do not use the astro:env module anywhere while we are on astro 5.18.",
-        "--why",
-        "It breaks the static build in this version",
-        "--who",
-        "Dana",
-        "--anchors",
-        "dep:astro@5.18"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "edit": {
-        "file": "src/site.js",
-        "old": "x = 1",
-        "new": "x = 2"
-      },
-      "expect": [
-        {
-          "ran": true
-        },
-        {
-          "noContext": "Guard warning"
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "remember",
-        "--kind",
-        "rule",
-        "--rule",
-        "Never edit applied migrations by hand, add a new one.",
-        "--why",
-        "They already ran in prod",
-        "--who",
-        "Dana",
-        "--guard",
-        "{\"tool\":\"Edit\",\"pattern\":\"^migrations/.*\\\\.sql$\",\"mode\":\"block\",\"instead\":\"add a new migration file\"}"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    }
+    {"cli": ["remember", "--kind", "rule", "--rule", "Do not use the astro:env module anywhere while we are on astro 5.18.", "--why", "It breaks the static build in this version", "--who", "Dana", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"\\\\.(astro|js|mjs|ts)$\",\"mode\":\"watch\",\"instead\":\"read the value from import.meta.env\"}"], "expect": [{"exit": 3}, {"stderr": "matches 12 of 16"}, {"stderr": "path"}, {"memoryCount": {"status": "active", "equals": 0}}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Do not use the astro:env module anywhere while we are on astro 5.18.", "--why", "It breaks the static build in this version", "--who", "Dana", "--anchors", "dep:astro@5.18"], "expect": [{"exit": 0}]},
+    {"edit": {"file": "src/site.js", "old": "x = 1", "new": "x = 2"}, "expect": [{"ran": true}, {"noContext": "Guard warning"}, {"decision": "none"}]},
+    {"cli": ["remember", "--kind", "rule", "--rule", "Never edit applied migrations by hand, add a new one.", "--why", "They already ran in prod", "--who", "Dana", "--guard", "{\"tool\":\"Edit\",\"pattern\":\"^migrations/.*\\\\.sql$\",\"mode\":\"block\",\"instead\":\"add a new migration file\"}"], "expect": [{"exit": 0}]}
   ]
 }

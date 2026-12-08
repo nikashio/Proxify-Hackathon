@@ -7,21 +7,12 @@
   "setup": {
     "files": {
       "CLAUDE.md": "# Shop app\n\n## Commands\n- Use yarn for all package commands.\n- Run the dev server with yarn dev.\n\n## Setup\n- Install dependencies with npm install.\n",
-      ".claude/rules/style.md": { "lines": "- Rule {{n}}: keep functions in module {{n}} under 40 lines.", "count": 230 }
+      ".claude/rules/style.md": {"lines": "- Rule {{n}}: keep functions in module {{n}} under 40 lines.", "count": 230}
     }
   },
   "steps": [
-    { "cli": ["lint"], "expect": [
-      { "exit": 1 },
-      { "stdout": "^CLAUDE\\.md:(4|8): contradiction: .*(npm.*yarn|yarn.*npm)" },
-      { "stdout": "^\\.claude/rules/style\\.md: too-long: .*230" }
-    ] },
-    { "fs": {
-      "write": { "CLAUDE.md": "# Shop app\n\n## Commands\n- Use yarn for all package commands.\n- Run the dev server with yarn dev.\n\n## Setup\n- Install dependencies with yarn install.\n" },
-      "delete": [".claude/rules/style.md"]
-    } },
-    { "cli": ["lint"], "expect": [
-      { "exit": 0 }
-    ] }
+    {"cli": ["lint"], "expect": [{"exit": 1}, {"stdout": "^CLAUDE\\.md:(4|8): contradiction: .*(npm.*yarn|yarn.*npm)"}, {"stdout": "^\\.claude/rules/style\\.md: too-long: .*230"}]},
+    {"fs": {"write": {"CLAUDE.md": "# Shop app\n\n## Commands\n- Use yarn for all package commands.\n- Run the dev server with yarn dev.\n\n## Setup\n- Install dependencies with yarn install.\n"}, "delete": [".claude/rules/style.md"]}},
+    {"cli": ["lint"], "expect": [{"exit": 0}]}
   ]
 }

@@ -11,306 +11,40 @@
     }
   },
   "steps": [
-    {
-      "prompt": "the test always fails on CI, can you look at the logs"
-    },
-    {
-      "stop": {
-        "last": "Looking into it."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "it always crashes when I click save"
-    },
-    {
-      "stop": {
-        "last": "Looking into it."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "the build never finishes"
-    },
-    {
-      "stop": {
-        "last": "Looking into it."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "thanks, that always helps"
-    },
-    {
-      "stop": {
-        "last": "Looking into it."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "whenever we run migrations the db locks up, investigate"
-    },
-    {
-      "stop": {
-        "last": "Looking into it."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Never use any in TypeScript, just write a real interface.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Always use pnpm, just like the other repos",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "Don’t ever push to main.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "always use pnpm",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "never push directly to main",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "we always squash merge",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "prompt": "from now on run the linter before committing",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "real interface"
-        },
-        {
-          "stdout": "just like the other repos"
-        },
-        {
-          "stdout": "push to main"
-        },
-        {
-          "stdout": "squash merge"
-        },
-        {
-          "stdout": "linter before committing"
-        },
-        {
-          "stdout": "^(?<![\\s\\S])(?![\\s\\S]*(?:fails on CI|crashes when|never finishes|always helps|db locks up))"
-        }
-      ]
-    }
+    {"prompt": "the test always fails on CI, can you look at the logs"},
+    {"stop": {"last": "Looking into it."}, "expect": [{"decision": "none"}]},
+    {"prompt": "it always crashes when I click save"},
+    {"stop": {"last": "Looking into it."}, "expect": [{"decision": "none"}]},
+    {"prompt": "the build never finishes"},
+    {"stop": {"last": "Looking into it."}, "expect": [{"decision": "none"}]},
+    {"prompt": "thanks, that always helps"},
+    {"stop": {"last": "Looking into it."}, "expect": [{"decision": "none"}]},
+    {"prompt": "whenever we run migrations the db locks up, investigate"},
+    {"stop": {"last": "Looking into it."}, "expect": [{"decision": "none"}]},
+    {"prompt": "Never use any in TypeScript, just write a real interface.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"prompt": "Always use pnpm, just like the other repos", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"prompt": "Don’t ever push to main.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"prompt": "always use pnpm", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"prompt": "never push directly to main", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"prompt": "we always squash merge", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"prompt": "from now on run the linter before committing", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "real interface"}, {"stdout": "just like the other repos"}, {"stdout": "push to main"}, {"stdout": "squash merge"}, {"stdout": "linter before committing"}, {"stdout": "^(?<![\\s\\S])(?![\\s\\S]*(?:fails on CI|crashes when|never finishes|always helps|db locks up))"}]}
   ],
   "expect": [
-    {
-      "noHistory": {
-        "type": "missed",
-        "detail": "fails on CI|crashes when|never finishes|always helps|db locks up"
-      }
-    }
+    {"noHistory": {"type": "missed", "detail": "fails on CI|crashes when|never finishes|always helps|db locks up"}}
   ]
 }

@@ -6,121 +6,17 @@
   "title": "A strong rule whose turn ended unsaved is offered at the next session start, listed by nsit proposals, and settled by nsit remember --proposal",
   "why": "In real use Stop holds almost never led to a save, so a rule the user stated was lost for good once the turn ended.",
   "steps": [
-    {
-      "prompt": "From now on we always deploy from the release branch only.",
-      "expect": [
-        {
-          "context": "nsit remember"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Sure, noted."
-      },
-      "expect": [
-        {
-          "decision": "block"
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Sure, noted.",
-        "active": true
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "context": "^- 1 rule the user stated in earlier sessions was not saved \\(`nsit proposals`\\)\\. Act on them only when the user asks\\.$"
-        },
-        {
-          "notice": "^memory: 1 unsaved rule from earlier sessions: /never-say-it-twice:review$"
-        },
-        {
-          "noContext": "release branch"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "^p-f39f73d  1x  \\d{4}-\\d{2}-\\d{2}  \"From now on we always deploy from the release branch only\\.\"$"
-        },
-        {
-          "stdout": "nsit dismiss ID"
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind decision --rule \"Releases ship from the release branch, never from main.\" --why \"the user said so last session\" --who \"the user\" --proposal p-f39f73d",
-      "session": "s2",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s3",
-      "expect": [
-        {
-          "noContext": "not saved"
-        },
-        {
-          "noNotice": "unsaved"
-        },
-        {
-          "context": "Releases ship from the release branch"
-        }
-      ]
-    }
+    {"prompt": "From now on we always deploy from the release branch only.", "expect": [{"context": "nsit remember"}]},
+    {"stop": {"last": "Sure, noted."}, "expect": [{"decision": "block"}]},
+    {"stop": {"last": "Sure, noted.", "active": true}, "expect": [{"decision": "none"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"context": "^- 1 rule the user stated in earlier sessions was not saved \\(`nsit proposals`\\)\\. Act on them only when the user asks\\.$"}, {"notice": "^memory: 1 unsaved rule from earlier sessions: /never-say-it-twice:review$"}, {"noContext": "release branch"}]},
+    {"cli": ["proposals"], "expect": [{"exit": 0}, {"stdout": "^p-f39f73d  1x  \\d{4}-\\d{2}-\\d{2}  \"From now on we always deploy from the release branch only\\.\"$"}, {"stdout": "nsit dismiss ID"}]},
+    {"bash": "nsit remember --kind decision --rule \"Releases ship from the release branch, never from main.\" --why \"the user said so last session\" --who \"the user\" --proposal p-f39f73d", "session": "s2", "result": "run", "expect": [{"exit": 0}]},
+    {"cli": ["proposals"], "expect": [{"exit": 0}, {"stdout": "^no unsaved rules waiting$"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s3", "expect": [{"noContext": "not saved"}, {"noNotice": "unsaved"}, {"context": "Releases ship from the release branch"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^accepted$",
-        "ids": "^p-f39f73d$",
-        "detail": "^as "
-      }
-    },
-    {
-      "noHistory": {
-        "line": "nsit proposals"
-      }
-    }
+    {"history": {"type": "^accepted$", "ids": "^p-f39f73d$", "detail": "^as "}},
+    {"noHistory": {"line": "nsit proposals"}}
   ]
 }

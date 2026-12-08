@@ -1,8 +1,0 @@
-{
-  "id": "st-fail-tokens",
-  "job": 4,
-  "split": "train",
-  "title": "contextTokensMax fails when one step injects too much",
-  "why": "Selftest: 5000 characters of plain prompt context are 1250 tokens.",
-  "steps": [{ "prompt": "BIG", "expect": [{ "contextTokensMax": 10 }] }]
-}

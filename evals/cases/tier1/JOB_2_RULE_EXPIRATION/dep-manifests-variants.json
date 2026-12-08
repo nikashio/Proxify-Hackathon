@@ -28,58 +28,8 @@
     }
   },
   "steps": [
-    {
-      "cli": [
-        "check"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "^(?![\\s\\S]*stale)"
-        },
-        {
-          "memoryCount": {
-            "status": "active",
-            "equals": 13
-          }
-        }
-      ]
-    },
-    {
-      "fs": {
-        "write": {
-          "tools/cli/Cargo.toml": "[package]\nname = \"shop-cli\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"shopctl\"\npath = \"src/main.rs\"\n\n[dependencies]\nserde = { version = \"1.0\", features = [\"derive\"] }\ntokio = { version = \"2\", features = [\"full\"] }\nhttp_client = { package = \"reqwest\", version = \"0.12\" }\n\n[dependencies.clap]\nversion = \"4.5\"\nfeatures = [\"derive\"]\n",
-          "Gemfile": "source \"https://rubygems.org\"\n\ngem(\"rails\", \"~> 8.0\")\ngem 'pg', '>= 1.1', '< 2.0'\ngem \"sidekiq\", github: \"sidekiq/sidekiq\"\n",
-          "package.json": "﻿{\n  \"name\": \"shop-web\",\n  \"dependencies\": {\n    \"left-pad\": \"git+https://github.com/example/left-pad.git#v1.3.0\",\n    \"react\": \"^19\"\n  },\n  \"optionalDependencies\": { \"fsevents\": \"^2.3.3\" }\n}\n"
-        }
-      }
-    },
-    {
-      "cli": [
-        "check"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "tokio-runtime: active -> stale \\(.*Cargo\\.toml has tokio 2"
-        },
-        {
-          "stdout": "rails-zeitwerk: active -> stale \\(.*Gemfile has rails ~> 8\\.0"
-        },
-        {
-          "stdout": "react-concurrent: active -> stale \\(.*package\\.json has react \\^19"
-        },
-        {
-          "memoryCount": {
-            "status": "active",
-            "equals": 10
-          }
-        }
-      ]
-    }
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "^(?![\\s\\S]*stale)"}, {"memoryCount": {"status": "active", "equals": 13}}]},
+    {"fs": {"write": {"tools/cli/Cargo.toml": "[package]\nname = \"shop-cli\"\nversion = \"0.1.0\"\n\n[[bin]]\nname = \"shopctl\"\npath = \"src/main.rs\"\n\n[dependencies]\nserde = { version = \"1.0\", features = [\"derive\"] }\ntokio = { version = \"2\", features = [\"full\"] }\nhttp_client = { package = \"reqwest\", version = \"0.12\" }\n\n[dependencies.clap]\nversion = \"4.5\"\nfeatures = [\"derive\"]\n", "Gemfile": "source \"https://rubygems.org\"\n\ngem(\"rails\", \"~> 8.0\")\ngem 'pg', '>= 1.1', '< 2.0'\ngem \"sidekiq\", github: \"sidekiq/sidekiq\"\n", "package.json": "﻿{\n  \"name\": \"shop-web\",\n  \"dependencies\": {\n    \"left-pad\": \"git+https://github.com/example/left-pad.git#v1.3.0\",\n    \"react\": \"^19\"\n  },\n  \"optionalDependencies\": { \"fsevents\": \"^2.3.3\" }\n}\n"}}},
+    {"cli": ["check"], "expect": [{"exit": 0}, {"stdout": "tokio-runtime: active -> stale \\(.*Cargo\\.toml has tokio 2"}, {"stdout": "rails-zeitwerk: active -> stale \\(.*Gemfile has rails ~> 8\\.0"}, {"stdout": "react-concurrent: active -> stale \\(.*package\\.json has react \\^19"}, {"memoryCount": {"status": "active", "equals": 10}}]}
   ]
 }

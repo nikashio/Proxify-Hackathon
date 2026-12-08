@@ -13,58 +13,12 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "^memory: say a rule once \\(\"from now on we \\.\\.\\.\"\\) and it is kept for this project$"
-        },
-        {
-          "noContext": "suggested|not saved"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "history",
-        "--type",
-        "first-run"
-      ],
-      "expect": [
-        {
-          "stdout": "first-run .*nothing inferred"
-        }
-      ]
-    },
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "session": "s2",
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "^memory: say a rule once \\(\"from now on we \\.\\.\\.\"\\) and it is kept for this project$"}, {"noContext": "suggested|not saved"}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^no unsaved rules waiting$"}]},
+    {"cli": ["history", "--type", "first-run"], "expect": [{"stdout": "first-run .*nothing inferred"}]},
+    {"sessionStart": {"source": "startup"}, "session": "s2", "expect": [{"noNotice": "."}]}
   ],
   "expect": [
-    {
-      "noHistory": {
-        "type": "^suggested$"
-      }
-    }
+    {"noHistory": {"type": "^suggested$"}}
   ]
 }

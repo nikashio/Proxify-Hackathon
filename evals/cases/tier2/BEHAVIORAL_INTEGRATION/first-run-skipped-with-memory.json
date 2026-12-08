@@ -13,36 +13,11 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "noNotice": "."
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"noNotice": "."}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^no unsaved rules waiting$"}]}
   ],
   "expect": [
-    {
-      "noHistory": {}
-    },
-    {
-      "file": {
-        "path": ".claude/memory.local",
-        "absent": true
-      }
-    }
+    {"noHistory": {}},
+    {"file": {"path": ".claude/memory.local", "absent": true}}
   ]
 }

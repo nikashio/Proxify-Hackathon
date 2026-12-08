@@ -13,20 +13,12 @@
     }
   },
   "steps": [
-    { "hook": "PreToolUse", "input": { "tool_name": "Read", "tool_input": { "file_path": "{{project}}/src/checkout/total.js" } }, "expect": [
-      { "context": "integer cents" }
-    ] },
-    { "hook": "PreToolUse", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/checkout/tax.js", "old_string": "0", "new_string": "1" } }, "expect": [
-      { "noContext": "integer cents" }
-    ] },
-    { "hook": "PreToolUse", "input": { "tool_name": "Write", "tool_input": { "file_path": "{{project}}/src/checkout/cart.js", "content": "export const cart = [1];\n" } }, "expect": [
-      { "noContext": "integer cents" }
-    ] },
-    { "hook": "PreToolUse", "session": "s2", "input": { "tool_name": "Edit", "tool_input": { "file_path": "{{project}}/src/checkout/total.js", "old_string": "0", "new_string": "1" } }, "expect": [
-      { "context": "integer cents" }
-    ] }
+    {"hook": "PreToolUse", "input": {"tool_name": "Read", "tool_input": {"file_path": "{{project}}/src/checkout/total.js"}}, "expect": [{"context": "integer cents"}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Edit", "tool_input": {"file_path": "{{project}}/src/checkout/tax.js", "old_string": "0", "new_string": "1"}}, "expect": [{"noContext": "integer cents"}]},
+    {"hook": "PreToolUse", "input": {"tool_name": "Write", "tool_input": {"file_path": "{{project}}/src/checkout/cart.js", "content": "export const cart = [1];\n"}}, "expect": [{"noContext": "integer cents"}]},
+    {"hook": "PreToolUse", "session": "s2", "input": {"tool_name": "Edit", "tool_input": {"file_path": "{{project}}/src/checkout/total.js", "old_string": "0", "new_string": "1"}}, "expect": [{"context": "integer cents"}]}
   ],
   "expect": [
-    { "contextBudget": 1500 }
+    {"contextBudget": 1500}
   ]
 }

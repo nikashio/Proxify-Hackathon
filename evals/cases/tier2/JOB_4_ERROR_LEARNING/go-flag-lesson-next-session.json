@@ -11,50 +11,12 @@
     "git": []
   },
   "steps": [
-    {
-      "bash": "go test ./...",
-      "session": "s1",
-      "result": {
-        "fail": "Exit code 1\nthe cart test found a data race in the totals"
-      }
-    },
-    {
-      "bash": "go test -race ./...",
-      "session": "s1",
-      "result": {
-        "ok": "ok example.com/shop"
-      },
-      "expect": [
-        {
-          "context": "Lesson check"
-        }
-      ]
-    },
-    {
-      "sessionEnd": {
-        "reason": "logout"
-      },
-      "session": "s1"
-    },
-    {
-      "bash": "go test ./...",
-      "session": "s2",
-      "result": {
-        "ok": "ok"
-      },
-      "expect": [
-        {
-          "context": "Earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `go test` failed and `go test -race` worked\\."
-        }
-      ]
-    }
+    {"bash": "go test ./...", "session": "s1", "result": {"fail": "Exit code 1\nthe cart test found a data race in the totals"}},
+    {"bash": "go test -race ./...", "session": "s1", "result": {"ok": "ok example.com/shop"}, "expect": [{"context": "Lesson check"}]},
+    {"sessionEnd": {"reason": "logout"}, "session": "s1"},
+    {"bash": "go test ./...", "session": "s2", "result": {"ok": "ok"}, "expect": [{"context": "Earlier here \\(\\d{4}-\\d\\d-\\d\\d\\) `go test` failed and `go test -race` worked\\."}]}
   ],
   "expect": [
-    {
-      "file": {
-        "path": ".claude/memory.local/lessons.jsonl",
-        "matches": "\"failed\":\"go test\",\"worked\":\"go test -race\""
-      }
-    }
+    {"file": {"path": ".claude/memory.local/lessons.jsonl", "matches": "\"failed\":\"go test\",\"worked\":\"go test -race\""}}
   ]
 }

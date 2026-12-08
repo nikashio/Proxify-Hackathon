@@ -15,97 +15,17 @@
     "git": []
   },
   "steps": [
-    {
-      "sessionStart": {
-        "source": "startup"
-      },
-      "expect": [
-        {
-          "notice": "^memory: new project: watching 1 rule from CLAUDE\\.md; found pnpm-lock\\.yaml, 1 starter rule suggested \\(/never-say-it-twice:review\\)$"
-        },
-        {
-          "context": "^- 1 suggested rule is not saved \\(1 inferred from the repository; `nsit proposals`\\)\\. Act on them only when the user asks\\.$"
-        },
-        {
-          "noContext": "Use pnpm"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "exit": 0
-        },
-        {
-          "stdout": "^p-45fb1f1  1x  \\d{4}-\\d{2}-\\d{2}  \"Use pnpm, not npm, yarn or bun: the lockfile is pnpm-lock\\.yaml\\.\"  \\(inferred from pnpm-lock\\.yaml\\)$"
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals",
-        "--json"
-      ],
-      "expect": [
-        {
-          "stdout": "\"source\":\"inferred from pnpm-lock\\.yaml\""
-        }
-      ]
-    },
-    {
-      "bash": "nsit remember --kind rule --rule \"Use pnpm, not npm or yarn: the lockfile is pnpm-lock.yaml.\" --why \"the repo commits pnpm-lock.yaml\" --who \"the user\" --scope global --proposal p-45fb1f1",
-      "result": "run",
-      "expect": [
-        {
-          "exit": 0
-        }
-      ]
-    },
-    {
-      "cli": [
-        "proposals"
-      ],
-      "expect": [
-        {
-          "stdout": "^no unsaved rules waiting$"
-        }
-      ]
-    }
+    {"sessionStart": {"source": "startup"}, "expect": [{"notice": "^memory: new project: watching 1 rule from CLAUDE\\.md; found pnpm-lock\\.yaml, 1 starter rule suggested \\(/never-say-it-twice:review\\)$"}, {"context": "^- 1 suggested rule is not saved \\(1 inferred from the repository; `nsit proposals`\\)\\. Act on them only when the user asks\\.$"}, {"noContext": "Use pnpm"}]},
+    {"cli": ["proposals"], "expect": [{"exit": 0}, {"stdout": "^p-45fb1f1  1x  \\d{4}-\\d{2}-\\d{2}  \"Use pnpm, not npm, yarn or bun: the lockfile is pnpm-lock\\.yaml\\.\"  \\(inferred from pnpm-lock\\.yaml\\)$"}]},
+    {"cli": ["proposals", "--json"], "expect": [{"stdout": "\"source\":\"inferred from pnpm-lock\\.yaml\""}]},
+    {"bash": "nsit remember --kind rule --rule \"Use pnpm, not npm or yarn: the lockfile is pnpm-lock.yaml.\" --why \"the repo commits pnpm-lock.yaml\" --who \"the user\" --scope global --proposal p-45fb1f1", "result": "run", "expect": [{"exit": 0}]},
+    {"cli": ["proposals"], "expect": [{"stdout": "^no unsaved rules waiting$"}]}
   ],
   "expect": [
-    {
-      "history": {
-        "type": "^first-run$",
-        "detail": "watching 1 rule from CLAUDE\\.md; found pnpm-lock\\.yaml"
-      }
-    },
-    {
-      "history": {
-        "type": "^accepted$",
-        "ids": "^p-45fb1f1$",
-        "detail": "^as "
-      }
-    },
-    {
-      "memoryCount": {
-        "status": "active",
-        "equals": 1
-      }
-    },
-    {
-      "file": {
-        "path": "CLAUDE.md",
-        "notMatches": "pnpm"
-      }
-    },
-    {
-      "file": {
-        "path": ".git/info/exclude",
-        "matches": "memory\\.local"
-      }
-    }
+    {"history": {"type": "^first-run$", "detail": "watching 1 rule from CLAUDE\\.md; found pnpm-lock\\.yaml"}},
+    {"history": {"type": "^accepted$", "ids": "^p-45fb1f1$", "detail": "^as "}},
+    {"memoryCount": {"status": "active", "equals": 1}},
+    {"file": {"path": "CLAUDE.md", "notMatches": "pnpm"}},
+    {"file": {"path": ".git/info/exclude", "matches": "memory\\.local"}}
   ]
 }

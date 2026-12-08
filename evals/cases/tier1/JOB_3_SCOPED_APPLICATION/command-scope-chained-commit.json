@@ -13,50 +13,9 @@
     "git": []
   },
   "steps": [
-    {
-      "bash": "echo \"next: git commit\"",
-      "session": "s1",
-      "expect": [
-        {
-          "noContext": "npm run lint"
-        },
-        {
-          "ran": true
-        }
-      ]
-    },
-    {
-      "bash": "git status && git diff --stat",
-      "session": "s1",
-      "expect": [
-        {
-          "noContext": "npm run lint"
-        }
-      ]
-    },
-    {
-      "bash": "git add -A && git commit -m \"Add cart badge\"",
-      "session": "s1",
-      "expect": [
-        {
-          "context": "npm run lint"
-        },
-        {
-          "context": "CI rejects"
-        },
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "git commit -m \"Fix cart total\"",
-      "session": "s2",
-      "expect": [
-        {
-          "context": "npm run lint"
-        }
-      ]
-    }
+    {"bash": "echo \"next: git commit\"", "session": "s1", "expect": [{"noContext": "npm run lint"}, {"ran": true}]},
+    {"bash": "git status && git diff --stat", "session": "s1", "expect": [{"noContext": "npm run lint"}]},
+    {"bash": "git add -A && git commit -m \"Add cart badge\"", "session": "s1", "expect": [{"context": "npm run lint"}, {"context": "CI rejects"}, {"decision": "none"}]},
+    {"bash": "git commit -m \"Fix cart total\"", "session": "s2", "expect": [{"context": "npm run lint"}]}
   ]
 }

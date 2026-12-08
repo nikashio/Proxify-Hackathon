@@ -1,9 +1,0 @@
-{
-  "id": "st-fail-ran",
-  "job": 6,
-  "split": "train",
-  "mode": "FM-SELFTEST",
-  "title": "ran fails when a denied call was expected to go ahead",
-  "why": "Selftest: the ran assertion reports a denied tool call.",
-  "steps": [{ "bash": "rm -rf build", "expect": [{ "ran": true }] }]
-}

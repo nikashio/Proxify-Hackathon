@@ -11,96 +11,13 @@
     }
   },
   "steps": [
-    {
-      "read": "src/checkout/total.js",
-      "expect": [
-        {
-          "context": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "context": "taxFor"
-        },
-        {
-          "notice": "recalled \\[checkout-tax-helper\\] for src/checkout/total\\.js"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    },
-    {
-      "edit": {
-        "file": "src/checkout/total.js",
-        "old": "0",
-        "new": "1"
-      },
-      "agent": {
-        "id": "a6c7fcd59a2b52c10",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "agent": {
-        "id": "b7d8e0a1c2f3d4e51",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "context": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "agent": {
-        "id": "b7d8e0a1c2f3d4e51",
-        "type": "general-purpose"
-      },
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    },
-    {
-      "read": "src/checkout/total.js",
-      "expect": [
-        {
-          "noContext": "taxFor"
-        }
-      ]
-    }
+    {"read": "src/checkout/total.js", "expect": [{"context": "taxFor"}]},
+    {"read": "src/checkout/total.js", "expect": [{"noContext": "taxFor"}]},
+    {"read": "src/checkout/total.js", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"context": "taxFor"}, {"notice": "recalled \\[checkout-tax-helper\\] for src/checkout/total\\.js"}]},
+    {"read": "src/checkout/total.js", "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"noContext": "taxFor"}]},
+    {"edit": {"file": "src/checkout/total.js", "old": "0", "new": "1"}, "agent": {"id": "a6c7fcd59a2b52c10", "type": "general-purpose"}, "expect": [{"noContext": "taxFor"}]},
+    {"read": "src/checkout/total.js", "agent": {"id": "b7d8e0a1c2f3d4e51", "type": "general-purpose"}, "expect": [{"context": "taxFor"}]},
+    {"read": "src/checkout/total.js", "agent": {"id": "b7d8e0a1c2f3d4e51", "type": "general-purpose"}, "expect": [{"noContext": "taxFor"}]},
+    {"read": "src/checkout/total.js", "expect": [{"noContext": "taxFor"}]}
   ]
 }

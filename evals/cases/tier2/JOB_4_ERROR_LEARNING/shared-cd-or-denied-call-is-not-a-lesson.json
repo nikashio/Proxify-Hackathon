@@ -11,73 +11,15 @@
     }
   },
   "steps": [
-    {
-      "bash": "cd /work/shop-app && npm run build",
-      "result": {
-        "fail": "Exit code 2\nsrc/a.ts(3,1): error TS2304"
-      }
-    },
-    {
-      "bash": "cd /work/shop-app && git log --oneline -3",
-      "result": {
-        "ok": "abc1234 fix"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        }
-      ]
-    },
-    {
-      "bash": "npm run clean",
-      "result": {
-        "fail": "Permission to use Bash with command npm run clean has been denied."
-      }
-    },
-    {
-      "bash": "yarn run clean",
-      "result": {
-        "ok": "Done"
-      },
-      "expect": [
-        {
-          "contextTokensMax": 0
-        }
-      ]
-    },
-    {
-      "stop": {
-        "last": "Cleaned."
-      },
-      "expect": [
-        {
-          "decision": "none"
-        }
-      ]
-    },
-    {
-      "bash": "cd fronted && pnpm test",
-      "result": {
-        "fail": "Exit code 1\ncd: no such file or directory: fronted"
-      }
-    },
-    {
-      "bash": "cd frontend && pnpm test",
-      "result": {
-        "ok": "12 passed"
-      },
-      "expect": [
-        {
-          "context": "Lesson check"
-        }
-      ]
-    }
+    {"bash": "cd /work/shop-app && npm run build", "result": {"fail": "Exit code 2\nsrc/a.ts(3,1): error TS2304"}},
+    {"bash": "cd /work/shop-app && git log --oneline -3", "result": {"ok": "abc1234 fix"}, "expect": [{"contextTokensMax": 0}]},
+    {"bash": "npm run clean", "result": {"fail": "Permission to use Bash with command npm run clean has been denied."}},
+    {"bash": "yarn run clean", "result": {"ok": "Done"}, "expect": [{"contextTokensMax": 0}]},
+    {"stop": {"last": "Cleaned."}, "expect": [{"decision": "none"}]},
+    {"bash": "cd fronted && pnpm test", "result": {"fail": "Exit code 1\ncd: no such file or directory: fronted"}},
+    {"bash": "cd frontend && pnpm test", "result": {"ok": "12 passed"}, "expect": [{"context": "Lesson check"}]}
   ],
   "expect": [
-    {
-      "memoryCount": {
-        "equals": 0
-      }
-    }
+    {"memoryCount": {"equals": 0}}
   ]
 }

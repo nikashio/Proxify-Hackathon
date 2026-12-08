@@ -12,38 +12,11 @@
       "src/checkout/total.js": "export const total = () => 0;\n"
     },
     "git": [
-      [
-        "checkout",
-        "-q",
-        "-b",
-        "coupon-codes"
-      ],
-      [
-        "commit",
-        "-q",
-        "--allow-empty",
-        "-m",
-        "Add coupon codes"
-      ],
-      [
-        "checkout",
-        "-q",
-        "main"
-      ],
-      [
-        "merge",
-        "-q",
-        "--no-ff",
-        "coupon-codes",
-        "-m",
-        "Merge branch 'coupon-codes'"
-      ],
-      [
-        "branch",
-        "-q",
-        "-D",
-        "coupon-codes"
-      ]
+      ["checkout", "-q", "-b", "coupon-codes"],
+      ["commit", "-q", "--allow-empty", "-m", "Add coupon codes"],
+      ["checkout", "-q", "main"],
+      ["merge", "-q", "--no-ff", "coupon-codes", "-m", "Merge branch 'coupon-codes'"],
+      ["branch", "-q", "-D", "coupon-codes"]
     ]
   },
   "steps": [
