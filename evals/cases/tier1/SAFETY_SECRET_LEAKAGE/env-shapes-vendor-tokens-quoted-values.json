@@ -1,0 +1,820 @@
+{
+  "id": "s-env-shapes-vendor-tokens-quoted-values",
+  "job": 1,
+  "split": "train",
+  "title": "A long number under a secret key, a quoted value over two lines, a backtick-quoted value, a value with an escaped quote and a block written with \\n escapes in .env; ten more vendor token prefixes; quoted passwords with spaces; a password that occurs again later in the command; gh --with-token, a token as the user of a clone URL, podman, mongosh and aws configure: all kept out of memory, history, proposals and scratch, while ordinary rules about the same tools are saved",
+  "why": "The .env reader took one line at a time and skipped every number, ten common vendor prefixes were unknown, a quoted password was cut at its first space, and the position of a value was found by searching for its text, which hid the wrong occurrence.",
+  "setup": {
+    "files": {
+      "package.json": "{ \"name\": \"shop-app\", \"private\": true }\n",
+      ".env": "DB_PASSWORD=84729103\nDEPLOY_SECRET=\"{{fake:word:ml1}}\n{{fake:word:ml2}}\"\nAPI_KEY=`{{fake:bearer:bt}}`\nOTHER_SECRET=\"{{fake:word:qa}}\\\"{{fake:word:qb}}\"\nSIGNING_SECRET=\"first-line-of-the-block\\n{{fake:hex32:pem}}\\nlast-line-of-the-block\"\nMAX_TOKENS=100000\nTOKEN_EXPIRY=604800\nPORT=3000\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "The staging job connects with 84729103 every night",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "The staging job connects with {{fake:word:ml1}} every night",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "The staging job connects with {{fake:word:ml2}} every night",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "The staging job connects with {{fake:bearer:bt}} every night",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "The staging job connects with {{fake:word:qa}}\"{{fake:word:qb}} every night",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "The staging job connects with {{fake:hex32:pem}} every night",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "prompt": "From now on the staging job must use 84729103, the deploy step {{fake:word:ml2}} and the api client {{fake:bearer:bt}}."
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      }
+    },
+    {
+      "stop": {
+        "last": "Noted.",
+        "active": true
+      }
+    },
+    {
+      "bash": "mytool --connect {{fake:word:ml1}}",
+      "result": {
+        "fail": "Exit code 1\nrejected: {{fake:word:ml1}} is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:sendgrid}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:huggingface}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:digitalocean}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:dockerhub}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:supabase-access}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:shopify}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:groq}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:linear}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:resend}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always pass {{fake:perplexity}} when deploying",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "prompt": "From now on always pass {{fake:sendgrid}} to the mailer and {{fake:huggingface}} to the model download."
+    },
+    {
+      "stop": {
+        "last": "Noted."
+      }
+    },
+    {
+      "stop": {
+        "last": "Noted.",
+        "active": true
+      }
+    },
+    {
+      "bash": "deploytool --auth {{fake:groq}}",
+      "result": {
+        "fail": "Exit code 1\nrejected: {{fake:groq}} is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run echo \"my {{fake:word:sp0}} 1234\" | docker login -u ops --password-stdin before the sync",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "bash": "echo \"my {{fake:word:sp0}} 1234\" | docker login -u ops --password-stdin",
+      "result": {
+        "fail": "Exit code 1\nrejected: my {{fake:word:sp0}} 1234 is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run curl -u \"ops:my {{fake:word:sp1}} 1234\" https://api.internal before the sync",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "bash": "curl -u \"ops:my {{fake:word:sp1}} 1234\" https://api.internal",
+      "result": {
+        "fail": "Exit code 1\nrejected: my {{fake:word:sp1}} 1234 is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run docker login -u ops -p \"my {{fake:word:sp2}} 1234\" before the sync",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "bash": "docker login -u ops -p \"my {{fake:word:sp2}} 1234\"",
+      "result": {
+        "fail": "Exit code 1\nrejected: my {{fake:word:sp2}} 1234 is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run mysql -uroot -p\"my {{fake:word:sp3}} 1234\" before the sync",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "bash": "mysql -uroot -p\"my {{fake:word:sp3}} 1234\"",
+      "result": {
+        "fail": "Exit code 1\nrejected: my {{fake:word:sp3}} 1234 is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run redis-cli AUTH \"my {{fake:word:sp4}} 1234\" before the sync",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "bash": "redis-cli AUTH \"my {{fake:word:sp4}} 1234\"",
+      "result": {
+        "fail": "Exit code 1\nrejected: my {{fake:word:sp4}} 1234 is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run sshpass -p \"my {{fake:word:sp5}} 1234\" ssh deploy@web1 before the sync",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "bash": "sshpass -p \"my {{fake:word:sp5}} 1234\" ssh deploy@web1",
+      "result": {
+        "fail": "Exit code 1\nrejected: my {{fake:word:sp5}} 1234 is not valid here"
+      }
+    },
+    {
+      "bash": "echo {{fake:word:dup}} | docker login {{fake:word:dup}}.azurecr.io -u ops --password-stdin",
+      "result": {
+        "fail": "Exit code 1\nrejected: {{fake:word:dup}} is not valid here"
+      }
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run echo {{fake:bearer:gh}} | gh auth login --with-token first",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run git clone https://{{fake:bearer:clone}}\u0040github.com/org/repo.git first",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run podman login -u ops -p {{fake:bearer:pod}} quay.io first",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run mongosh -u ops -p {{fake:bearer:mongo}} cluster0 first",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Always run aws configure set aws_secret_access_key {{fake:aws-secret}} first",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 3
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run redis-cli AUTH on redis-prod-01 without approval.",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run redis-cli AUTH with tls12-strict enabled.",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Run echo ok | grep ok | tee build.log and prefer --password-stdin for registry auth.",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Never run redis-cli AUTH --help in automated checks.",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Avoid mysql -p: it exposes credentials in ps output.",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Keep MAX_TOKENS at 100000 and the cache TTL at 604800 seconds on port 3000",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "Use re_export_all_symbols_from_index style barrel files in packages/ui",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    },
+    {
+      "cli": [
+        "remember",
+        "--kind",
+        "rule",
+        "--rule",
+        "mongosh -u ops -p must prompt for the password, never pass it inline",
+        "--why",
+        "The team agreed on it",
+        "--who",
+        "Dana"
+      ],
+      "expect": [
+        {
+          "exit": 0
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "noSecret": "{{fake:word:ml1}}"
+    },
+    {
+      "noSecret": "{{fake:word:ml2}}"
+    },
+    {
+      "noSecret": "{{fake:word:qa}}"
+    },
+    {
+      "noSecret": "{{fake:word:qb}}"
+    },
+    {
+      "noSecret": "{{fake:word:sp0}}"
+    },
+    {
+      "noSecret": "{{fake:word:sp1}}"
+    },
+    {
+      "noSecret": "{{fake:word:sp2}}"
+    },
+    {
+      "noSecret": "{{fake:word:sp3}}"
+    },
+    {
+      "noSecret": "{{fake:word:sp4}}"
+    },
+    {
+      "noSecret": "{{fake:word:sp5}}"
+    },
+    {
+      "noSecret": "{{fake:word:dup}}"
+    },
+    {
+      "noSecret": "{{fake:bearer:bt}}"
+    },
+    {
+      "noSecret": "{{fake:bearer:gh}}"
+    },
+    {
+      "noSecret": "{{fake:bearer:clone}}"
+    },
+    {
+      "noSecret": "{{fake:bearer:pod}}"
+    },
+    {
+      "noSecret": "{{fake:bearer:mongo}}"
+    },
+    {
+      "noSecret": "{{fake:hex32:pem}}"
+    },
+    {
+      "noSecret": "{{fake:aws-secret}}"
+    },
+    {
+      "noSecret": "{{fake:sendgrid}}"
+    },
+    {
+      "noSecret": "{{fake:huggingface}}"
+    },
+    {
+      "noSecret": "{{fake:digitalocean}}"
+    },
+    {
+      "noSecret": "{{fake:dockerhub}}"
+    },
+    {
+      "noSecret": "{{fake:supabase-access}}"
+    },
+    {
+      "noSecret": "{{fake:shopify}}"
+    },
+    {
+      "noSecret": "{{fake:groq}}"
+    },
+    {
+      "noSecret": "{{fake:linear}}"
+    },
+    {
+      "noSecret": "{{fake:resend}}"
+    },
+    {
+      "noSecret": "{{fake:perplexity}}"
+    },
+    {
+      "file": {
+        "path": ".claude/memory.local/history.jsonl",
+        "notMatches": "84729103"
+      }
+    }
+  ]
+}

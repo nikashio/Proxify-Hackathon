@@ -252,6 +252,9 @@ const SHAPES = {
   google: /^AIza[A-Za-z0-9_-]{35}$/, supabase: /^sb_secret_[A-Za-z0-9]{31}$/,
   hubspot: /^pat-na1-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, basic: /^[A-Za-z0-9+/]{32,36}=*$/,
   pypi: /^pypi-AgE[A-Za-z0-9][A-Za-z0-9_-]{59}[A-Za-z0-9]$/, rubygems: /^rubygems_[0-9a-f]{48}$/,
+  sendgrid: /^SG\.[A-Za-z0-9]{22}\.[A-Za-z0-9]{43}$/, huggingface: /^hf_[A-Za-z0-9]{34}$/, digitalocean: /^dop_v1_[0-9a-f]{64}$/,
+  dockerhub: /^dckr_pat_[A-Za-z0-9]{27}$/, 'supabase-access': /^sbp_[0-9a-f]{40}$/, shopify: /^shpat_[0-9a-f]{32}$/,
+  groq: /^gsk_[A-Za-z0-9]{52}$/, linear: /^lin_api_[A-Za-z0-9]{40}$/, resend: /^re_[A-Za-z0-9]{8}_[A-Za-z0-9]{24}$/, perplexity: /^pplx-[A-Za-z0-9]{48}$/,
 };
 const badShapes = FAKE_NAMES.filter((n) => !(SHAPES[n] ?? /^$/).test(fakeValue('shape', n, '')));
 report(badShapes.length === 0 && FAKE_NAMES.length === Object.keys(SHAPES).length, `all ${FAKE_NAMES.length} fake kinds have the right shape`, badShapes.join(', '));

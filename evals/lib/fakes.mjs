@@ -82,6 +82,16 @@ const MAKERS = {
   basic: (pick) => Buffer.from(`deploy:${pick(ALNUM, 18)}`).toString('base64'),
   pypi: (pick) => ['py', 'pi'].join('') + '-' + 'Ag' + 'E' + pick(ALNUM, 1) + pick(B64URL, 59) + pick(ALNUM, 1),
   rubygems: (pick) => ['ruby', 'gems'].join('') + '_' + pick(HEX, 48),
+  sendgrid: (pick) => ['S', 'G'].join('') + '.' + pick(ALNUM, 22) + '.' + pick(ALNUM, 43),
+  huggingface: (pick) => ['h', 'f'].join('') + '_' + pick(ALNUM, 34),
+  digitalocean: (pick) => ['do', 'p'].join('') + '_v1_' + pick(HEX, 64),
+  dockerhub: (pick) => ['dckr', 'pat'].join('_') + '_' + pick(ALNUM, 27),
+  'supabase-access': (pick) => ['sb', 'p'].join('') + '_' + pick(HEX, 40),
+  shopify: (pick) => ['shp', 'at'].join('') + '_' + pick(HEX, 32),
+  groq: (pick) => ['gs', 'k'].join('') + '_' + pick(ALNUM, 52),
+  linear: (pick) => ['lin', 'api'].join('_') + '_' + pick(ALNUM, 40),
+  resend: (pick) => ['r', 'e'].join('') + '_' + pick(ALNUM, 8) + '_' + pick(ALNUM, 24),
+  perplexity: (pick) => ['pp', 'lx'].join('') + '-' + pick(ALNUM, 48),
 };
 
 /** Names a case may use in `{{fake:NAME}}`. */

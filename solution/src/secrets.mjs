@@ -34,30 +34,63 @@ const TOKEN_PATTERNS = [
   /(?<![A-Za-z0-9])xapp-[A-Za-z0-9-]{10,}/g,
   /(?<![A-Za-z0-9])AIza[0-9A-Za-z_-]{30,}/g, // Google API key
   /(?<![A-Za-z0-9])npm_[A-Za-z0-9]{30,}/g,
+  /(?<![A-Za-z0-9])SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{20,}/g, // SendGrid
+  /(?<![A-Za-z0-9])hf_[A-Za-z0-9]{25,}/g, // Hugging Face
+  /(?<![A-Za-z0-9])do[por]_v1_[0-9a-f]{64}/g, // DigitalOcean
+  /(?<![A-Za-z0-9])dckr_pat_[A-Za-z0-9_-]{20,}/g, // Docker Hub
+  /(?<![A-Za-z0-9])sbp_[0-9a-f]{40}/g, // Supabase access token
+  /(?<![A-Za-z0-9])shp(?:at|ss|ca|pa)_[0-9a-f]{32}/g, // Shopify
+  /(?<![A-Za-z0-9])gsk_[A-Za-z0-9]{30,}/g, // Groq
+  /(?<![A-Za-z0-9])lin_api_[A-Za-z0-9]{25,}/g, // Linear
+  /(?<![A-Za-z0-9])re_[A-Za-z0-9]{6,}_[A-Za-z0-9]{20,}/g, // Resend
+  /(?<![A-Za-z0-9])pplx-[A-Za-z0-9]{40,}/g, // Perplexity
+  /(?<![A-Za-z0-9])hvs\.[A-Za-z0-9_-]{24,}/g, // Vault service token
+  /(?<![A-Za-z0-9])xai-[A-Za-z0-9]{40,}/g,
   /(?<![A-Za-z0-9])eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, // JWT
   /(?<![A-Za-z0-9])sb_secret_[A-Za-z0-9_-]{10,}/g, // Supabase secret key
   /(?<![A-Za-z0-9])pat-[a-z]{2,4}\d?-[A-Za-z0-9-]{20,}/g, // regional private app tokens
 ];
 
-/** Command-line credentials. Group 1 is the secret value. */
+/** A command-line value: "quoted words", 'quoted words' or one bare word. Three groups. */
+const V = String.raw`(?:"([^"\n]{1,200})"|'([^'\n]{1,200})'|([^\s'"]+))`;
+/** The same, where a pipe ends a bare word. */
+const VP = String.raw`(?:"([^"\n]{1,200})"|'([^'\n]{1,200})'|([^\s'"|]+))`;
+/** A value glued to its flag: at least three characters when bare (two letters are more flags). */
+const VG = String.raw`(?:"([^"\n]{1,200})"|'([^'\n]{1,200})'|([^\s'"=-][^\s'"]{2,}))`;
+/** `docker login` and the tools that take the same flags. */
+const LOGIN = String.raw`\b(?:docker|podman|nerdctl|buildah|skopeo|oras|helm(?:\s+registry)?)\s+login\b`;
+/** The end of a pipeline that reads a credential from stdin. */
+const STDIN_LOGIN = String.raw`\blogin\b[^\n|;&]{0,200}?--(?:password-stdin|with-token)\b`;
+const cli = (/** @type {string} */ src) => new RegExp(src, 'gd');
+
+/**
+ * Command-line credentials. The secret value is the one capture group that matched
+ * (the `d` flag gives its exact position, so a word that also occurs elsewhere in the
+ * command is not mistaken for it).
+ */
 const CLI_CREDENTIALS = [
-  /\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n|;&]*?\s-p['"]?([^\s'"]+)/g, // -pVALUE glued
-  /\bsshpass\s+-p\s*['"]?([^\s'"]+)/g,
-  /(?:\s-u|\s--user)(?:\s+|=)['"]?[^\s:'"]{0,128}:([^\s'"]+)/g, // curl -u user:VALUE (the password may hold an @)
-  /\bcurl\b(?:[^'"\n|;&]|'[^'\n]*'|"[^"\n]*"){0,300}?\s-u['"]?(?:[^\s:'"-][^\s:'"]{0,127})?:([^\s'"]{3,})/g, // curl -uuser:VALUE glued (quoted ; and & before it, the user may be empty)
-  /\bdocker\s+login\b[^\n|;&]{0,300}?\s(?:-p|--password)(?:\s+|=)['"]?([^\s'"]+)/g,
-  /\bdocker\s+login\b[^\n|;&]{0,300}?\s-p['"]?([^\s'"=-][^\s'"]{2,})/g, // docker login -pVALUE glued (two letters are not a password)
-  /\bredis-cli\b[^\n|;&]{0,300}?\s(?:-a|--pass)(?:\s+|=)['"]?([^\s'"]+)/g,
-  /\bredis-cli\b[^\n|;&]{0,300}?\s-a['"]?([^\s'"=-][^\s'"]{2,})/g, // redis-cli -aVALUE glued
-  /\bprintf\s+(?:--\s+)?(?:'[^'\n]*%s[^'\n]*'|"[^"\n]*%s[^"\n]*"|%s)\s+['"]?([^\s'"|]+)['"]?\s*\|[^\n;&]{0,300}--password-stdin\b/g, // printf "%s" VALUE | ... | ... --password-stdin
-  /--password-stdin\b[^\n|;&]{0,200}?<<<\s*['"]?([^\s'"]+)/g, // ... --password-stdin <<< VALUE
-  /<<<\s*['"]?([^\s'"]+)['"]?[^\n|;&]{0,200}--password-stdin\b/g, // ... <<< VALUE ... --password-stdin
-  /\bhtpasswd\s+-[a-zA-Z]*b[a-zA-Z]*\s+\S+\s+\S+\s+['"]?([^\s'"]+)/g, // htpasswd -b file user VALUE
-  /\b(?:echo|printf)\s+(?:(?:-[neE]{1,3}|--)\s+)*['"]?([^\s'"|]+)['"]?\s*\|[^\n;&]{0,300}--password-stdin\b/g, // echo VALUE | ... | docker login --password-stdin
+  cli(String.raw`\b(?:mysql|mariadb|mysqldump|mysqladmin)\b[^\n|;&]*?\s-p${V}`), // -pVALUE glued
+  cli(String.raw`\bsshpass\s+-p\s*${V}`),
+  cli(String.raw`(?:\s-u|\s--user)(?:\s+|=)(?:"[^\s:"]{0,128}:([^"\n]{1,200})"|'[^\s:']{0,128}:([^'\n]{1,200})'|[^\s:'"]{0,128}:([^\s'"]+))`), // curl -u user:VALUE (the password may hold an @)
+  cli(String.raw`\bcurl\b(?:[^'"\n|;&]|'[^'\n]*'|"[^"\n]*"){0,300}?\s-u(?:"[^\s:"]{0,128}:([^"\n]{3,200})"|'[^\s:']{0,128}:([^'\n]{3,200})'|(?:[^\s:'"-][^\s:'"]{0,127})?:([^\s'"]{3,}))`), // curl -uuser:VALUE glued (quoted ; and & before it, the user may be empty)
+  cli(String.raw`${LOGIN}[^\n|;&]{0,300}?\s(?:-p|--password)(?:\s+|=)${V}`),
+  cli(String.raw`${LOGIN}[^\n|;&]{0,300}?\s-p${VG}`), // docker login -pVALUE glued
+  cli(String.raw`\bredis-cli\b[^\n|;&]{0,300}?\s(?:-a|--pass)(?:\s+|=)${V}`),
+  cli(String.raw`\bredis-cli\b[^\n|;&]{0,300}?\s-a${VG}`), // redis-cli -aVALUE glued
+  cli(String.raw`\b(?:mongosh|mongo|mongodump|mongorestore|mongoexport|mongoimport)\b[^\n|;&]{0,300}?\s(?:-p|--password)(?:\s+|=)${V}`),
+  cli(String.raw`\baws\s+configure\s+set\s+aws_(?:secret_access_key|session_token)\s+${V}`),
+  cli(String.raw`\bprintf\s+(?:--\s+)?(?:'[^'\n]*%s[^'\n]*'|"[^"\n]*%s[^"\n]*"|%s)\s+${VP}\s*\|[^\n;&]{0,300}?${STDIN_LOGIN}`), // printf "%s" VALUE | ... | docker login --password-stdin
+  cli(String.raw`--(?:password-stdin|with-token)\b[^\n|;&]{0,200}?<<<\s*${V}`), // ... --password-stdin <<< VALUE
+  cli(String.raw`<<<\s*${V}[^\n|;&]{0,200}?--(?:password-stdin|with-token)\b`), // ... <<< VALUE ... --password-stdin
+  cli(String.raw`\bhtpasswd\s+-[a-zA-Z]*b[a-zA-Z]*\s+\S+\s+\S+\s+${V}`), // htpasswd -b file user VALUE
+  cli(String.raw`\b(?:echo|printf)\s+(?:(?:-[neE]{1,3}|--)\s+)*${VP}\s*\|[^\n;&]{0,300}?${STDIN_LOGIN}`), // echo VALUE | ... | docker login --password-stdin
 ];
 
-/** `redis-cli AUTH VALUE` and `redis-cli AUTH user VALUE`. Groups: 1 the first word, 2 the second. */
-const REDIS_AUTH = /\bredis-cli\b[^\n|;&]{0,300}?\s(?:AUTH|auth)[ \t]+['"]?([^\s'"|;&]+)['"]?(?:[ \t]+['"]?([^\s'"|;&]+))?/g;
+/** `redis-cli AUTH VALUE` and `redis-cli AUTH user VALUE`. Groups 1 to 3: the first word, 4 to 6: the second. */
+const REDIS_AUTH = cli(String.raw`\bredis-cli\b[^\n|;&]{0,300}?\s(?:AUTH|auth)[ \t]+(?:"([^"\n]{1,200})"|'([^'\n]{1,200})'|([^\s'"|;&]+))(?:[ \t]+(?:"([^"\n]{1,200})"|'([^'\n]{1,200})'|([^\s'"|;&]+)))?`);
+
+/** A token as the whole user part of a web URL (`https://TOKEN@host/...`). Group 1 is the token. */
+const URL_TOKEN = /\bhttps?:\/\/([A-Za-z0-9_-]{20,})@/g;
 
 /** Ordinary words that follow a flag or AUTH in a sentence about a command ("never -p on the command line"). */
 const SENTENCE_WORDS = new Set([
@@ -161,12 +194,31 @@ function sentenceWord(value) {
 
 /**
  * A captured command-line value without the punctuation that closes what it stood in:
- * a backtick, a parenthesis, the comma or full stop of the sentence.
+ * a backtick, a parenthesis or bracket, the punctuation of the sentence.
  * @param {string} value
  * @returns {string}
  */
 function bareValue(value) {
-  return value.replace(/[`).,;]+$/, '');
+  return value.replace(/[`).,;!?:\]]+$/, '');
+}
+
+/**
+ * The capture group that matched, where it starts in the scanned text, and whether it
+ * stood in quotes.
+ * @param {RegExpMatchArray} m  a match of a regex with the `d` flag
+ * @param {number} from  first group to look at
+ * @param {number} to    last group to look at
+ * @returns {{ value: string, at: number, quoted: boolean } | null}
+ */
+function captured(m, from, to) {
+  for (let k = from; k <= to; k++) {
+    if (m[k] === undefined) continue;
+    const at = /** @type {RegExpIndicesArray} */ (m.indices)[k][0];
+    const before = (m.input ?? '')[at - 1] ?? '';
+    const quoted = (before === '"' || before === "'") && (m.input ?? '')[at + m[k].length] === before;
+    return { value: quoted ? m[k] : bareValue(m[k]), at, quoted };
+  }
+  return null;
 }
 
 /**
@@ -256,7 +308,8 @@ function envValueShape(value, key) {
   const v = value.trim();
   if (isPlaceholder(v) || looksLikePath(v)) return null;
   if (COMMON_VALUES.has(v.toLowerCase())) return null;
-  if (/^\d+(?:\.\d+)*$/.test(v)) return null; // ports, versions, counts
+  // ports, versions, counts; but six or more digits under PASSWORD, PIN, SECRET, TOKEN or KEY is a secret
+  if (/^\d+(?:\.\d+)*$/.test(v)) return /^\d{6,}$/.test(v) && /(?:PASSWORD|PASSWD|PASS|PWD|PIN|PASSCODE|SECRET|TOKEN|KEY)$/i.test(key) && !LOCATION_KEY.test(key) ? 'secret-key' : null;
   if (/^(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?$/i.test(v)) return null;
   if (ENV_SECRET_KEY.test(key) && !LOCATION_KEY.test(key)) return v.length >= 4 ? 'secret-key' : null;
   if (/:\/\/[^\s/:@'"]+:[^\s/@'"]+@/.test(v)) return 'shape';
@@ -338,6 +391,38 @@ function publicInRepo(projectDir, values, envFiles) {
 /** @type {Map<string, string[]>} */
 const envCache = new Map();
 
+/** One `.env` entry: group 1 the key, then the value in double quotes, single quotes, backticks or bare. */
+const ENV_ENTRY = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.-]*)[ \t]*[=:][ \t]*(?:"((?:\\[\s\S]|[^"\\]){0,8192})"|'([^']{0,8192})'|`([^`]{0,8192})`|([^\r\n]*))/gm;
+
+/**
+ * The key and value pairs of a `.env` text. A quoted value may span lines; it is given whole,
+ * as written and with its escapes resolved, and line by line.
+ * @param {string} text
+ * @returns {Array<[string, string]>}
+ */
+function envEntries(text) {
+  /** @type {Array<[string, string]>} */
+  const out = [];
+  for (const m of text.matchAll(ENV_ENTRY)) {
+    const key = m[1];
+    if (m[5] !== undefined) {
+      out.push([key, m[5].replace(/\s+#.*$/, '').trim()]);
+      continue;
+    }
+    const raw = m[2] ?? m[3] ?? m[4] ?? '';
+    /** @type {Set<string>} */
+    const forms = new Set([raw]);
+    if (m[2] !== undefined) forms.add(raw.replace(/\\([\s\S])/g, (_, c) => (c === 'n' ? '\n' : c === 'r' ? '\r' : c === 't' ? '\t' : c)));
+    for (const f of [...forms]) {
+      // a value over several lines (a key block, a certificate): each line counts too
+      const lines = f.split(/\r?\n|\\n/).map((l) => l.trim()).filter(Boolean);
+      if (lines.length > 1) for (const l of lines) forms.add(l);
+    }
+    for (const f of forms) out.push([key, f]);
+  }
+  return out;
+}
+
 /**
  * Values from the project's `.env*` and `.envrc` files, up to four folders down from the
  * store root (not example/sample/template files, at most 50 files).
@@ -360,14 +445,8 @@ export function envValues(projectDir) {
     } catch {
       continue;
     }
-    for (const line of text.split(/\r?\n/)) {
-      const m = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.-]*)\s*[=:]\s*(.*)$/.exec(line);
-      if (!m) continue;
-      let v = m[2].trim();
-      const q = /^(["'])((?:\\.|(?!\1).)*)\1/.exec(v); // quoted, maybe followed by a # comment
-      if (q) v = q[2];
-      else v = v.replace(/\s+#.*$/, '').trim();
-      const how = envValueShape(v, m[1]);
+    for (const [key, v] of envEntries(text)) {
+      const how = envValueShape(v, key);
       if (how === 'secret-key') secretKeyed.add(v);
       else if (how === 'shape') values.add(v);
       // a URL's password (and a credential in its query string) is a secret value of its own
@@ -449,28 +528,32 @@ function scan(text, projectDir) {
   }
   for (const re of CLI_CREDENTIALS) {
     for (const m of text.matchAll(re)) {
-      const v = bareValue(m[1] ?? '');
-      if (!v || isPlaceholder(v) || looksLikePath(v)) continue;
-      const at = m[0].lastIndexOf(m[1]);
+      const c = captured(m, 1, m.length - 1);
+      if (!c || !c.value || isPlaceholder(c.value) || looksLikePath(c.value)) continue;
       // prose about a flag ("never -p on the command line", "-p --username") has a space before
       // the word; a glued value, a `user:value` pair and a value piped to stdin are never prose
-      const spaced = /\s['"]?$/.test(m[0].slice(0, at)) && !/\||<<</.test(m[0]);
-      if (spaced && (sentenceWord(v) || v.startsWith('-'))) continue;
-      hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + at, length: v.length });
+      const spaced = /\s['"]?$/.test(text.slice(m.index ?? 0, c.at)) && !/\||<<</.test(m[0]);
+      if (spaced && !c.quoted && (sentenceWord(c.value) || c.value.startsWith('-'))) continue;
+      hits.push({ kind: 'secret assignment', index: c.at, length: c.value.length });
     }
   }
   for (const m of text.matchAll(REDIS_AUTH)) {
     // `AUTH VALUE` or `AUTH USER VALUE`. Both words count, since a sentence may go on after the
     // password; a word of the sentence itself ("auth is required") does not.
-    const first = bareValue(m[1]);
-    const second = bareValue(m[2] ?? '');
-    const secondAt = m[2] ? m[0].lastIndexOf(m[2]) : m[0].length;
-    const firstSkipped = !first || isPlaceholder(first) || sentenceWord(first);
-    if (!firstSkipped) hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + m[0].lastIndexOf(m[1], secondAt - 1), length: first.length });
-    if (!second || isPlaceholder(second) || sentenceWord(second)) continue;
-    // after a sentence word only a credential-looking word counts ("auth is required" is prose)
-    if (first && sentenceWord(first) && !strongWord(second)) continue;
-    hits.push({ kind: 'secret assignment', index: (m.index ?? 0) + secondAt, length: second.length });
+    const first = captured(m, 1, 3);
+    const second = captured(m, 4, 6);
+    if (!first || (!first.quoted && first.value.startsWith('-'))) continue; // AUTH --help
+    const prose = !first.quoted && sentenceWord(first.value);
+    if (first.value && !prose && !isPlaceholder(first.value)) hits.push({ kind: 'secret assignment', index: first.at, length: first.value.length });
+    if (!second || !second.value || isPlaceholder(second.value) || (!second.quoted && (sentenceWord(second.value) || second.value.startsWith('-')))) continue;
+    // after a sentence word only a credential-looking word counts: "auth is required" and
+    // "AUTH on redis-prod-01" are prose
+    if (prose && !second.quoted && (!strongWord(second.value) || /^[a-z0-9]+(?:[-.][a-z0-9]+)+$/.test(second.value))) continue;
+    hits.push({ kind: 'secret assignment', index: second.at, length: second.value.length });
+  }
+  for (const m of text.matchAll(URL_TOKEN)) {
+    if (!strongWord(m[1]) || lookalike(m[1])) continue;
+    hits.push({ kind: 'token pattern', index: (m.index ?? 0) + m[0].indexOf(m[1]), length: m[1].length });
   }
   for (const m of text.matchAll(COLON_PAIR)) {
     if (!SECRET_KEY.test(m[1]) || LOCATION_KEY.test(m[1]) || /^https?$/i.test(m[1])) continue;
@@ -545,6 +628,13 @@ function scan(text, projectDir) {
 export function redact(text, projectDir, source = '') {
   if (!text) return text;
   const hits = findSecrets(text, projectDir);
+  // a value found by its position (after a flag, piped to a login) is a secret wherever else
+  // the same text repeats it
+  for (const h of [...hits]) {
+    if (h.kind !== 'secret assignment' || h.length < 6) continue;
+    const value = text.slice(h.index, h.index + h.length);
+    for (let i = text.indexOf(value); i !== -1; i = text.indexOf(value, i + value.length)) if (i !== h.index) hits.push({ kind: h.kind, index: i, length: value.length });
+  }
   for (const h of source ? findSecrets(source, projectDir) : []) {
     const value = source.slice(h.index, h.index + h.length);
     for (let i = text.indexOf(value); i !== -1; i = text.indexOf(value, i + value.length)) hits.push({ kind: h.kind, index: i, length: value.length });

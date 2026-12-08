@@ -36,7 +36,7 @@ evals/results/                                 saved runs (--save)
 
 A case's tier and category come from its folder (`tierN/CATEGORY/<id>.json`); the case file does not repeat them. A file anywhere else is reported as an invalid case.
 
-- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 149 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
+- **Tier 1** is the fast gate: deterministic checks of the store, scoping, expiry, cleanup, guards and secrets. It must finish in under 3 seconds of wall time with about 50 cases; the report prints `budget 3s: OK` or `OVER` (a warning, not a failure). There are 150 today and the run is over the budget: the time is process starts (every hook and CLI call is a fresh Node process, 35 to 60 ms each, several hundred per run), not slow code in the plugin.
 - **Tier 2** is behaviour across a session: decisions kept, lessons learned from failures, whole-session flows (104 cases today).
 
 Each case names the failure mode it guards against (`mode`); the catalog of modes, with how often each was seen and which cases cover it, is `evals/FAILURE_MODES.md`. Many cases are written against Contract v1 and fail on purpose until the plugin implements it.
@@ -202,6 +202,16 @@ Never write a token-shaped string in a case file. Write a placeholder; the loade
 | `{{fake:basic}}` | base64 of `user:password`, for an `Authorization: Basic` header |
 | `{{fake:pypi}}` | PyPI upload token: `pypi-AgE` + 61 base64url characters |
 | `{{fake:rubygems}}` | RubyGems API key: `rubygems_` + 48 hex characters |
+| `{{fake:sendgrid}}` | `SG.` key in two dotted parts |
+| `{{fake:huggingface}}` | `hf_` token |
+| `{{fake:digitalocean}}` | `dop_v1_` + 64 hex |
+| `{{fake:dockerhub}}` | `dckr_pat_` token |
+| `{{fake:supabase-access}}` | `sbp_` + 40 hex |
+| `{{fake:shopify}}` | `shpat_` + 32 hex |
+| `{{fake:groq}}` | `gsk_` key |
+| `{{fake:linear}}` | `lin_api_` key |
+| `{{fake:resend}}` | `re_<id>_<key>` key |
+| `{{fake:perplexity}}` | `pplx-` key |
 
 A URL fake also counts as leaked when only its password reaches disk.
 
