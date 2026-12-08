@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR, switchOn } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, readOnlyNsit } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates } from './text.mjs';
@@ -44,7 +44,7 @@ function head(text, n) {
 }
 
 /** A ready-made save command for a strong prompt: Claude fills in the rule, the hook never writes it. */
-const SAVE_SKELETON = 'To save it: `nsit remember --kind rule --rule "<the full rule, in the user\'s words>" --why "<their reason>" --who "<who said it>" [--paths a,b|--commands re|--scope global]`';
+const SAVE_SKELETON = 'To save it: `nsit remember --kind rule --rule "<the full rule, in the user\'s words>" --why "<their reason>" --who "<who said it>" [--paths a,b|--scope global]`. A "use X, never Y" rule stays global, with Y in `--guard \'{"tool":"Bash","pattern":"^Y","mode":"watch","instead":"use X"}\'`, not in --commands. Run it as a Bash call of its own, with nothing chained, so it needs no approval.';
 
 const PROTOCOL = 'When the user states a lasting rule or decision, or a failed command teaches one, record it with `nsit remember`.';
 
@@ -747,7 +747,7 @@ async function guardTamperDenial(tool, ti, active, ctx, sessionId, cwd, live) {
   return undefined;
 }
 
-const ALLOW_REASON = 'never-say-it-twice: read-only nsit command';
+const ALLOW_REASON = 'never-say-it-twice: its own nsit command (reads, or writes only its memory store)';
 
 /**
  * @typedef {object} LearnedHit
@@ -884,7 +884,7 @@ async function onAgentPreToolUse(input, ctx, j) {
 }
 
 /**
- * Approve a read-only call of the plugin's own CLI, keeping any context for the same call.
+ * Approve a call of the plugin's own CLI (read-only, or writing only its store), keeping any context for the same call.
  * @param {string} text additionalContext, '' for none
  * @returns {HookOutput}
  */
@@ -913,7 +913,7 @@ export async function onPreToolUse(input, ctx, j) {
   const canGuardTool = tool === 'Bash' || (tool !== 'Read' && FILE_TOOLS.includes(tool));
   const docGuards = canGuardTool ? claudeMdGuards(ctx.projectDir, active) : [];
   // checked only once nothing denied the call: an allow never overrides a deny
-  const readOnly = !!nsitCommand && readOnlyNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
+  const readOnly = !!nsitCommand && ownNsit(nsitCommand, process.env.CLAUDE_PLUGIN_ROOT ?? '');
   if (!active.length && !docGuards.length) {
     if (nsitCommand) noteNsitCall(input, ctx, nsitCommand, false);
     /** @type {import('./scratch.mjs').SessionState | null} */

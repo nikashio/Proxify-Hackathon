@@ -17,7 +17,7 @@ It is plain Node.js with no dependencies and makes no network calls.
 
 ## Install
 
-It needs Claude Code and Node.js on the `PATH`. It was built and tested on Node 22 and uses only built-in modules.
+It needs Claude Code and Node.js 18 or later on the `PATH`. It uses only built-in modules, and the full test suite passes on Node 18.20 and Node 22. Without Node, every hook exits quietly, so Claude Code keeps working, and the first message of a session says the plugin is off and why.
 
 From this repository's marketplace, inside Claude Code:
 
@@ -34,7 +34,7 @@ claude --plugin-dir /full/path/to/this-repo/solution
 
 `./try-plugin <project folder>` does the same with your personal setup left out, which is the closest to how a new user gets it.
 
-There is nothing to configure. The plugin adds a `memory` skill, a `nsit` command for Claude to call, three slash commands for you (`/never-say-it-twice:review`, `/never-say-it-twice:status`, `/never-say-it-twice:why`), and hooks on SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd. Claude's read-only `nsit` calls (`find`, `list`, `show`, `proposals`, `history`, `lint`, `status`, `context`) run without a permission prompt; a save still asks once.
+There is nothing to configure. The plugin adds a `memory` skill, a `nsit` command for Claude to call, three slash commands for you (`/never-say-it-twice:review`, `/never-say-it-twice:status`, `/never-say-it-twice:why`), and hooks on SessionStart, SubagentStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop and SessionEnd. Claude's own `nsit` calls run without a permission prompt: the read-only ones (`find`, `list`, `show`, `proposals`, `history`, `lint`, `status`, `context`) and the two that write only the plugin's memory store (`remember`, `retire`). So saving a rule never waits on someone approving a prompt.
 
 Three optional switches, all off the default path, and one setting. Set them as environment variables, or in Claude Code's `/config` (the plugin's options); an environment variable wins.
 
@@ -178,7 +178,7 @@ Beyond the six core jobs, the plugin ships:
 - **Multi-ecosystem dependency and rename anchors:** `dep:<pkg>@<major>` anchors check manifests across Node (`package.json`), Python (`pyproject.toml`, `requirements*.txt`, `Pipfile`), Go (`go.mod`), Rust (`Cargo.toml`), Ruby (`Gemfile`), and PHP (`composer.json`). Missing file anchors trace git renames to report the new path.
 - **Worktree and monorepo awareness:** Subfolder sessions resolve to the repository root store; linked git worktrees share the main checkout's `.claude/memory.local/` tier, read branch-tracked rules first with fallback to uncommitted rules in the main checkout, keep tracked shared writes in the worktree for PRs (never mutating `main`'s files from a branch), and route shared writes to the main checkout when git ignores `.claude/memory/` while naming the ignore rule.
 - **Self-tamper protection for guards:** PreToolUse blocks Claude from editing or deleting an active guarded memory (in any letter case on a case-insensitive disk), from writing a second memory file that claims its id, and from retiring it (`nsit retire`) or replacing it via `--supersedes` with a dropped or weaker guard, unless the user's own prompt asks to lift that rule.
-- **No permission prompts for its own reads:** PreToolUse approves a Bash call made only of this plugin's read-only `nsit` subcommands (bare `nsit` or its own `bin/nsit` spelled exactly, with no `..` or `.` segment, chained with `&&`, `||` or `;`), after every guard has had its say. Anything with a redirect, pipe, substitution, `$` expansion, env prefix, wrapper or a writing subcommand keeps the normal permission flow.
+- **No permission prompts for its own calls:** PreToolUse approves a Bash call made only of this plugin's `nsit` subcommands that read or write only its memory store (`remember`, `retire`): bare `nsit` or its own `bin/nsit` spelled exactly, with no `..` or `.` segment, chained with `&&`, `||` or `;`. It does this only after every check has had its say: the secret guard, the guarded-memory check and guard blocks all deny first, and `nsit remember` itself still refuses a secret, a near duplicate or a contradiction. Anything with a redirect, pipe, substitution, a `$` or backtick outside one single-quoted word, an env prefix or a wrapper keeps the normal permission flow.
 - **Slash commands that call the CLI:** `/never-say-it-twice:review` walks you through waiting proposals and stale memories (keep, edit or drop, nothing changes without your answer), `/never-say-it-twice:status` shows `nsit status`, and `/never-say-it-twice:why` explains with `nsit context` what would fire for a file, a command or a phrase, using the same matchers as the hooks and writing nothing. Each pre-approves only the `nsit` calls it needs, and every notice about waiting proposals points at the review command.
 - **Offline replay benchmark with secret kill switch:** `evals/` replays 257 train and holdout cases directly against the real hooks and CLI in seconds with zero model calls, failing the entire suite if any generated fake secret reaches disk or context, then runs a fuzz test of the learned files (a fixed sample in the suite, every secret in every position with `--full`).
 

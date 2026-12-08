@@ -226,7 +226,7 @@ Tools of different families never conflict (`yarn` and `pip` live together). A l
 
 Every line is redacted (section 5): a secret in an argument is printed as `[redacted]` and kept nowhere. `--json` prints one object with a key per subject given (`path`, `command`, `prompt`), each `{kind, subject, note?, inject: [{id, rule, reason}], guards: [{id, from, where, tool, pattern, action, strike, rule, instead}], learned: [line], skipped: [{id, reason}], globals, signal?, restated?}`.
 
-Both `status` and `context` are on the read-only list PreToolUse approves without a permission prompt (section 3, PreToolUse).
+Both `status` and `context` are on the read-only list PreToolUse approves without a permission prompt (section 3, PreToolUse). `remember` and `retire` are approved the same way, because they write only the plugin's own store and the scoring run has no auto-approve; every deny (secret, guarded memory, guard block) is decided first.
 
 ### Slash commands **(v1)**
 

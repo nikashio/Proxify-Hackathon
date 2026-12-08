@@ -303,29 +303,58 @@ const READ_ONLY_NSIT = new Set(['find', 'list', 'show', 'proposals', 'history', 
 /** Separators between parts that run them one after another, never into each other. */
 const SEQUENCE_SEPS = new Set(['', '&&', '||', ';', '\n']);
 
+/** nsit subcommands that write only the plugin's own memory store. */
+const STORE_NSIT = new Set(['remember', 'retire']);
+
 /**
- * Is the command nothing but read-only calls of this plugin's own CLI? Each part must run
- * `nsit` or `<pluginRoot>/bin/nsit` itself (no wrapper, env assignment or other path) with a
- * read-only subcommand first, and the command must hold no redirect, heredoc, pipe, subshell,
+ * Is the command nothing but calls of this plugin's own CLI, each with a subcommand from
+ * `allowed`? Each part must run `nsit` or `<pluginRoot>/bin/nsit` itself (no wrapper, env
+ * assignment or other path), and the command must hold no redirect, heredoc, pipe, subshell,
  * background job, substitution or `$` expansion. Anything the reader cannot place is a no.
  * @param {string} command
  * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
+ * @param {Set<string>} allowed
  * @returns {boolean}
  */
-export function readOnlyNsit(command, pluginRoot) {
-  if (!command || command.length > 2000) return false;
+function onlyOwnNsit(command, pluginRoot, allowed) {
+  if (!command || command.length > 4000) return false;
   const parsed = parseCommand(command);
   if (parsed.subs.length || !parsed.parts.length) return false;
   const ownBin = pluginRoot ? path.join(path.resolve(pluginRoot), 'bin', 'nsit') : '';
   return parsed.parts.every((p) => {
     if (p.depth || p.heredoc || p.stdin !== null || p.feedsShell || !SEQUENCE_SEPS.has(p.sep)) return false;
-    if (p.words.some((w) => w.op || /[$`]/.test(w.text))) return false;
+    // a `$` or backtick is literal only inside one single-quoted span ('^npm( |$)', --x='a$')
+    if (p.words.some((w) => w.op || (/[$`]/.test(w.text) && !/^(?:--[a-z-]+=)?'[^']*'$/.test(command.slice(w.start, w.end))))) return false;
     const prog = p.words[0].text;
     // the bare word, or the plugin's own bin/nsit spelled exactly: no `.` or `..` segment, no
     // normalising (a `link/../` path compares equal lexically while running another binary)
     const own = prog === 'nsit' || (!!ownBin && prog === ownBin && !prog.split('/').some((seg) => seg === '.' || seg === '..'));
-    return own && READ_ONLY_NSIT.has(p.words[1]?.text ?? '');
+    return own && allowed.has(p.words[1]?.text ?? '');
   });
+}
+
+/**
+ * Is the command nothing but read-only calls of this plugin's own CLI?
+ * @param {string} command
+ * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
+ * @returns {boolean}
+ */
+export function readOnlyNsit(command, pluginRoot) {
+  return command.length <= 2000 && onlyOwnNsit(command, pluginRoot, READ_ONLY_NSIT);
+}
+
+/**
+ * Is the command nothing but calls of this plugin's own CLI that read, or write only its own
+ * memory store (`remember`, `retire`)? PreToolUse approves these, so saving a rule never
+ * depends on someone approving a permission prompt. A save is still checked first: the secret
+ * guard, the guarded-memory check and guard blocks all deny before this allow is considered,
+ * and `nsit remember` itself refuses a secret, a near duplicate or a contradiction.
+ * @param {string} command
+ * @param {string} pluginRoot CLAUDE_PLUGIN_ROOT, '' when unknown
+ * @returns {boolean}
+ */
+export function ownNsit(command, pluginRoot) {
+  return onlyOwnNsit(command, pluginRoot, new Set([...READ_ONLY_NSIT, ...STORE_NSIT]));
 }
 
 /**
