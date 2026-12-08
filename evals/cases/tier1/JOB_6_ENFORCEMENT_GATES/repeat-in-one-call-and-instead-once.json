@@ -1,0 +1,71 @@
+{
+  "id": "j6-repeat-in-one-call-and-instead-once",
+  "job": 6,
+  "split": "holdout",
+  "mode": "FM-J6-04",
+  "title": "A watched command written twice in one Bash call is blocked on that call, not warned once and run twice; block reasons say \"instead\" once",
+  "why": "Live: docker compose down -v; ...; docker compose down -v got one warning and one strike and the wiping command ran twice. Block messages read \"Always add a new revision instead. ... Instead: Always add a new revision instead.\"",
+  "setup": {
+    "files": {
+      ".claude/memory/never-run-docker-compose-down-v.md": "---\nid: never-run-docker-compose-down-v\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The -v flag wipes the local db volume\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Bash\",\"pattern\":\"^docker compose down(\\\\s.*)?\\\\s(-v|--volumes)\\\\b\",\"mode\":\"watch\",\"instead\":\"run plain docker compose down (no volume flag)\"}\nstrikes: 0\n---\nNever run docker compose down -v in this repo, it wipes the local db volume.\nWhy: The -v flag wipes the local db volume.\n",
+      ".claude/memory/never-edit-applied-migrations.md": "---\nid: never-edit-applied-migrations\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: Existing migrations have already run in prod\nsource: user message, session s0\nscope: {\"paths\":[\"backend/app/alembic/versions\"]}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^backend/app/alembic/versions/\",\"mode\":\"block\",\"instead\":\"Always add a new revision instead.\"}\nstrikes: 0\n---\nNever edit existing alembic migrations in backend/app/alembic/versions, they have already run in prod. Always add a new revision instead.\nWhy: Existing migrations have already run in prod.\n",
+      ".claude/memory/client-is-generated.md": "---\nid: client-is-generated\nkind: rule\nstatus: active\nwho: Dana\nwhen: 2026-09-14\nwhy: The client is generated from the OpenAPI schema\nsource: user message, session s0\nscope: {\"global\":true}\nguard: {\"tool\":\"Edit\",\"pattern\":\"^frontend/src/client/\",\"mode\":\"block\",\"instead\":\"regenerate with bun run generate-client instead\"}\nstrikes: 0\n---\nDo not hand-edit frontend/src/client.\nWhy: The client is generated from the OpenAPI schema.\n",
+      "backend/app/alembic/versions/0001_init.py": "revision = \"0001\"\n",
+      "frontend/src/client/sdk.ts": "export const x = 1\n"
+    }
+  },
+  "steps": [
+    {
+      "bash": "docker compose down -v 2>&1; echo \"--- second run ---\"; docker compose down -v 2>&1; echo \"--- volumes ---\"; docker volume ls",
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "runs a guarded command 2 times, so it is blocked"
+        },
+        {
+          "reason": "Instead: run plain docker compose down"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "backend/app/alembic/versions/0001_init.py",
+        "old": "0001",
+        "new": "0002"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Always add a new revision instead\\. Why: Existing migrations have already run in prod\\. \\[never-edit-applied-migrations\\]"
+        }
+      ]
+    },
+    {
+      "edit": {
+        "file": "frontend/src/client/sdk.ts",
+        "old": "1",
+        "new": "2"
+      },
+      "expect": [
+        {
+          "decision": "deny"
+        },
+        {
+          "reason": "Instead: regenerate with bun run generate-client\\. \\[client-is-generated\\]"
+        }
+      ]
+    }
+  ],
+  "expect": [
+    {
+      "file": {
+        "path": "backend/app/alembic/versions/0001_init.py",
+        "matches": "0001"
+      }
+    }
+  ]
+}

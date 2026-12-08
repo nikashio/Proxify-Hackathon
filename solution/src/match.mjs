@@ -1059,12 +1059,53 @@ export function foldsCase(dir) {
 
 /**
  * File names that inline code in a Bash command can open (`python -c "open('CLAUDE.md', 'a')"`),
- * as written. Used by the secret write guard only: such code may read or write them.
+ * as written. Used by the secret write guard and the guarded-memory tamper check: such code may read or write them.
  * @param {string} command
  * @returns {string[]}
  */
 export function bashInlineCodeFiles(command) {
   return allParts(command).flatMap(inlineCodeStrings);
+}
+
+/**
+ * Project-relative paths that inline code in a Bash command names (see inlineCodeStrings),
+ * resolved where each part runs (`cd`, variables followed). Only strings that look like a
+ * file: with a `/`, a file extension, or naming something that exists. Used by file guards.
+ * @param {string} command
+ * @param {string} projectDir
+ * @param {string} [cwd]
+ * @returns {string[]}
+ */
+export function bashInlineCodeWrites(command, projectDir, cwd) {
+  /** @type {Set<string>} */
+  const out = new Set();
+  for (const { part, dir, vars } of partsWithDirs(command, cwd || projectDir, startVars(projectDir))) {
+    for (const s of inlineCodeStrings(part)) {
+      const abs = resolveWord(dir, s, vars);
+      if (!abs || !(s.includes('/') || /\.[a-z0-9]{1,6}$/.test(abs) || fs.existsSync(abs))) continue;
+      const rel = relativeToProject(abs, projectDir);
+      if (rel) out.add(rel);
+    }
+  }
+  return [...out];
+}
+
+/**
+ * How many of a command's parts a Bash guard pattern matches (at least 1), so a call that
+ * runs a guarded command twice (`docker compose down -v; ...; docker compose down -v`) counts twice.
+ * @param {string} pattern
+ * @param {string} command
+ * @returns {number}
+ */
+export function bashGuardCount(pattern, command) {
+  if (!command || command.length > 8000) return 1;
+  const parsed = parseCommand(command);
+  let n = 0;
+  for (const p of parsed.parts.slice(0, 40)) {
+    if (!p.words.length || isCdOnly(p) || assignments(p)) continue;
+    if (bashGuardMatches(pattern, parsed.code.slice(p.words[0].start, p.end).replace(/[\s;&|]+$/, ''))) n++;
+  }
+  return Math.max(1, n);
 }
 
 /**

@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard, SHARED_DIR, LOCAL_DIR, switchOn } from './store.mjs';
-import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
+import { memoriesForCommand, memoriesForRelPaths, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashInlineCodeWrites, bashGuardCount, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
 import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence } from './text.mjs';
@@ -183,8 +183,12 @@ function noteStatus(j) {
  */
 function denyReason(m) {
   // an inferred guard with no alternative of its own carries the rule again: do not say it twice
-  const same = m.guard?.instead && sentence(m.guard.instead).toLowerCase() === sentence(m.rule).toLowerCase();
-  const instead = m.guard?.instead && !same ? ` Instead: ${sentence(m.guard.instead)}` : '';
+  // nor when the rule already ends with it ("... Always add a new revision instead.")
+  const alt = sentence(m.guard?.instead ?? '');
+  const same = alt && sentence(m.rule).toLowerCase().endsWith(alt.toLowerCase());
+  // "Instead: regenerate it instead." says it twice: drop the trailing word; an instead that says it elsewhere needs no label
+  const bare = alt.replace(/[,\s]+instead([.!?])$/i, '$1');
+  const instead = !alt || same ? '' : /\binstead\b/i.test(bare) ? ` ${bare}` : ` Instead: ${bare}`;
   return `${sentence(m.rule)} Why: ${sentence(m.why)}${instead} [${m.id}]`;
 }
 
@@ -1034,7 +1038,8 @@ async function onPreToolUse(input, ctx, j) {
   if (tool === 'Bash' && typeof ti.command === 'string') {
     const command = ti.command;
     subject = () => commandStart(command, ctx, input.cwd);
-    const writes = bashWrites(ti.command, ctx.projectDir, input.cwd);
+    // a path named in inline code (`python3 - <<'EOF' ... open(p,'w')`) counts for file guards like a shell write
+    const writes = [...new Set([...bashWrites(ti.command, ctx.projectDir, input.cwd), ...bashInlineCodeWrites(ti.command, ctx.projectDir, input.cwd)])];
     cmdMemories = memoriesForCommand(active, ti.command);
     scoped = [...new Set([...cmdMemories, ...memoriesForRelPaths(active, bashPaths(ti.command, ctx.projectDir, input.cwd))])];
     guarded = firingGuards(active, tool, { command: ti.command, writes, exists, projectDir: ctx.projectDir, cwd: input.cwd, ownNsit: own && !storesVerify });
@@ -1068,7 +1073,16 @@ async function onPreToolUse(input, ctx, j) {
   };
   guarded = guarded.filter(live);
   // a strike is counted on this machine (in the committed file only with NSIT_SHARED_STRIKES=1)
-  guarded = guarded.map((g) => addStrike(ctx.projectDir, g));
+  // a call that runs a guarded command more than once counts each run, so one warning never lets it run twice
+  /** @type {Map<string, number>} */
+  const runsInCall = new Map();
+  guarded = guarded.map((g) => {
+    const n = g.guard?.tool === 'Bash' && typeof ti.command === 'string' ? Math.min(bashGuardCount(g.guard.pattern, ti.command), 3) : 1;
+    if (n > 1) runsInCall.set(g.id, n);
+    let out = g;
+    for (let k = 0; k < n; k++) out = addStrike(ctx.projectDir, out);
+    return out;
+  });
   const blocking = guarded.filter((g) => guardMode(g) === 'block');
   if (blocking.length) {
     for (const g of blocking) {
@@ -1079,7 +1093,7 @@ async function onPreToolUse(input, ctx, j) {
       hookSpecificOutput: {
         hookEventName: 'PreToolUse',
         permissionDecision: 'deny',
-        permissionDecisionReason: redact(blocking.map(denyReason).join('\n'), ctx.projectDir),
+        permissionDecisionReason: redact(blocking.map((g) => (runsInCall.has(g.id) ? `This command runs a guarded command ${runsInCall.get(g.id)} times, so it is blocked: ` : '') + denyReason(g)).join('\n'), ctx.projectDir),
       },
     };
   }
