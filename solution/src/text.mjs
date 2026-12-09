@@ -1133,6 +1133,43 @@ export function hiddenCannotRun(command, output) {
   return !LOOKERS.has(first);
 }
 
+/** A test runner's own summary saying tests failed: vitest/jest, pytest, mocha, cargo, go, and the package manager's closing line. */
+const TESTS_FAILED = [
+  /^\s*(?:Tests?|Test Files|Test Suites|Suites)\b:?\s+(?:\d+ \w+\s*[,|]\s*)*[1-9]\d* failed\b/,
+  /^=+ .*\b[1-9]\d* (?:failed|errors?)\b.* in [\d.]+m?s\b.*=+$/,
+  /^[1-9]\d* failed\b.* in [\d.]+m?s\b/,
+  /^\s*[1-9]\d* failing\s*$/,
+  /^test result: FAILED\b/,
+  /^(?:--- FAIL: |FAIL\t|FAIL$)/,
+  /\bELIFECYCLE\b.*\bTest failed\b|\bERR_PNPM_RECURSIVE_RUN_FIRST_FAIL\b|\bnpm (?:ERR!|error) Test failed\b/,
+];
+
+/**
+ * The line of a test run's output that says tests failed (`Tests  152 failed | 3 passed (155)`), or null.
+ * @param {string} output
+ * @returns {string | null}
+ */
+export function testsFailedLine(output) {
+  const lines = (output || '').slice(-8000).split(/\r?\n/);
+  return lines.find((l) => TESTS_FAILED.some((re) => re.test(l)))?.trim() ?? null;
+}
+
+/**
+ * A test run that "worked" only because its exit code was piped away or printed by a closing
+ * echo (`pnpm test 2>&1 | tail -40` ending in "Tests  152 failed"): a failure all the same, so
+ * the changed command that makes the tests pass can become a lesson. A looker (grep, cat, tail)
+ * that prints such a summary from a log found it; it did not fail.
+ * @param {string} command
+ * @param {string} output
+ * @returns {boolean}
+ */
+export function hiddenTestFailure(command, output) {
+  const cmd = (command || '').trimEnd();
+  if (cmd.length > 4000 || (!EXIT_HIDDEN.test(cmd) && !ECHOES_EXIT.test(cmd))) return false;
+  const first = (/^\s*(?:[A-Za-z_]\w*=\S*\s+)*\(?\s*([^\s|;&()]+)/.exec(cmd)?.[1] ?? '').replace(/^.*\//, '');
+  return !LOOKERS.has(first) && testsFailedLine(output) !== null;
+}
+
 /**
  * A command that worked only through its fallback (`python x.py --help 2>&1 || python3 x.py --help`):
  * one `A || B`, and the first line A could print (of stdout or of stderr) says A could not run and

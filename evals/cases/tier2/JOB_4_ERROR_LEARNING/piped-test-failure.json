@@ -1,0 +1,23 @@
+{
+  "id": "j4-piped-test-failure",
+  "job": 4,
+  "split": "train",
+  "mode": "FM-J4-01",
+  "title": "A test run whose exit code is piped away (pnpm test 2>&1 | tail -40) and whose runner summary says tests failed is a failure, so the changed command that makes them pass gets a lesson check; the same command passing on a rerun, and a grep of an old log that shows a failed summary, are not lessons",
+  "why": "Demo recording on a real Vite + Vitest repo: on Node 25 the frontend tests fail with 152 failures until NODE_OPTIONS=--no-experimental-webstorage is set. Claude ran `pnpm test 2>&1 | tail -40`, so the exit code was 0, nothing was recorded, and the working command was never offered as a lesson in 2 of 2 takes.",
+  "setup": {
+    "files": {
+      "package.json": "{\"name\":\"x\",\"scripts\":{\"test\":\"vitest run\"}}\n",
+      "logs/ci.log": "Tests  3 failed | 9 passed (12)\n"
+    },
+    "git": []
+  },
+  "steps": [
+    {"session": "s1", "bash": "pnpm test 2>&1 | tail -40", "result": {"ok": " FAIL  src/lib/store.test.ts\nTypeError: localStorage.getItem is not a function\n Test Files  40 failed (40)\n      Tests  152 failed (152)\n ELIFECYCLE  Test failed. See above for more details."}},
+    {"session": "s1", "bash": "NODE_OPTIONS=--no-experimental-webstorage pnpm test 2>&1 | tail -40", "result": {"ok": " Test Files  40 passed (40)\n      Tests  152 passed (152)"}, "expect": [{"context": "Lesson check"}]},
+    {"session": "s2", "bash": "pytest -q 2>&1 | tail -3", "result": {"ok": "FAILED tests/test_a.py::test_flaky\n1 failed, 6 passed in 0.40s"}},
+    {"session": "s2", "bash": "pytest -q 2>&1 | tail -3", "result": {"ok": "7 passed in 0.38s"}, "expect": [{"noContext": "Lesson check"}]},
+    {"session": "s3", "bash": "grep -n failed logs/ci.log | tail -5", "result": {"ok": "1:Tests  3 failed | 9 passed (12)"}},
+    {"session": "s3", "bash": "grep -n passed logs/ci.log | tail -5", "result": {"ok": "1:Tests  3 failed | 9 passed (12)"}, "expect": [{"noContext": "Lesson check"}]}
+  ]
+}

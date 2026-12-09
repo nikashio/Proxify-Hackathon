@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, globMatch, bashDirs, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashInlineCodeWrites, bashGuardCount, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, fallbackCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence, relatedScore } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, hiddenTestFailure, testsFailedLine, fallbackCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence, relatedScore } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -1306,12 +1306,14 @@ function onPostToolUse(input, ctx, j) {
   // A printed 1 that is an answer (a diff that found differences, a search that found nothing) is not a break.
   // `ruff check src 2>&1 | tail -20` exits 0 while the shell says "command not found: ruff"
   const cannotRun = !hidden && hiddenCannotRun(command, output);
-  const echoed = hidden || cannotRun ? null : echoedFailure(command, response && typeof response === 'object' && !Array.isArray(response) && typeof response.stdout === 'string' ? response.stdout : output);
+  // `pnpm test 2>&1 | tail -40` exits 0 while the runner says "Tests  152 failed"
+  const testsFailed = !hidden && !cannotRun && hiddenTestFailure(command, output);
+  const echoed = hidden || cannotRun || testsFailed ? null : echoedFailure(command, response && typeof response === 'object' && !Array.isArray(response) && typeof response.stdout === 'string' ? response.stdout : output);
   const echoedError = echoed ? `Exit code ${echoed.code}\n${output}` : '';
-  if (hidden || cannotRun || (echoed && !comparisonOnly(echoed.command, echoedError) && !exploratoryFailure(echoed.command, echoedError))) {
+  if (hidden || cannotRun || testsFailed || (echoed && !comparisonOnly(echoed.command, echoedError) && !exploratoryFailure(echoed.command, echoedError))) {
     // `npm run check-data 2>&1 | tail -40` exits 0 while saying "Missing script": a failure whose
     // exit code was piped away, so the command that does the job next can still become a lesson
-    const telling = hidden ? wrongName : (/** @type {string} */ l) => /\b(?:error|not found|no such|cannot|can't|unable|failed|missing)\b/i.test(l);
+    const telling = hidden ? wrongName : testsFailed ? (/** @type {string} */ l) => testsFailedLine(l) !== null : (/** @type {string} */ l) => /\b(?:error|not found|no such|cannot|can't|unable|failed|missing)\b/i.test(l);
     const said = clip(redact(head((output.split(/\r?\n/).find((l) => telling(l)) ?? '').trim(), 60), ctx.projectDir, command.slice(0, 8192)), 60);
     state.failures.push({ seq: state.seq, command: clip(safeCommand, 500), error: said, ...(hidden || wrongName(output) ? { wrongName: true } : {}) });
     saveState(ctx.dataDir, input.session_id, state);
