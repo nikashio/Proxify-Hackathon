@@ -4,6 +4,8 @@ Project memory for Claude Code. Say a rule once: the plugin keeps it with who, w
 
 Plain Node.js, no dependencies, nothing to configure.
 
+Demo video (2:53, all six jobs on a real project): https://youtu.be/R1vdYWOw56Q
+
 ## How it works
 
 ```
