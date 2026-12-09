@@ -926,6 +926,24 @@ export function stripHeredocs(command) {
 }
 
 /**
+ * The words without their redirections (`2>&1`, `> $LOG`, `>>out.txt`, `< in`): where the output
+ * goes says nothing about the work, so `pnpm test > $L 2>&1` is still `pnpm test`.
+ * @param {string[]} words
+ * @returns {string[]}
+ */
+function dropRedirects(words) {
+  /** @type {string[]} */
+  const out = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+    if (/^(?:\d*|&)(?:>>?|<)$/.test(w)) { i++; continue; } // `>` then its target
+    if (/^(?:\d*|&)(?:>>?|<)/.test(w)) continue; // `2>&1`, `>out.txt`, `&>log`
+    out.push(w);
+  }
+  return out;
+}
+
+/**
  * The parts of a command that do the work: `commandParts` without heredoc bodies or the output
  * filters behind a pipe (`| head -40`), which say nothing about what failed or what fixed it.
  * @param {string} command
@@ -938,7 +956,7 @@ function mainParts(command) {
   const plain = stripHeredocs(command).replace(/"(?:[^"\\]|\\[\s\S])*"|'[^']*'/g, (q) => q.replace(/[|;&\n]/g, ' '));
   for (const segment of plain.split(/&&|\|\||;|\n/)) {
     segment.split('|').forEach((stage, i) => {
-      const words = commandParts(stage)[0] ?? [];
+      const words = dropRedirects(commandParts(stage)[0] ?? []);
       if (words.length && !(i > 0 && OUTPUT_FILTERS.has(words[0]))) out.push(words);
     });
   }
@@ -1143,6 +1161,25 @@ const TESTS_FAILED = [
   /^(?:--- FAIL: |FAIL\t|FAIL$)/,
   /\bELIFECYCLE\b.*\bTest failed\b|\bERR_PNPM_RECURSIVE_RUN_FIRST_FAIL\b|\bnpm (?:ERR!|error) Test failed\b/,
 ];
+
+/** A test runner's own summary saying the run passed: vitest/jest, pytest, mocha, cargo, go. */
+const TESTS_PASSED = [
+  /^\s*(?:Tests?|Test Files|Test Suites|Suites)\b:?\s+(?:\d+ (?:passed|skipped|todo|total)\s*[,|(]?\s*)*\d+ passed\b/,
+  /^=*\s*\d+ passed\b(?!.*\bfailed\b).* in [\d.]+m?s\b/,
+  /^\s*\d+ passing\b/,
+  /^test result: ok\b/,
+  /^ok\s+\S+/,
+];
+
+/**
+ * Does a test run's output end in a passing summary, with no failure summary anywhere?
+ * @param {string} output
+ * @returns {boolean}
+ */
+export function testsPassed(output) {
+  const lines = (output || '').slice(-8000).split(/\r?\n/);
+  return testsFailedLine(output) === null && lines.some((l) => TESTS_PASSED.some((re) => re.test(l)));
+}
 
 /**
  * The line of a test run's output that says tests failed (`Tests  152 failed | 3 passed (155)`), or null.

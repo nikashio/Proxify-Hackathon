@@ -24,6 +24,7 @@ import { writeAtomic } from './store.mjs';
  * @property {string} [key]    error hash (learned.mjs `errorKey`): 12 hex characters, no error text
  * @property {boolean} [used]  a lesson was already asked for
  * @property {boolean} [wrongName]  the error said a script, subcommand or target does not exist
+ * @property {boolean} [tests]  a test run whose exit code was piped away said tests failed: only a run that shows them passing settles it
  */
 
 /**

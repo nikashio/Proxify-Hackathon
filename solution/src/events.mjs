@@ -8,7 +8,7 @@ import { loadMemories, addStrike, guardMode, strikesPath, totalStrikes, asGuard,
 import { memoriesForCommand, memoriesForRelPaths, globMatch, bashDirs, memoriesForPrompt, firingGuards, relativeToProject, bashWrites, bashWritesAnywhere, bashInlineCodeFiles, bashInlineCodeWrites, bashGuardCount, bashPaths, bashGuardMatches, runsNsitRemember, runsNsit, nsitGuardTamperIds, ownNsit, foldsCase } from './match.mjs';
 import { loadState, saveState, deleteState, removeStaleSessions, STALE_SESSION_MS } from './scratch.mjs';
 import { redact, findSecrets } from './secrets.mjs';
-import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, hiddenTestFailure, testsFailedLine, fallbackCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence, relatedScore } from './text.mjs';
+import { durableSignal, extractUserPrompt, isMachinePrompt, stripHeredocs, similarCommands, commandParts, comparisonOnly, exploratoryFailure, neverRan, clip, restates, sameTopic, wrongName, hiddenFailure, hiddenCannotRun, hiddenTestFailure, testsFailedLine, testsPassed, fallbackCannotRun, echoedFailure, fixesWrongName, asksWhatExists, sameWorkRerun, escapeRegExp, fnv1a, sentence, relatedScore } from './text.mjs';
 import { Journal, shortSession, withNotice, historySize, readHistory, cliNoticeParts, tag, REVIEW_COMMAND } from './history.mjs';
 import { claudeMdGuards } from './rules-guard.mjs';
 import { startSecondLook } from './second-look.mjs';
@@ -1315,7 +1315,7 @@ function onPostToolUse(input, ctx, j) {
     // exit code was piped away, so the command that does the job next can still become a lesson
     const telling = hidden ? wrongName : testsFailed ? (/** @type {string} */ l) => testsFailedLine(l) !== null : (/** @type {string} */ l) => /\b(?:error|not found|no such|cannot|can't|unable|failed|missing)\b/i.test(l);
     const said = clip(redact(head((output.split(/\r?\n/).find((l) => telling(l)) ?? '').trim(), 60), ctx.projectDir, command.slice(0, 8192)), 60);
-    state.failures.push({ seq: state.seq, command: clip(safeCommand, 500), error: said, ...(hidden || wrongName(output) ? { wrongName: true } : {}) });
+    state.failures.push({ seq: state.seq, command: clip(safeCommand, 500), error: said, ...(hidden || wrongName(output) ? { wrongName: true } : {}), ...(testsFailed ? { tests: true } : {}) });
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
   }
@@ -1326,10 +1326,11 @@ function onPostToolUse(input, ctx, j) {
   // it works here now: its failures from any session are no longer a repeat
   forgetFailures(ctx.projectDir, 'Bash', { command });
   state.failures = state.failures.filter((f) => state.seq - f.seq <= RECENT_TOOL_CALLS);
+  // a failed test run is settled only by a run that shows the tests passing: `pnpm test > $LOG; grep FAIL $LOG` cannot say
   const workedCommand = fallback ? redact(head(fallback.worked, 500), ctx.projectDir) : safeCommand;
   const failure = fallback
     ? { seq: state.seq, command: clip(redact(head(fallback.failed, 500), ctx.projectDir), 500), error: clip(redact(head(fallback.error, 60), ctx.projectDir, command.slice(0, 8192)), 60) }
-    : [...state.failures].reverse().find((f) => !f.used && !(f.wrongName === true && asksWhatExists(f.command, safeCommand)) && (similarCommands(f.command, safeCommand) || (f.wrongName === true && fixesWrongName(f.command, safeCommand))));
+    : [...state.failures].reverse().find((f) => !f.used && !(f.tests === true && !testsPassed(output)) && !(f.wrongName === true && asksWhatExists(f.command, safeCommand)) && (similarCommands(f.command, safeCommand) || (f.wrongName === true && fixesWrongName(f.command, safeCommand))));
   if (!failure) {
     saveState(ctx.dataDir, input.session_id, state);
     return undefined;
